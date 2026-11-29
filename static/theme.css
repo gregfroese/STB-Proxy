@@ -1132,6 +1132,16 @@ i.bi {
     color: var(--accent);
 }
 
+/* A switched-off portal's tile: faded until hovered, beside an "Off" badge. */
+.portal-off {
+    opacity: .55;
+}
+
+.portal-off:hover,
+.portal-off:focus-within {
+    opacity: 1;
+}
+
 /* A page-level action bar that stays reachable down a long form (Settings). */
 .sticky-actions {
     position: sticky;

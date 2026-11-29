@@ -2,6 +2,12 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.23.0] - 2026-11-29
+
+### Server and Operator UI
+
+- **Portals shows which portals are on**: each portal's tile has an On or Off badge, and a switched-off portal's tile is faded until you point at it. Before, the only sign was a small icon beside the name.
+
 ## [1.22.3] - 2026-11-29
 
 ### Server and Operator UI

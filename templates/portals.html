@@ -72,17 +72,22 @@
 
         <div class="col">
 
-            <div class="card h-100 card-link">
-                <div class="card-header btn text-start stretched-link" data-id="{{ portal }}"
+            {% set on = portals[portal].enabled == 'true' %}
+            <div class="card h-100 card-link{{ '' if on else ' portal-off' }}">
+                <div class="card-header btn text-start stretched-link d-flex align-items-center" data-id="{{ portal }}"
                     data-enabled="{{ portals[portal].enabled }}" data-name="{{ portals[portal].name }}"
                     data-url="{{ portals[portal].url }}" data-proxy="{{ portals[portal].proxy }}"
                     data-macs="{{ portals[portal].macs|join(',') }}"
                     data-streamsPerMac="{{ portals[portal]['streams per mac'] }}"
                     data-logos="{{ portals[portal].logos }}" data-bs-toggle="modal"
                     data-bs-target="#modalEdit">
-                    <i class="me-2 bi bi-server"{{ "hidden" if portals[portal].enabled =='false' }}></i>
-                    <i class="me-2 bi bi-slash-circle-fill"{{ "hidden" if portals[portal].enabled =='true' }}></i>
-                    {{ portals[portal].name }}
+                    <i class="me-2 bi {{ 'bi-server' if on else 'bi-slash-circle-fill' }}"></i>
+                    <span class="text-truncate">{{ portals[portal].name }}</span>
+                    {% if on %}
+                    <span class="badge bg-success ms-auto" title="Its channels and On Demand are in use">On</span>
+                    {% else %}
+                    <span class="badge ms-auto" title="Switched off: STB-Proxy doesn't use it">Off</span>
+                    {% endif %}
                 </div>
                 <div class="card-body">
                     <table class="table table-sm mb-0">

@@ -500,6 +500,13 @@ class PortalsSettingsChangelogCompositionTest(unittest.TestCase):
         self.assertIn("card h-100 card-link", self.portals)
         self.assertIn(".card-link:hover", self.theme)  # token hover affordance
 
+    def test_portal_tiles_say_whether_each_portal_is_on_or_off(self):
+        self.assertIn('<span class="badge bg-success ms-auto"', self.portals)
+        self.assertIn(">On</span>", self.portals)
+        self.assertIn(">Off</span>", self.portals)
+        self.assertIn("' portal-off'", self.portals)
+        self.assertIn(".portal-off {", self.theme)
+
     def test_portals_keep_two_modals_and_restyle_them(self):
         self.assertIn('id="modalAdd"', self.portals)
         self.assertIn('id="modalEdit"', self.portals)
