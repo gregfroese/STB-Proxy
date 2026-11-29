@@ -59,6 +59,10 @@ _Avoid_: mosaic, multi-screen, grid
 **Tile**:
 One cell of a Multiview grid, playing a single channel.
 
+**Recent channels**:
+The last few live **Channels** an **Account** watched on one device, newest first. Kept per device, not shared.
+_Avoid_: history (that's On Demand's **Continue watching**)
+
 **On Demand**:
 A portal's catalogue of **Movies** and **Series** a viewer can play at any time, as opposed to the live **Lineup**. STB-Proxy merges every enabled portal's catalogue into one, and each item names its portal.
 _Avoid_: VOD, Video Club, library, catch-up (catch-up is past **Programmes** on a live **Channel**, not On Demand)

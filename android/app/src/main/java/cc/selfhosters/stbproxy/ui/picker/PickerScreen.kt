@@ -3,6 +3,8 @@ package cc.selfhosters.stbproxy.ui.picker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +75,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cc.selfhosters.stbproxy.R
 import cc.selfhosters.stbproxy.data.GroupMode
+import cc.selfhosters.stbproxy.data.RecentChannels
+import cc.selfhosters.stbproxy.data.recentChannels
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.network.NO_CHANNELS_NOTICE
@@ -119,6 +123,11 @@ fun PickerScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isTv = isTvDevice()
+    val container = LocalAppContainer.current
+    val accounts by container.accountStore.state.collectAsStateWithLifecycle()
+    val recentByAccount by container.recentChannels.byAccount.collectAsStateWithLifecycle()
+    val recentKeys = recentByAccount[RecentChannels.accountKey(accounts.activeUsername)].orEmpty()
+    val showingRecent = state.filter == ChannelFilter.RECENT
     // The channel last opened, so coming Back from the player lands on it again.
     var lastOpened by rememberSaveable { mutableStateOf<String?>(null) }
     var searchEditing by remember { mutableStateOf(false) }
@@ -128,8 +137,12 @@ fun PickerScreen(
         groupRail(mode, state.blocks, state.channels)
     }
     val searching = state.query.isNotBlank()
-    val visibleChannels = remember(state.channels, state.activeBlock, state.query, searching, state.filter, mode) {
-        val base = if (searching) {
+    val visibleChannels = remember(state.channels, state.activeBlock, state.query, searching, state.filter, mode, recentKeys) {
+        val base = if (showingRecent) {
+            // Newest first, whatever group is selected; search narrows them.
+            val recent = recentChannels(recentKeys, state.channels)
+            return@remember if (searching) searchChannels(recent, state.query) else recent
+        } else if (searching) {
             searchChannels(state.channels, state.query)
         } else {
             state.activeBlock?.let { channelsInGroup(mode, state.channels, it) }.orEmpty()
@@ -166,7 +179,22 @@ fun PickerScreen(
             filter = state.filter,
             onFilter = viewModel::onFilterChange,
             palette = palette,
+            options = ChannelFilter.entries,
+            // Right after the Recent chip, so a remote reaches it with one Right.
+            onClearRecent = if (showingRecent && recentKeys.isNotEmpty()) {
+                { container.recentChannels.clear(accounts.activeUsername) }
+            } else {
+                null
+            },
         )
+        if (showingRecent && visibleChannels.isNotEmpty()) {
+            BasicLabel(
+                if (visibleChannels.size == 1) "Last channel watched" else "Last ${visibleChannels.size} channels watched",
+                palette.muted,
+                12.sp,
+                modifier = Modifier.padding(horizontal = ScreenGutter, vertical = 6.dp),
+            )
+        }
         if (state.credentialsUnverified) {
             BasicLabel(
                 text = SECURITY_OFF_NOTICE,
@@ -201,6 +229,9 @@ fun PickerScreen(
                     palette = palette,
                     focusKey = lastOpened,
                     autoFocus = !searchEditing,
+                    emptyMessage = if (showingRecent && !searching) RECENT_EMPTY_NOTICE else null,
+                    // Recent spans every group, so the group rail would only mislead.
+                    showRail = !showingRecent,
                     onBlockSelected = viewModel::onBlockSelected,
                     onChannelClick = { channel ->
                         lastOpened = rowKey(channel)
@@ -226,12 +257,14 @@ private fun PickerBody(
     palette: PickerPalette,
     focusKey: String?,
     autoFocus: Boolean,
+    emptyMessage: String?,
+    showRail: Boolean,
     onBlockSelected: (String) -> Unit,
     onChannelClick: (Channel) -> Unit,
 ) {
     if (isTv) {
         Row(modifier = Modifier.fillMaxSize()) {
-            TvBlockRail(
+            if (showRail) TvBlockRail(
                 rail = rail,
                 activeBlock = activeBlock,
                 searching = searching,
@@ -252,12 +285,13 @@ private fun PickerBody(
                 onChannelClick = onChannelClick,
                 focusKey = focusKey,
                 autoFocus = autoFocus,
+                emptyMessage = emptyMessage,
                 modifier = Modifier.weight(1f),
             )
         }
     } else {
         Column(modifier = Modifier.fillMaxSize()) {
-            PhoneBlockChips(
+            if (showRail) PhoneBlockChips(
                 rail = rail,
                 activeBlock = activeBlock,
                 searching = searching,
@@ -276,6 +310,7 @@ private fun PickerBody(
                 query = query,
                 palette = palette,
                 onChannelClick = onChannelClick,
+                emptyMessage = emptyMessage,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -296,9 +331,10 @@ internal fun PickerList(
     modifier: Modifier = Modifier,
     focusKey: String? = null,
     autoFocus: Boolean = true,
+    emptyMessage: String? = null,
 ) {
     if (channels.isEmpty()) {
-        val message = if (searching) "No channels match \"$query\"" else "No channels"
+        val message = emptyMessage ?: if (searching) "No channels match \"$query\"" else "No channels"
         Centered(modifier) { BasicLabel(message, palette.muted, 14.sp) }
         return
     }
@@ -518,23 +554,29 @@ internal fun SearchField(
     }
 }
 
-/** All / Favourites / Block favourites filter chips. */
+/** All / Favourites / Block favourites (/ Recent) filter chips. */
 @Composable
 private fun FilterRow(
     filter: ChannelFilter,
     onFilter: (ChannelFilter) -> Unit,
     palette: PickerPalette,
+    options: List<ChannelFilter> = ChannelFilter.entries - ChannelFilter.RECENT,
+    onClearRecent: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = ScreenGutter, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ChannelFilter.entries.forEach { option ->
+        // Clear vanishes once pressed: the remote's focus goes back to Recent, not the nav rail.
+        val recentChip = remember { FocusRequester() }
+        options.forEach { option ->
             val selected = option == filter
             Box(
                 modifier = Modifier
+                    .then(if (option == ChannelFilter.RECENT) Modifier.focusRequester(recentChip) else Modifier)
                     .clip(RoundedCornerShape(20.dp))
                     .background(if (selected) palette.accent else palette.surfaceVariant)
                     .focusRing(RoundedCornerShape(20.dp))
@@ -546,6 +588,21 @@ private fun FilterRow(
                     if (selected) palette.background else palette.onSurface,
                     12.sp,
                 )
+            }
+            if (option == ChannelFilter.RECENT && onClearRecent != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .border(1.dp, palette.surfaceVariant, RoundedCornerShape(20.dp))
+                        .focusRing(RoundedCornerShape(20.dp))
+                        .clickable {
+                            runCatching { recentChip.requestFocus() }
+                            onClearRecent()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    BasicLabel("✕ Clear", palette.accent, 12.sp)
+                }
             }
         }
     }
@@ -717,3 +774,5 @@ fun ChannelPickerOverlay(
         }
     }
 }
+
+private const val RECENT_EMPTY_NOTICE = "Nothing yet. Channels you watch on this device show up here."

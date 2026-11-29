@@ -214,3 +214,10 @@ fun zapTarget(
  * fills the screen while portrait keeps the video above the now/next sheet.
  */
 fun shouldAutoFullscreen(isTv: Boolean, isLandscape: Boolean): Boolean = !isTv && isLandscape
+
+/** How long a zapped-to channel must play before it counts as watched. */
+const val RECENT_MIN_WATCH_SECONDS = 5L
+
+/** True when a channel tuned at [tunedAt] was only passed through on the way elsewhere. */
+fun passedThrough(tunedAt: Instant, now: Instant): Boolean =
+    now.isBefore(tunedAt.plusSeconds(RECENT_MIN_WATCH_SECONDS))

@@ -30,5 +30,12 @@ class FakeAccountStorage(
     override fun readAspectModes(): String? = aspectModes
     override fun writeAspectModes(encoded: String?) { aspectModes = encoded }
 
+    private val recent = mutableMapOf<String, String>()
+
+    override fun readRecentChannels(account: String): String? = recent[account]
+    override fun writeRecentChannels(account: String, encoded: String?) {
+        if (encoded == null) recent.remove(account) else recent[account] = encoded
+    }
+
     fun passwordCount(): Int = passwords.size
 }

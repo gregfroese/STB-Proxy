@@ -10,6 +10,7 @@ import cc.selfhosters.stbproxy.data.AccountStorage
 import cc.selfhosters.stbproxy.data.AndroidAccountStorage
 import cc.selfhosters.stbproxy.data.OnDemandAvailability
 import cc.selfhosters.stbproxy.data.OnDemandChanges
+import cc.selfhosters.stbproxy.data.RecentChannels
 import cc.selfhosters.stbproxy.data.SessionController
 import cc.selfhosters.stbproxy.data.ViewerPreferences
 import cc.selfhosters.stbproxy.data.ZapScopeStore
@@ -44,6 +45,9 @@ class AppContainer(
 
     /** Per-device viewer preferences (the picker's grouping taxonomy). */
     val viewerPreferences: ViewerPreferences = ViewerPreferences(storage)
+
+    /** Each Account's recently watched channels on this device. */
+    val recentChannels: RecentChannels = RecentChannels(storage)
 
     /** Holds list zap scopes the player route carries by token (ticket 07). */
     val zapScopeStore: ZapScopeStore = ZapScopeStore()
