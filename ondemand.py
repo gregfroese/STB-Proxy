@@ -10,7 +10,8 @@ Two parts:
   plus the indexed columns, the portals' On Demand categories, and each portal's index
   status. `categories()` answers the merged category list with exact counts.
 - `Crawler`: one background thread that indexes portals one at a time, at one request a
-  second, newest first, committing each page as it goes. It only runs while some Account
+  second (one every 3 s for the weekly full re-crawl), newest first, committing each page
+  as it goes. It only runs while some Account
   has On Demand switched on. After the first crawl it keeps each portal fresh: an
   incremental pull every 2 h, a full re-crawl weekly at about 04:00 local that drops what
   the portal no longer lists, and a retry 5 min after a failure (the portal reads stale
@@ -59,6 +60,10 @@ NOT_CATEGORIES = ("*", "coming_soon")
 SERIES = "series:"
 # Seconds between portal requests while crawling.
 CRAWL_INTERVAL = 1.0
+# Seconds between requests during the weekly full re-crawl: slower, so a whole catalogue
+# (about 7,000 pages on a big portal, some 6 h at this pace) never comes as one burst a
+# provider may take for abuse. A first crawl keeps CRAWL_INTERVAL: viewers are waiting.
+FULL_CRAWL_INTERVAL = 3.0
 # The viewer sorts (ADR 0003): Recently added, A-Z, Year and Rating, newest first, with
 # unknown years and ratings last. Ties go to the most recently added.
 NEWEST = "i.added DESC, i.name COLLATE NOCASE, i.portal, i.id"
@@ -818,11 +823,14 @@ class Crawler:
     REFRESH_AGE and a full re-crawl weekly (nextFull)."""
 
     def __init__(self, index, catalogue, sleep=time.sleep, interval=CRAWL_INTERVAL, clock=time.time,
-                 background=True, timer=threading.Timer):
+                 background=True, timer=threading.Timer, fullInterval=FULL_CRAWL_INTERVAL):
         self.index = index
         self.catalogue = catalogue
         self.sleep = sleep
         self.interval = interval
+        self.fullInterval = fullInterval
+        # The pause before each request of the refresh under way.
+        self.pace = interval
         self.clock = clock
         # False runs wake()'s crawl in the caller, for tests of what uses the crawler.
         self.background = background
@@ -944,12 +952,13 @@ class Crawler:
 
     def request(self, call, *args):
         if self.requests:
-            self.sleep(self.interval)
+            self.sleep(self.pace)
         self.requests += 1
         return call(*args)
 
     def refresh(self, portal, name, job):
         first, full = job == "first", job != "incremental"
+        self.pace = self.fullInterval if job == "full" else self.interval
         logger.info("On Demand: {} {}".format("indexing" if first else "refreshing", name))
         state = self.index.refreshState(portal)
         # A paused first crawl goes on from its last page (again: new items push pages down).

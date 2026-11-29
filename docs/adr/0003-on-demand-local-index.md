@@ -9,7 +9,7 @@ STB-Proxy crawls each enabled portal's On Demand catalogue into a SQLite file (`
 
 ## Consequences
 
-- New items appear after the next refresh, not instantly: an incremental `sortby=added` pull every 2 h, plus a full weekly re-crawl that drops removed items. The first crawl takes about an hour at 1 request/s, and viewers see a partial (newest-first) catalogue while it runs.
+- New items appear after the next refresh, not instantly: an incremental `sortby=added` pull every 2 h, plus a full weekly re-crawl that drops removed items. The weekly re-crawl goes at one request every 3 s (about 6 h for a 7,000-page catalogue), so a provider doesn't see a whole catalogue read as one burst. The first crawl takes about an hour at 1 request/s, and viewers see a partial (newest-first) catalogue while it runs.
 - A portal is only crawled once some **Account** has On Demand switched on.
 - Seasons and Episodes are not crawled. They are fetched when a viewer opens a Series and cached for about 6 h, so Episode titles are not searchable.
 - The file is a disposable cache: if it is lost or corrupt, a fresh crawl rebuilds it. Resume and watched state must not live in it.
