@@ -2,6 +2,12 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.21.4] - 2026-11-28
+
+### Server and Operator UI
+
+- **Duplicate asks what the copy is for**: Duplicate (in Edit Portal) is now a menu. **Same provider, new address** copies everything as before, plus the portal's block favourites. **New subscription** copies only the connection settings (address, MACs, device lock, streams per MAC, proxy, logo source) and starts with no channel settings. Channel settings (enabled, dead and favourite channels, blocks, custom names, numbers, genres, EPG IDs, logos and fallbacks) use the portal's own channel IDs, which mean different channels at another provider, so a copy for a new subscription used to make random channels public and hide others as dead.
+
 ## [1.21.3] - 2026-11-28
 
 ### Server and Operator UI

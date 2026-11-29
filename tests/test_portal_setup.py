@@ -244,6 +244,41 @@ class PortalFormTest(unittest.TestCase):
         self.assertIsNot(copy["macs"], source["macs"])  # a real copy, not a shared reference
         self.assertIn("duplicated as Test portal (copy)", self.messages())
 
+    def channelSettings(self):
+        portals = self.app.getPortals()
+        portals[PORTAL].update({
+            "enabled channels": ["1"], "dead channels": ["2"], "channel blocks": {"1": ["NHL"]},
+            "custom channel names": {"1": "One"}, "favourite channels": ["1"],
+        })
+        self.app.savePortals(portals)
+        self.app.getBlockFavourites()["NHL"] = {PORTAL: ["1"]}
+
+    def copyOf(self):
+        portals = self.app.getPortals()
+        return next(pid for pid in portals if pid != PORTAL), portals
+
+    def test_duplicate_for_a_new_subscription_starts_without_channel_settings(self):
+        self.channelSettings()
+        self.client.post("/portal/duplicate", data={"id": PORTAL, "channels": "clear"})
+        copyId, portals = self.copyOf()
+        copy, source = portals[copyId], portals[PORTAL]
+        for setting in self.app.CHANNEL_SETTINGS:
+            self.assertFalse(copy[setting], setting)
+            self.assertEqual(type(copy[setting]), type(self.app.defaultPortal[setting]), setting)
+        self.assertEqual((copy["url"], copy["macs"]), (source["url"], source["macs"]))
+        self.assertEqual(source["enabled channels"], ["1"])  # the original keeps its own
+        self.assertNotIn(copyId, self.app.getBlockFavourites()["NHL"])
+        self.assertIn("for a new subscription, with no channel settings", self.messages())
+
+    def test_duplicate_for_the_same_provider_keeps_channel_settings_and_block_favourites(self):
+        self.channelSettings()
+        self.client.post("/portal/duplicate", data={"id": PORTAL, "channels": "keep"})
+        copyId, portals = self.copyOf()
+        self.assertEqual(portals[copyId]["channel blocks"], {"1": ["NHL"]})
+        self.assertEqual(portals[copyId]["dead channels"], ["2"])
+        self.assertEqual(self.app.getBlockFavourites()["NHL"][copyId], ["1"])
+        self.assertIn("with its channel settings", self.messages())
+
     def test_duplicate_names_stay_unique(self):
         self.client.post("/portal/duplicate", data={"id": PORTAL})
         self.client.post("/portal/duplicate", data={"id": PORTAL})

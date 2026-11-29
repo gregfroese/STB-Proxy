@@ -260,8 +260,21 @@
 
                 </div>
                 <div class="modal-footer">
-                    <button class="btn btn-outline-success" title="Duplicate" form="duplicate"><i
-                            class="bi bi-copy"></i> Duplicate</button>
+                    <div class="btn-group dropup">
+                        <button type="button" class="btn btn-outline-success dropdown-toggle" title="Duplicate"
+                            data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'
+                            aria-expanded="false"><i class="bi bi-copy"></i> Duplicate</button>
+                        <ul class="dropdown-menu">
+                            <li><button type="submit" class="dropdown-item" form="duplicate" name="channels" value="keep">
+                                <b>Same provider, new address</b>
+                                <div class="small text-body-secondary">Keeps its channels, blocks, names and favourites</div>
+                            </button></li>
+                            <li><button type="submit" class="dropdown-item" form="duplicate" name="channels" value="clear">
+                                <b>New subscription</b>
+                                <div class="small text-body-secondary">Copies the MACs and device lock; channel settings start empty</div>
+                            </button></li>
+                        </ul>
+                    </div>
                     <button class="btn btn-danger me-auto" title="Delete" form="delete"
                         id="deleteName">Delete</button>
                     <button type="button" class="btn btn-secondary" title="Cancel" data-bs-dismiss="modal">Cancel</button>

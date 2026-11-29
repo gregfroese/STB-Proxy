@@ -782,17 +782,45 @@ def portalRemove():
     return redirect("/portals", code=302)
 
 
+# A portal's settings for its own channels, by the portal's channel IDs. They mean the same
+# channels only on the same provider, so a copy for another subscription starts without them.
+CHANNEL_SETTINGS = (
+    "enabled channels",
+    "custom channel names",
+    "custom channel numbers",
+    "custom genres",
+    "custom epg ids",
+    "fallback channels",
+    "custom logos",
+    "channel blocks",
+    "dead channels",
+    "favourite channels",
+)
+
+
 @app.route("/portal/duplicate", methods=["POST"])
 @authorise
 def portalDuplicate():
-    """Copy a portal, switched off, so it has to be turned on deliberately."""
+    """Copy a portal, switched off, so it has to be turned on deliberately.
+
+    "channels" is "keep" (the same provider at a new address: its channel IDs still match)
+    or "clear" (a new subscription: only the connection settings are copied).
+    """
     sourceId = request.form["id"]
+    keepChannels = request.form.get("channels", "keep") != "clear"
     portals = getPortals()
     source = portals[sourceId]
     newId = uuid.uuid4().hex
     duplicate = json.loads(json.dumps(source))  # deep copy: the copies must not share lists or dicts
     duplicate["enabled"] = "false"
     duplicate["name"] = duplicateName(source["name"], portals)
+    if not keepChannels:
+        for setting in CHANNEL_SETTINGS:
+            duplicate[setting] = type(defaultPortal[setting])()
+    else:
+        for byPortal in getBlockFavourites().values():
+            if sourceId in byPortal:
+                byPortal[newId] = list(byPortal[sourceId])
 
     ordered = {}
     for pid, portal in portals.items():
@@ -801,8 +829,12 @@ def portalDuplicate():
             ordered[newId] = duplicate  # keep the copy next to the original
     savePortals(ordered)
 
-    logger.info("Portal({}) duplicated as {}!".format(source["name"], duplicate["name"]))
-    flash("Portal({}) duplicated as {}. It's off until you turn it on.".format(source["name"], duplicate["name"]), "success")
+    logger.info("Portal({}) duplicated as {} ({} channel settings)!".format(
+        source["name"], duplicate["name"], "with" if keepChannels else "without"))
+    flash("Portal({}) duplicated as {}{}. It's off until you turn it on.".format(
+        source["name"], duplicate["name"],
+        " with its channel settings" if keepChannels else " for a new subscription, with no channel settings"),
+        "success")
     return redirect("/portals", code=302)
 
 
