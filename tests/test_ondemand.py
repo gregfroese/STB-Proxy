@@ -525,6 +525,20 @@ class WeeklyRecrawlTest(IndexTestCase):
         self.at(local(10, 29, 4, 5))
         self.assertEqual(self.catalogue.pages("p1"), [1, 2])
 
+    def test_the_weekly_full_crawl_goes_at_one_request_every_3_s(self):
+        self.sleeps.clear()
+        self.at(local(10, 22, 4, 0))
+        self.assertTrue(self.sleeps)
+        self.assertEqual(set(self.sleeps), {ondemand.FULL_CRAWL_INTERVAL})
+        self.assertEqual(ondemand.FULL_CRAWL_INTERVAL, 3.0)
+
+    def test_first_crawls_and_incremental_pulls_keep_one_request_a_second(self):
+        self.assertEqual(set(self.sleeps), {1.0})  # the first crawl, in setUp
+        self.sleeps.clear()
+        self.at(local(10, 15, 16, 0))  # two hours on: incremental
+        self.assertTrue(self.sleeps)
+        self.assertEqual(set(self.sleeps), {1.0})
+
     def test_a_full_crawl_cut_short_drops_nothing(self):
         self.catalogue.failing.add("p1")
         self.at(local(10, 22, 4, 0))

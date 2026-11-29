@@ -2,6 +2,12 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.23.1] - 2026-11-29
+
+### Server and Operator UI
+
+- **The weekly On Demand re-read is gentler on the portal**: the full re-read each week now asks for one page every 3 seconds instead of every second. On a big catalogue (about 7,000 pages) it takes about 6 hours, starting around 4 am, instead of 2, so the provider doesn't see a whole catalogue read as one burst. A new portal's first read and the 2-hourly refreshes keep their pace.
+
 ## [1.23.0] - 2026-11-29
 
 ### Server and Operator UI

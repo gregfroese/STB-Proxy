@@ -73,6 +73,7 @@ def loadApp(testCase, config):
     # On Demand crawls run in the request (not a thread) and without pausing between calls.
     appModule.ONDEMAND_BACKGROUND = False
     appModule.ONDEMAND_CRAWL_INTERVAL = 0
+    appModule.ONDEMAND_FULL_CRAWL_INTERVAL = 0
     # Never download the logo database in tests; tests that need one set logoIndex themselves.
     appModule.realRefreshLogoIndex = appModule.refreshLogoIndex
     patcher = mock.patch.object(appModule, "refreshLogoIndex", return_value=None)

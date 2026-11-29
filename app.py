@@ -3869,6 +3869,7 @@ def apiLineup():
 # background crawler while some Account has On Demand switched on.
 ONDEMAND_BACKGROUND = True
 ONDEMAND_CRAWL_INTERVAL = ondemand.CRAWL_INTERVAL
+ONDEMAND_FULL_CRAWL_INTERVAL = ondemand.FULL_CRAWL_INTERVAL
 onDemand = {"index": None, "crawler": None, "series": None, "progress": None}
 onDemandLock = threading.Lock()
 
@@ -3894,7 +3895,8 @@ def onDemandCrawler():
     with onDemandLock:
         if onDemand["crawler"] is None:
             onDemand["crawler"] = ondemand.Crawler(
-                index, PortalCatalogue(), interval=ONDEMAND_CRAWL_INTERVAL, background=ONDEMAND_BACKGROUND
+                index, PortalCatalogue(), interval=ONDEMAND_CRAWL_INTERVAL,
+                fullInterval=ONDEMAND_FULL_CRAWL_INTERVAL, background=ONDEMAND_BACKGROUND
             )
         return onDemand["crawler"]
 
