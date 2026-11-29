@@ -4441,6 +4441,15 @@ def mintOnDemandLink(portalId, mac, play):
         if not files:
             raise ondemandsession.Denied("no file to play")
         cmd, series = files[0]["cmd"], 0
+        if "://" in str(cmd) and files[0].get("id") not in (None, ""):
+            # Some portals list a file by its storage URL without the token its server
+            # wants (a 403). Like the portal's own player, ask for the file by id: that
+            # mints the URL with a fresh token. If the portal won't, try the URL as listed.
+            byId = stb.getOnDemandLink(url, mac, token, "/media/file_{}.mpg".format(files[0]["id"]), 0, proxy)
+            try:
+                return ondemandsession.linkFrom(byId, url)
+            except (ondemandsession.Denied, ondemandsession.UpstreamError):
+                pass
     if not cmd:
         raise ondemandsession.Denied("nothing to play")
     if "://" in str(cmd):

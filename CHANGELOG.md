@@ -2,6 +2,12 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.25.1] - 2026-11-29
+
+### On Demand
+
+- **Movies and Episodes play on portals that list a file by its bare storage URL.** Those portals' video servers refuse a link without a fresh token, so every title failed with HTTP 403. STB-Proxy now asks for such a file by its id (`/media/file_<id>.mpg`), as the portal's own player does, and the portal answers with the link and its token. If the portal won't, the listed URL is tried as before.
+
 ## [1.25.0] - 2026-11-29
 
 ### Android app
