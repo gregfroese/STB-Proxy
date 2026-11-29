@@ -256,7 +256,10 @@ private fun MainNavHost() {
     // Multiview is full-screen video like the player, so it stacks on top instead
     // and Back returns to whichever screen opened it.
     fun navigateTo(destination: Destination) {
-        if (destination == current) return
+        // Read where we are now, not `current`: the nav bar keeps an older copy of this
+        // function, whose `current` is the screen it was first drawn on (Channels), so a
+        // tap on Channels from any other screen looked like a tap on the current one.
+        if (destination == Destination.of(navController.currentBackStackEntry?.destination?.route)) return
         if (destination == Destination.MULTIVIEW) {
             navController.navigate(destination.route) { launchSingleTop = true }
             return
