@@ -49,7 +49,7 @@ One entry in the **Guide**: a title, a start and a stop time, and an optional de
 _Avoid_: show, event, entry
 
 **Tuner**:
-One concurrent distinct-channel stream STB-Proxy can serve; all viewers of the same channel share a single tuner.
+One concurrent distinct-channel stream STB-Proxy can serve; all viewers of the same channel share a single tuner. There are as many as the switched-on portals allow between them (MACs × Streams per MAC), unless the **Tuners** setting caps that; Plex and Jellyfin are told the same number. Each portal's own limit applies on top.
 _Avoid_: connection, slot, stream
 
 **Multiview**:

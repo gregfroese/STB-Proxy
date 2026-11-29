@@ -2,6 +2,12 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.22.0] - 2026-11-28
+
+### Server and Operator UI
+
+- **Tuners works itself out**: leave **Tuners** (Settings → HDHomeRun) empty and STB-Proxy uses what your switched-on portals allow between them, each portal's MACs times its Streams per MAC, so adding, removing or switching a portal on or off updates it. Before, Tuners was a single number you had to keep in step by hand, and a stale one refused streams a new portal had room for. A number in the field now caps that total instead, for when this machine or your internet connection is the limit. A portal with unlimited Streams per MAC counts as 4 per MAC unless you set a cap. Plex, Jellyfin, Multiview and the Android app are told the same number. Existing settings keep their number, so nothing changes until you empty the field.
+
 ## [1.21.4] - 2026-11-28
 
 ### Server and Operator UI

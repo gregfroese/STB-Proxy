@@ -93,7 +93,7 @@ defaultSettings = {
     "enable hdhr": "false",
     "hdhr name": "STB-Proxy",
     "hdhr id": str(uuid.uuid4().hex),
-    "hdhr tuners": "1",
+    "hdhr tuners": "",  # blank: as many as the portals allow; a number caps that
     "plex url": "",
     "plex token": "",
     "api token": "",
@@ -2298,7 +2298,8 @@ def apiGuideChannel():
 def settings():
     settings = getSettings()
     return render_template(
-        "settings.html", settings=settings, defaultSettings=defaultSettings
+        "settings.html", settings=settings, defaultSettings=defaultSettings,
+        portalTuners=portalTuners(), tunerCount=tunerCount(),
     )
 
 
@@ -2871,12 +2872,43 @@ def stopPreview(tile):
     preview["leave"]()
 
 
-def tunerCount():
-    """The Tuners setting: how many channels may be open at once, across all portals."""
+# What a MAC with no streams per MAC limit (0) adds to the automatic tuner count: the
+# portal sets no bound, but Plex and Jellyfin need a number. A Tuners cap overrides it.
+UNLIMITED_STREAMS_PER_MAC = 4
+
+
+def portalTuners():
+    """How many channels each switched-on portal can have open at once, {name: count}:
+    its MACs times its streams per MAC."""
+    counts = {}
+    for portal in getPortals().values():
+        if portal.get("enabled") != "true":
+            continue
+        try:
+            perMac = int(portal.get("streams per mac") or 0)
+        except (TypeError, ValueError):
+            perMac = 0
+        counts[portal["name"]] = len(portal.get("macs", {})) * (perMac if perMac > 0 else UNLIMITED_STREAMS_PER_MAC)
+    return counts
+
+
+def tunerCap():
+    """The Tuners setting as a cap, or None when it is blank (automatic) or not a positive number."""
     try:
-        return max(1, int(getSettings()["hdhr tuners"]))
-    except (KeyError, TypeError, ValueError):
-        return 1
+        cap = int(getSettings().get("hdhr tuners") or 0)
+    except (TypeError, ValueError):
+        return None
+    return cap if cap > 0 else None
+
+
+def tunerCount():
+    """How many channels may be open at once, across all portals: what the switched-on
+    portals allow between them, capped by the Tuners setting when it is set. At least 1."""
+    count = sum(portalTuners().values())
+    cap = tunerCap()
+    if cap is not None:
+        count = min(count, cap)
+    return max(1, count)
 
 
 def portalHasFreeSlot(portalId, ignoring=None):
@@ -3611,7 +3643,6 @@ def discover():
     settings = getSettings()
     name = settings["hdhr name"]
     id = settings["hdhr id"]
-    tuners = settings["hdhr tuners"]
     data = {
         "BaseURL": host,
         "DeviceAuth": name,
@@ -3622,7 +3653,7 @@ def discover():
         "LineupURL": host + "/lineup.json",
         "Manufacturer": "Chris",
         "ModelNumber": "1337",
-        "TunerCount": int(tuners),
+        "TunerCount": tunerCount(),
     }
     return flask.jsonify(data)
 

@@ -163,13 +163,46 @@ class TunerPoolTest(TunerTestCase):
         self.assertEqual(self.play("3", ip="10.0.0.5").status_code, 200)
         self.assertEqual(self.reason("t0"), "client")
 
-    def test_a_bad_tuners_setting_counts_as_one(self):
-        for value in ("0", "", "abc", None):
+    def test_an_empty_tuners_setting_uses_what_the_portals_allow(self):
+        # The portal allows two streams on its one MAC; a second switched-on portal adds three more.
+        self.app.getPortals()["p2"] = portalConfig(**{
+            "name": "Second", "streams per mac": "3", "macs": {"00:1A:79:00:00:09": "2027"}})
+        for value in ("", "0", "abc", None):
             self.app.getSettings()["hdhr tuners"] = value
-            self.assertEqual(self.app.tunerCount(), 1)
-        self.app.getSettings()["hdhr tuners"] = "abc"
+            self.assertEqual(self.app.tunerCount(), 5)
+        self.assertEqual(self.app.portalTuners(), {"Test portal": 2, "Second": 3})
+
+    def test_a_tuners_number_caps_what_the_portals_allow(self):
+        self.app.getSettings()["hdhr tuners"] = "1"
+        self.assertEqual(self.app.tunerCount(), 1)
+        self.app.getSettings()["hdhr tuners"] = "9"
+        self.assertEqual(self.app.tunerCount(), 2)  # a cap never adds tuners the portals don't have
+
+    def test_switched_off_portals_add_no_tuners(self):
+        self.app.getSettings()["hdhr tuners"] = ""
+        self.app.getPortals()["p2"] = portalConfig(**{"name": "Off", "enabled": "false", "streams per mac": "3"})
+        self.assertEqual(self.app.tunerCount(), 2)
+
+    def test_unlimited_streams_per_mac_counts_as_a_fixed_number(self):
+        self.app.getSettings()["hdhr tuners"] = ""
+        self.app.getPortals()[PORTAL]["streams per mac"] = "0"
+        self.assertEqual(self.app.tunerCount(), self.app.UNLIMITED_STREAMS_PER_MAC)
+
+    def test_no_switched_on_portal_still_counts_one(self):
+        self.app.getSettings()["hdhr tuners"] = ""
+        self.app.getPortals()[PORTAL]["enabled"] = "false"
+        self.assertEqual(self.app.tunerCount(), 1)
+
+    def test_automatic_count_admits_and_refuses_streams(self):
+        self.app.getSettings()["hdhr tuners"] = ""  # the portal's two streams
         self.assertEqual(self.play("2", ip="10.0.0.5").status_code, 200)
-        self.assertEqual(self.play("3", ip="10.0.0.6").status_code, 503)
+        self.assertEqual(self.play("3", ip="10.0.0.6").status_code, 200)
+        self.assertEqual(self.play("4", ip="10.0.0.7").status_code, 503)
+
+    def test_hdhomerun_discovery_reports_the_count(self):
+        self.app.getSettings()["hdhr tuners"] = ""
+        self.app.getPortals()["p2"] = portalConfig(**{"name": "Second", "streams per mac": "3"})
+        self.assertEqual(self.client.get("/discover.json").get_json()["TunerCount"], 5)
 
     def test_closing_a_tile_frees_its_tuner_at_once(self):
         self.app.SHARE_GRACE = 60  # would linger a minute if it waited for the grace

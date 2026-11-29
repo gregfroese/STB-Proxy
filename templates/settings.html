@@ -196,12 +196,18 @@
                     <label class="form-label" for="hdhr tuners">Tuners</label>
                     <div class="input-group flex-nowrap">
                         <input form="save" type="number" name="hdhr tuners" id="hdhr tuners" class="form-control"
-                            value="{{ settings['hdhr tuners'] }}" required>
+                            value="{{ settings['hdhr tuners'] }}" min="1"
+                            placeholder="Automatic ({{ portalTuners.values()|sum or 1 }})">
                         <button class="btn btn-danger" title="Reset" aria-label="Reset HDHomeRun tuners"><i
                                 class="bi bi-arrow-counterclockwise" onclick="resetDefault(this)"
                                 data-input="hdhr tuners" data-default="{{ defaultSettings['hdhr tuners'] }}"></i></button>
                     </div>
-                    <div class="form-text">Max concurrent streams in Plex DVR etc.</div>
+                    <div class="form-text">How many channels can be open at once, across all portals, and
+                        what Plex DVR etc. are told. Leave it empty to use what your switched-on portals allow
+                        (MACs &times; Streams per MAC{% if portalTuners %}: {% for name, count in portalTuners.items() %}{{ name }} {{ count }}{{ ", " if not loop.last }}{% endfor %}{% endif %}),
+                        so adding or switching a portal updates it. Enter a number to cap it, e.g. when this
+                        machine or your internet connection can't handle more. A portal with unlimited
+                        streams per MAC counts as 4 per MAC. Now: <b>{{ tunerCount }}</b>.</div>
                 </div>
 
             </div>

@@ -8,6 +8,7 @@ class MultiviewPageTest(unittest.TestCase):
         cfg = {
             "portals": {PORTAL: portalConfig(**{
                 "enabled channels": ["1"],
+                "streams per mac": "2",
                 "channel blocks": {"2": ["NHL"], "3": ["Movies"]},
             })},
             "blocks": {"NHL": "true", "Movies": "false"},
