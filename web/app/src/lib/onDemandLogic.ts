@@ -51,6 +51,18 @@ function statusText(portal: OnDemandPortal, now: number): string {
   }
 }
 
+/**
+ * Which portals a category's titles come from, "IP TV" or "Zammo · IP TV", or null when
+ * there's only one portal (it would say the same on every category) or the server didn't say.
+ */
+export function categorySource(
+  category: OnDemandCategory | undefined,
+  portalCount: number,
+): string | null {
+  if (!category?.portals?.length || portalCount < 2) return null;
+  return category.portals.join(" · ");
+}
+
 /** One pill per portal that isn't `ready`, worded as in 09. `now` is epoch seconds. */
 export function statusPills(portals: OnDemandPortal[], now: number): StatusPill[] {
   return portals

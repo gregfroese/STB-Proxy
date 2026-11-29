@@ -4096,8 +4096,12 @@ def apiOnDemandCategories():
     status (ADR 0003). Items from a portal still indexing are counted as they arrive."""
     index = onDemandIndex()
     portals = enabledOnDemandPortals()
+    categories = index.categories(list(portals), visible=viewerOnDemand().filter)
+    for category in categories:
+        # Viewers get the portals' names: which providers a (merged) category comes from.
+        category["portals"] = [portals[p] for p in category["portals"]]
     return flask.jsonify({
-        "categories": index.categories(list(portals), visible=viewerOnDemand().filter),
+        "categories": categories,
         "portals": [dict(portal=portal, name=name, **index.status(portal)) for portal, name in portals.items()],
     })
 

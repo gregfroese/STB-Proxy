@@ -2,6 +2,23 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.24.0] - 2026-11-29
+
+### Server and Operator UI
+
+- On Demand categories now say which portals their titles come from. Categories with the same name on two portals are still merged into one.
+
+### Web viewer
+
+- **Which portal a category comes from**: with more than one portal, each On Demand category shows the portals it comes from under its name, e.g. "Zammo · IP TV".
+- **Long category names**: in the category list a long name ends in "…", and hovering shows it whole. The open category's full name (and its portals) is shown above its titles.
+
+### Android app
+
+- **Which portal a category comes from**: with more than one portal, each On Demand category shows the portals it comes from under its name, on TV and phone. Each title already named its portal.
+- **Long category names**: on TV, the focused category's name scrolls by when it's too long for the list, and the open category's full name is shown above its titles. On a phone, names take up to two lines in the list and three on the category's own screen.
+- The app is now version 1.14.0, which **Settings → Update** offers to phones and TVs on 1.13.2.
+
 ## [1.23.1] - 2026-11-29
 
 ### Server and Operator UI

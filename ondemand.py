@@ -668,10 +668,11 @@ class Index:
         """The On Demand categories of these portals, merged by normalised name, counting
         only the items `visible` (a Filter) lets through.
 
-        [{id, name, count}] in name order. `id` is the merged name, `name` takes its casing
-        from the first of `portals` that has the category, and `count` is the exact number
-        of items in it (an item counts once however many of its slots match). Categories
-        with no items are left out.
+        [{id, name, count, portals}] in name order. `id` is the merged name, `name` takes
+        its casing from the first of `portals` that has the category, `count` is the exact
+        number of items in it (an item counts once however many of its slots match), and
+        `portals` lists the portals with items in it, in the order given. Categories with
+        no items are left out.
         """
         portals = list(portals)
         if not portals:
@@ -679,11 +680,12 @@ class Index:
         marks = ",".join("?" * len(portals))
         where, args = visibleWhere(["i.portal IN ({})".format(marks)], portals, visible)
         with self.lock:
-            counts = dict(self.db.execute(
-                "SELECT c.merged, count(DISTINCT i.rowid) FROM items i JOIN categories c "
+            # Per portal: an item belongs to one portal, so the portals' counts add up exactly.
+            perPortal = self.db.execute(
+                "SELECT c.merged, i.portal, count(DISTINCT i.rowid) FROM items i JOIN categories c "
                 "ON c.portal = i.portal AND c.id IN (i.category_0, i.category_1, i.category_2) "
-                "WHERE {} GROUP BY c.merged".format(where), args
-            ).fetchall())
+                "WHERE {} GROUP BY c.merged, i.portal".format(where), args
+            ).fetchall()
             titles = self.db.execute(
                 "SELECT portal, merged, title FROM categories WHERE portal IN ({}) "
                 "ORDER BY position".format(marks), portals
@@ -693,8 +695,14 @@ class Index:
             for owner, merged, title in titles:
                 if owner == portal:
                     names.setdefault(merged, title)
+        counts, carriers = collections.Counter(), collections.defaultdict(set)
+        for merged, portal, count in perPortal:
+            if count:
+                counts[merged] += count
+                carriers[merged].add(portal)
         return sorted(
-            ({"id": merged, "name": names[merged], "count": count}
+            ({"id": merged, "name": names[merged], "count": count,
+              "portals": [p for p in portals if p in carriers[merged]]}
              for merged, count in counts.items() if count and merged in names),
             key=lambda c: c["id"],
         )

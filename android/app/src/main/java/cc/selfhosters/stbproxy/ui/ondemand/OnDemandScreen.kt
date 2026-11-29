@@ -2,6 +2,7 @@ package cc.selfhosters.stbproxy.ui.ondemand
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -169,7 +170,7 @@ private fun TvOnDemand(viewModel: OnDemandViewModel) {
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(start = 20.dp, bottom = 8.dp),
             )
-            val entries = categoryEntries(state.categories, state.continueItems?.size, state.allCount)
+            val entries = categoryEntries(state.categories, state.continueItems?.size, state.allCount, state.portals.size)
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -199,6 +200,20 @@ private fun TvOnDemand(viewModel: OnDemandViewModel) {
                 .pane()
                 .padding(top = 12.dp),
         ) {
+            if (!state.inContinue && state.selected != ALL_ID) {
+                // The categories pane cuts long names short: the open one in full.
+                Label(
+                    state.categoryName(),
+                    palette.onSurface,
+                    15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 3,
+                    modifier = Modifier.padding(horizontal = ScreenGutter, vertical = 2.dp),
+                )
+                state.categories.firstOrNull { it.id == state.selected }
+                    ?.let { categorySource(it, state.portals.size) }
+                    ?.let { Label(it, palette.muted, 11.sp, maxLines = 1, modifier = Modifier.padding(horizontal = ScreenGutter)) }
+            }
             if (!state.inContinue) {
                 SearchField(
                     query = state.search,
@@ -352,8 +367,18 @@ private fun CategoryRow(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Label(entry.name, palette.onSurface, 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
-        entry.count?.let { Label(it.toString(), palette.muted, 12.sp) }
+        Column(modifier = Modifier.weight(1f)) {
+            // Focused, a name too long for the pane scrolls by so it can be read whole.
+            Label(
+                entry.name,
+                palette.onSurface,
+                14.sp,
+                maxLines = 1,
+                modifier = if (focused) Modifier.basicMarquee(initialDelayMillis = 600) else Modifier,
+            )
+            entry.source?.let { Label(it, palette.muted, 10.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp)) }
+        }
+        entry.count?.let { Label(it.toString(), palette.muted, 12.sp, modifier = Modifier.padding(start = 6.dp)) }
     }
 }
 
@@ -411,7 +436,7 @@ private fun PhoneOnDemand(
                             ContinueStrip(continueItems, palette) { onOpenItem(it, "On Demand") }
                         }
                     }
-                    val entries = categoryEntries(state.categories, null, state.allCount).drop(1)
+                    val entries = categoryEntries(state.categories, null, state.allCount, state.portals.size).drop(1)
                     items(entries, key = { it.id }) { entry ->
                         PhoneCategoryRow(entry, palette) { onOpenCategory(entry.id, entry.name) }
                     }
@@ -459,8 +484,11 @@ private fun PhoneCategoryRow(entry: CategoryEntry, palette: PickerPalette, onCli
             .padding(horizontal = ScreenGutter, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Label(entry.name, palette.onSurface, 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
-        entry.count?.let { Label(it.toString(), palette.muted, 12.sp) }
+        Column(modifier = Modifier.weight(1f)) {
+            Label(entry.name, palette.onSurface, 15.sp, maxLines = 2)
+            entry.source?.let { Label(it, palette.muted, 11.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp)) }
+        }
+        entry.count?.let { Label(it.toString(), palette.muted, 12.sp, modifier = Modifier.padding(start = 8.dp)) }
         Label("›", palette.muted, 18.sp, modifier = Modifier.padding(start = 10.dp))
     }
 }

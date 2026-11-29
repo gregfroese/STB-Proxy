@@ -20,6 +20,7 @@
     browseFromQuery,
     browsePath,
     browseView,
+    categorySource,
     debounce,
     emptyText,
     initialPaging,
@@ -118,8 +119,17 @@
       key: category.id,
       label: category.name,
       count: category.count,
+      sub: categorySource(category, cats?.portals.length ?? 0),
     })),
   ]);
+
+  /** The open category's source line, shown under its full name above the grid. */
+  const categorySourceLine = $derived(
+    categorySource(
+      cats?.categories.find((category) => category.id === browse.category),
+      cats?.portals.length ?? 0,
+    ),
+  );
 
   const pills = $derived(cats ? statusPills(cats.portals, Date.now() / 1000) : []);
   const shelves = $derived(cats ? allShelves(continueItems, cats.categories) : []);
@@ -308,6 +318,13 @@
           {/each}
         {/if}
       {:else}
+        {#if categoryName && !searching}
+          <!-- The rail cuts long names short: the open category's name in full. -->
+          <div class="odhead">
+            <h3>{categoryName}</h3>
+            {#if categorySourceLine}<span>{categorySourceLine}</span>{/if}
+          </div>
+        {/if}
         <div class="pgrid">
           {#each paging.items as item (`${item.portal}:${item.id}`)}
             <PosterCard {item} onpick={pick} />

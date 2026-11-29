@@ -27,6 +27,7 @@ import {
   searchTerm,
   gridFooter,
   statusPills,
+  categorySource,
 } from "./onDemandLogic";
 
 const DAY = 86400;
@@ -415,5 +416,20 @@ describe("debounce", () => {
     typed.cancel();
     vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS * 2);
     expect(seen).toEqual([]);
+  });
+});
+
+describe("categorySource", () => {
+  const category = (portals?: string[]) => ({ id: "kids", name: "Kids", count: 3, portals });
+
+  it("names the portals when there is more than one", () => {
+    expect(categorySource(category(["Zammo", "IP TV"]), 2)).toBe("Zammo · IP TV");
+    expect(categorySource(category(["IP TV"]), 2)).toBe("IP TV");
+  });
+
+  it("says nothing with one portal, an older server or no category", () => {
+    expect(categorySource(category(["IP TV"]), 1)).toBeNull();
+    expect(categorySource(category(), 2)).toBeNull();
+    expect(categorySource(undefined, 2)).toBeNull();
   });
 });

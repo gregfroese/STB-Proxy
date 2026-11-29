@@ -170,8 +170,8 @@ class CategoriesTest(OnDemandTestCase):
         self.app.startOnDemand()
         body = self.get("/api/ondemand/categories", "viewer").get_json()
         self.assertEqual(body["categories"], [
-            {"id": "action", "name": "Action", "count": 21},
-            {"id": "kids movies", "name": "Kids  Movies", "count": 3},
+            {"id": "action", "name": "Action", "count": 21, "portals": ["First"]},
+            {"id": "kids movies", "name": "Kids  Movies", "count": 3, "portals": ["First", "Second"]},
         ])
         self.assertEqual([(p["portal"], p["status"], p["progress"]) for p in body["portals"]],
                          [("p1", "ready", None), ("p2", "ready", None)])
@@ -202,14 +202,14 @@ class CensoredCategoriesTest(OnDemandTestCase):
                          [("http://portal.test/stalker_portal/server/load.php", "73", 1)])
         body = self.get("/api/ondemand/categories", "viewer").get_json()
         self.assertEqual(body["categories"], [
-            {"id": "action", "name": "Action", "count": 1},
-            {"id": "adult | general", "name": "ADULT | GENERAL", "count": 2},
+            {"id": "action", "name": "Action", "count": 1, "portals": ["Test portal"]},
+            {"id": "adult | general", "name": "ADULT | GENERAL", "count": 2, "portals": ["Test portal"]},
         ])
 
     def test_other_viewers_still_see_none_of_it(self):
         self.app.startOnDemand()
         body = self.get("/api/ondemand/categories", "viewer").get_json()
-        self.assertEqual(body["categories"], [{"id": "action", "name": "Action", "count": 1}])
+        self.assertEqual(body["categories"], [{"id": "action", "name": "Action", "count": 1, "portals": ["Test portal"]}])
 
 
 class CrawlGatingTest(OnDemandTestCase):
@@ -245,7 +245,7 @@ class CrawlGatingTest(OnDemandTestCase):
         self.switch("off", "on demand", "true")
         self.assertEqual(len(self.fake.pages), 1)
         body = self.get("/api/ondemand/categories", "off").get_json()
-        self.assertEqual(body["categories"], [{"id": "action", "name": "Action", "count": 1}])
+        self.assertEqual(body["categories"], [{"id": "action", "name": "Action", "count": 1, "portals": ["Test portal"]}])
 
     def test_enabling_an_account_that_has_on_demand_on_starts_the_crawl(self):
         self.client.post("/accounts/toggle", headers=basic("admin", "12345"),

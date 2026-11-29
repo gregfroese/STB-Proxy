@@ -7,6 +7,8 @@
     label: string;
     /** null hides the count (not known yet). */
     count: number | null;
+    /** A smaller second line, e.g. which portals a category comes from. */
+    sub?: string | null;
   }
 </script>
 
@@ -25,8 +27,16 @@
 
 <div class="rail">
   {#each entries as entry (entry.key)}
-    <button class="railbtn {active === entry.key ? 'on' : ''}" onclick={() => onselect(entry.key)}>
-      {entry.label}
+    <!-- A long name is cut short with …; the tooltip has it whole. -->
+    <button
+      class="railbtn {active === entry.key ? 'on' : ''}"
+      title={entry.sub ? `${entry.label} (${entry.sub})` : entry.label}
+      onclick={() => onselect(entry.key)}
+    >
+      <span class="rl">
+        <span class="rt">{entry.label}</span>
+        {#if entry.sub}<span class="rs">{entry.sub}</span>{/if}
+      </span>
       {#if entry.count != null}<span class="rc">{entry.count}</span>{/if}
     </button>
   {/each}
