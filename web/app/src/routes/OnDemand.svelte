@@ -9,7 +9,7 @@
   import PosterCard from "../components/PosterCard.svelte";
   import Rail from "../components/Rail.svelte";
   import { ApiError } from "../lib/api";
-  import { loadCategories, loadContinue, loadItems } from "../lib/onDemand";
+  import { loadCategories, loadContinue, loadItems, removeFromContinue } from "../lib/onDemand";
   import {
     SEARCH_DEBOUNCE_MS,
     SORTS,
@@ -32,6 +32,7 @@
     gridFooter,
     statusPills,
     titlePath,
+    withoutTitle,
     type Browse,
     type ItemsQuery,
     type OnDemandSort,
@@ -78,6 +79,12 @@
     } catch {
       continueItems = [];
     }
+  }
+
+  /** Take a title off the row; a failure throws back to the card, which says so. */
+  async function removeContinue(item: OnDemandItem) {
+    await removeFromContinue(item);
+    continueItems = withoutTitle(continueItems, item);
   }
 
   onMount(() => {
@@ -292,7 +299,7 @@
                 <div class="rowhead"><h3>{shelf.title}</h3></div>
                 <div class="shelf cw">
                   {#each continueItems as item (`${item.portal}:${item.id}`)}
-                    <ContinueCard {item} onpick={pick} />
+                    <ContinueCard {item} onpick={pick} onremove={removeContinue} />
                   {/each}
                 </div>
               </section>

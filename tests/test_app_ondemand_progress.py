@@ -277,6 +277,74 @@ class ContinueWatchingTest(SeriesProgressTestCase):
         self.assertEqual(self.continued(), [("5", 600)])
 
 
+class RemoveFromContinueTest(SeriesProgressTestCase):
+    """DELETE /api/ondemand/continue/<portal>/<id>: the viewer takes a title off the row."""
+
+    def continued(self):
+        return [i["id"] for i in self.fetch("/api/ondemand/continue")["items"]]
+
+    def remove(self, portal, id, username="viewer", status=204):
+        response = self.client.delete("/api/ondemand/continue/{}/{}".format(portal, id),
+                                      headers=basic(username, "secret"))
+        self.assertEqual(response.status_code, status, response.get_data(as_text=True))
+        return response
+
+    def play(self, body):
+        self.now += 60
+        self.report(body)
+
+    def test_a_movie_loses_its_resume_point_and_leaves(self):
+        self.play({"portal": "p1", "id": "5", "positionSec": 600, "durationSec": 6000})
+        self.play({"portal": "p1", "id": "6", "positionSec": 700, "durationSec": 6000})
+        self.remove("p1", "5")
+        self.assertEqual(self.continued(), ["6"])
+        self.assertIsNone(self.movieProgress())
+
+    def test_a_watched_movie_stays_watched(self):
+        self.play({"portal": "p1", "id": "5", "watched": True})
+        self.play({"portal": "p1", "id": "5", "positionSec": 600, "durationSec": 6000})  # rewatching
+        self.remove("p1", "5")
+        self.assertEqual(self.continued(), [])
+        self.assertEqual(self.movieProgress()["watched"], True)
+        self.assertIsNone(self.movieProgress()["positionSec"])
+
+    def test_a_series_loses_its_up_next_but_keeps_its_episodes(self):
+        self.play(episode("901", "31684", watched=True))
+        self.play(episode("902", "31684", positionSec=300, durationSec=2400))
+        self.remove("p1", "77")
+        self.assertEqual(self.continued(), [])
+        self.assertIsNone(self.upNext())
+        self.assertEqual(self.episodes()["901"]["watched"], True)
+        self.assertEqual(self.episodes()["902"]["positionSec"], 300)
+
+    def test_playing_again_brings_it_back(self):
+        self.play({"portal": "p1", "id": "5", "positionSec": 600, "durationSec": 6000})
+        self.play(episode("901", "31684", positionSec=300, durationSec=2400))
+        self.remove("p1", "5")
+        self.remove("p1", "77")
+        self.play({"portal": "p1", "id": "5", "positionSec": 900, "durationSec": 6000})
+        self.play(episode("901", "31684", positionSec=400, durationSec=2400))
+        self.assertEqual(self.continued(), ["77", "5"])
+
+    def test_it_is_per_account_and_idempotent(self):
+        self.addAccount("other", onDemand=True)
+        for username in ("viewer", "other"):
+            self.report({"portal": "p1", "id": "5", "positionSec": 600, "durationSec": 6000}, username=username)
+        self.remove("p1", "5")
+        self.remove("p1", "5")
+        self.assertEqual(self.continued(), [])
+        self.assertEqual([i["id"] for i in self.fetch("/api/ondemand/continue", "other")["items"]], ["5"])
+
+    def test_unknown_hidden_and_switched_off_titles_are_not_found(self):
+        self.app.getHiddenOnDemand().append("action")
+        for portal, id in (("p1", "404"), ("nope", "5"), ("p3", "9"), ("p1", "5")):
+            self.assertEqual(self.remove(portal, id, status=404).get_json()["code"], "not_found", (portal, id))
+
+    def test_the_gate_applies(self):
+        self.addAccount("off", onDemand=False)
+        self.assertEqual(self.remove("p1", "5", username="off", status=404).get_json()["code"], "on_demand_off")
+
+
 class DeletionTest(SeriesProgressTestCase):
     def operator(self):
         settings = self.app.getSettings()

@@ -318,6 +318,14 @@ function left(position: number | null, duration: number | null): string | null {
   return `${Math.max(1, Math.round((duration - position) / 60))} min left`;
 }
 
+/** The Continue watching row without `removed` (matched by portal and id). */
+export function withoutTitle<T extends { portal: string; id: string }>(
+  items: readonly T[],
+  removed: { portal: string; id: string },
+): T[] {
+  return items.filter((item) => item.portal !== removed.portal || item.id !== removed.id);
+}
+
 /** The line under a Continue watching card: "80 min left", or "S2 · E4 · Name · Up next". */
 export function continueLine(item: OnDemandItem): string {
   if (item.kind === "series") {

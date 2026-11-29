@@ -1,25 +1,120 @@
 <script lang="ts">
   // A wide Continue watching card: art, a progress bar and "80 min left" or
-  // "S2 · E4 · Name · Up next".
+  // "S2 · E4 · Name · Up next". With `onremove`, a ✕ in the corner (shown on hover or
+  // focus, always on touch screens), a right-click or a long press asks to take it off
+  // the row.
+  import { tick } from "svelte";
   import { continueLine, posterBadges } from "../lib/onDemandLogic";
   import type { OnDemandItem } from "../lib/types";
 
-  let { item, onpick }: { item: OnDemandItem; onpick: (item: OnDemandItem) => void } = $props();
+  let {
+    item,
+    onpick,
+    onremove,
+  }: {
+    item: OnDemandItem;
+    onpick: (item: OnDemandItem) => void;
+    onremove?: (item: OnDemandItem) => Promise<void>;
+  } = $props();
 
   let broken = $state(false);
+  let confirming = $state(false);
+  let busy = $state(false);
+  let failed = $state(false);
+  let card = $state<HTMLButtonElement | null>(null);
+  let removeButton = $state<HTMLButtonElement | null>(null);
   const progress = $derived(posterBadges(item).progress);
   const showImage = $derived(item.poster != null && !broken);
+
+  async function ask() {
+    if (!onremove) return;
+    failed = false;
+    confirming = true;
+    await tick();
+    removeButton?.focus();
+  }
+
+  async function cancel() {
+    confirming = false;
+    await tick();
+    card?.focus();
+  }
+
+  function escape(event: KeyboardEvent) {
+    if (event.key === "Escape") void cancel();
+  }
+
+  async function remove() {
+    if (!onremove || busy) return;
+    busy = true;
+    failed = false;
+    try {
+      await onremove(item); // the row drops this card once it's gone
+    } catch {
+      failed = true;
+    } finally {
+      busy = false;
+    }
+  }
 </script>
 
-<button class="cwcard" onclick={() => onpick(item)} title={item.name}>
-  <div class="art">
-    {#if showImage}
-      <img src={item.poster} alt="" loading="lazy" onerror={() => (broken = true)} />
-    {/if}
-    <span class="cwname">{item.name}</span>
-    {#if progress != null}
-      <span class="prog"><i style="width: {progress * 100}%"></i></span>
-    {/if}
-  </div>
-  <div class="sub">{continueLine(item)}</div>
-</button>
+<div class="cwwrap">
+  <button
+    class="cwcard"
+    bind:this={card}
+    onclick={() => onpick(item)}
+    oncontextmenu={(event) => {
+      // Right-click, or a long press on a touch screen.
+      if (!onremove) return;
+      event.preventDefault();
+      void ask();
+    }}
+    title={item.name}
+  >
+    <div class="art">
+      {#if showImage}
+        <img src={item.poster} alt="" loading="lazy" onerror={() => (broken = true)} />
+      {/if}
+      <span class="cwname">{item.name}</span>
+      {#if progress != null}
+        <span class="prog"><i style="width: {progress * 100}%"></i></span>
+      {/if}
+    </div>
+    <div class="sub">{continueLine(item)}</div>
+  </button>
+  {#if onremove && !confirming}
+    <button
+      class="cwx"
+      onclick={ask}
+      title="Remove from Continue watching"
+      aria-label="Remove {item.name} from Continue watching"
+    >
+      <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+        <path
+          d="M2 2l8 8M10 2l-8 8"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        />
+      </svg>
+    </button>
+  {/if}
+  {#if confirming}
+    <div class="cwconfirm" role="group" aria-label="Remove {item.name} from Continue watching?">
+      <span>{failed ? "Couldn't remove it. Try again?" : "Remove from Continue watching?"}</span>
+      <small>Playing it again brings it back.</small>
+      <div class="cwbtns">
+        <button
+          class="cwyes"
+          bind:this={removeButton}
+          disabled={busy}
+          onclick={remove}
+          onkeydown={escape}
+        >
+          {busy ? "Removing…" : "Remove"}
+        </button>
+        <button onclick={cancel} onkeydown={escape}>Cancel</button>
+      </div>
+    </div>
+  {/if}
+</div>

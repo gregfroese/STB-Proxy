@@ -144,6 +144,18 @@ export async function probeSession(url: string): Promise<{ status: number | null
   }
 }
 
+/**
+ * Take a Movie or Series off Continue watching: a Movie's Resume point goes (Watched stays),
+ * a Series' Up next goes. Playing it again brings it back.
+ */
+export function removeFromContinue(item: { portal: string; id: string }): Promise<void> {
+  return onDemandMutate<void>(
+    `/api/ondemand/continue/${part(item.portal)}/${part(item.id)}`,
+    undefined,
+    "DELETE",
+  );
+}
+
 /** The hand mark (07): Watched, or not (which also clears the Resume point). */
 export function markWatched(key: OnDemandKey, watched: boolean): Promise<void> {
   return onDemandMutate<void>("/api/ondemand/progress", { ...key, watched }, "PUT");
