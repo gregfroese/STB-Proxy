@@ -444,6 +444,7 @@ private fun TileCell(
                 TileStatus.TunerBusy -> BusyTile(
                     used = state.tunersUsed,
                     budget = state.tunerCount,
+                    serverMessage = (state.errors[tile.slot] as? PlaybackError.AllTunersBusy)?.message,
                     onRetry = { viewModel.retry(tile.slot) },
                     onRemove = { viewModel.remove(tile.slot) },
                 )
@@ -557,11 +558,19 @@ private fun EmptyTile(onAdd: () -> Unit) {
 }
 
 @Composable
-private fun BusyTile(used: Int, budget: Int, onRetry: () -> Unit, onRemove: () -> Unit) {
+private fun BusyTile(
+    used: Int,
+    budget: Int,
+    serverMessage: String?,
+    onRetry: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    // The server's reason when it refused this Tile; the grid's own count only when the
+    // app held the Tile back itself (it counts this grid's channels, not the server's).
     StateTile(
         icon = "⏳",
-        title = "All tuners busy",
-        body = "No free tuner for this Tile ($used/$budget in use).",
+        title = if (serverMessage != null) "No room for this channel" else "All tuners busy",
+        body = serverMessage?.let { "$it." } ?: "No free tuner for this Tile ($used/$budget in use).",
         onRetry = onRetry,
         onRemove = onRemove,
     )
@@ -570,8 +579,8 @@ private fun BusyTile(used: Int, budget: Int, onRetry: () -> Unit, onRemove: () -
 @Composable
 private fun FailedTile(error: PlaybackError, onRetry: () -> Unit, onRemove: () -> Unit) {
     val (title, body) = when (error) {
-        PlaybackError.AllTunersBusy ->
-            "All tuners busy" to "No free tuner for this Tile right now."
+        is PlaybackError.AllTunersBusy ->
+            "No room for this channel" to (error.message?.let { "$it." } ?: "No free tuner for this Tile right now.")
         PlaybackError.Unreachable ->
             "Stream unreachable" to "Couldn't reach this channel on the proxy."
         is PlaybackError.RedirectingToPortal ->

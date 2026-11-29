@@ -153,7 +153,7 @@ fun tileStatus(
     error: PlaybackError?,
 ): TileStatus = when {
     tile.channel == null -> TileStatus.Empty
-    error == PlaybackError.AllTunersBusy -> TileStatus.TunerBusy
+    error is PlaybackError.AllTunersBusy -> TileStatus.TunerBusy
     error != null -> TileStatus.Failed(error)
     tile.slot in overBudget -> TileStatus.TunerBusy
     else -> TileStatus.Live

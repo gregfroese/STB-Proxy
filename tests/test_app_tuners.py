@@ -97,7 +97,7 @@ class TunerPoolTest(TunerTestCase):
         self.play("3", tile="t1")
         response = self.play("4", tile="t2")
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.get_json(), {"error": "All tuners are busy"})
+        self.assertEqual(response.get_json()["error"], "All tuners are busy")
         self.assertEqual(self.reason("t2"), "busy")
         self.assertEqual(self.open(), ["2", "3"])
         self.app.stopPreview(("browser1", "t1"))  # a tile closes
@@ -203,6 +203,24 @@ class TunerPoolTest(TunerTestCase):
         self.app.getSettings()["hdhr tuners"] = ""
         self.app.getPortals()["p2"] = portalConfig(**{"name": "Second", "streams per mac": "3"})
         self.assertEqual(self.client.get("/discover.json").get_json()["TunerCount"], 5)
+
+    def test_a_refusal_names_the_portal_limit_when_the_portal_is_full(self):
+        self.app.getSettings()["hdhr tuners"] = "4"
+        self.app.getPortals()["p2"] = portalConfig(**{"name": "Second", "streams per mac": "3"})
+        self.play("2", ip="10.0.0.5")
+        self.play("3", ip="10.0.0.6")
+        refused = self.play("4", ip="10.0.0.7")
+        self.assertEqual(refused.status_code, 503)
+        body = refused.get_json()
+        self.assertEqual(body["reason"], "portal")
+        self.assertEqual(body["message"], "Test portal is at its limit of 2 streams")
+        self.assertEqual(body["error"], self.app.TUNER_BUSY)  # older clients read this
+
+    def test_a_refusal_names_the_tuners_when_they_are_all_taken(self):
+        self.app.getSettings()["hdhr tuners"] = "1"
+        self.play("2", ip="10.0.0.5")
+        body = self.play("3", ip="10.0.0.6").get_json()
+        self.assertEqual((body["reason"], body["message"]), ("tuners", "All 1 tuner is in use"))
 
     def test_closing_a_tile_frees_its_tuner_at_once(self):
         self.app.SHARE_GRACE = 60  # would linger a minute if it waited for the grace

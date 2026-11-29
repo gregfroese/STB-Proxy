@@ -2947,6 +2947,17 @@ def stopForRoom(stream, kind):
     return True
 
 
+def busyReason(portalId):
+    """Which limit keeps a new channel out, for the refusal: ("portal", message) when the
+    portal's streams per MAC are all taken, else ("tuners", message)."""
+    if not portalHasFreeSlot(portalId):
+        portal = getPortals()[portalId]
+        total = int(portal.get("streams per mac") or 0) * len(portal["macs"])
+        return "portal", "{} is at its limit of {} stream{}".format(portal["name"], total, "" if total == 1 else "s")
+    count = tunerCount()
+    return "tuners", "All {} tuner{} in use".format(count, " is" if count == 1 else "s are")
+
+
 def makeRoom(portalId, kind, starting):
     """Make sure a new channel for a viewer of this kind fits within the Tuners setting and
     the portal's streams per MAC, stopping streams with a lower claim, oldest first, if it
@@ -3137,10 +3148,11 @@ def playChannel(portalId, channelId):
         flask.g.startingShare = shared
         firstViewer = shared.join(ip, kind, tile, account)
         if not makeRoom(portalId, kind, shared):
-            logger.info("No free tuner for Portal({}):Channel({})".format(portalId, channelId))
+            reason, message = busyReason(portalId)
+            logger.info("No room for Portal({}):Channel({}): {}".format(portalId, channelId, message))
             if tile:
                 noteOutcome(tile, "busy")
-            return flask.jsonify({"error": TUNER_BUSY}), 503
+            return flask.jsonify({"error": TUNER_BUSY, "reason": reason, "message": message}), 503
         if tile:
             pendingPreviews[tile] = (shared, firstViewer)
 

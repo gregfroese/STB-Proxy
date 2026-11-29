@@ -184,7 +184,7 @@ class MultiviewLogicTest {
         assertEquals(TileStatus.TunerBusy, tileStatus(tile, overBudget = setOf(0), error = null))
         assertEquals(
             TileStatus.TunerBusy,
-            tileStatus(tile, overBudget = emptySet(), error = PlaybackError.AllTunersBusy),
+            tileStatus(tile, overBudget = emptySet(), error = PlaybackError.AllTunersBusy()),
         )
     }
 
