@@ -11,6 +11,7 @@ STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/ST
 ### Android app
 
 - A Multiview Tile or the player that can't get a channel shows STB-Proxy's reason, e.g. "IP TV is at its limit of 3 streams.", instead of "All tuners busy (4/4 in use)". That count was only the grid's own channels, so it could say 4/4 while the server had a tuner free and the portal was the limit. With an older STB-Proxy the old message stays.
+- **A frozen Multiview Tile restarts itself**: when a Tile shows no new picture for 10 seconds while it should be playing (its player stuck on the stream, or the stream stopped arriving), the app restarts it, the same as pressing Retry. A channel that freezes 3 times within 2 minutes stops being restarted and says "Keeps freezing", with Retry.
 - The app is now version 1.13.2, the first that **Settings → Update** can bring to a phone or TV on 1.13.1.
 
 ## [1.22.0] - 2026-11-28

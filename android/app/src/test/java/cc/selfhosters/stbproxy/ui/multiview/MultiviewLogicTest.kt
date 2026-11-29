@@ -3,6 +3,7 @@ package cc.selfhosters.stbproxy.ui.multiview
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.ui.player.PlaybackError
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -219,5 +220,50 @@ class MultiviewLogicTest {
         assertEquals(0, moveFocusSlot(0, 2, 2, dx = -1, dy = 0)) // clamped left
         assertEquals(0, moveFocusSlot(0, 2, 2, dx = 0, dy = -1)) // clamped up
         assertEquals(3, moveFocusSlot(3, 2, 2, dx = 1, dy = 1)) // clamped right/down
+    }
+
+    // ---- stuck Tiles ----
+
+    @Test
+    fun `a Tile showing new frames is never stuck`() {
+        val d = StallDetector(stallMs = 10_000)
+        d.reset(0)
+        for (s in 1L..60L) assertFalse(d.check(s * 1_000, renderedFrames = s * 30, playing = true))
+    }
+
+    @Test
+    fun `no new frame for the stall time while playing is stuck, once`() {
+        val d = StallDetector(stallMs = 10_000)
+        d.reset(0)
+        assertFalse(d.check(1_000, renderedFrames = 30, playing = true))
+        assertFalse(d.check(10_000, renderedFrames = 30, playing = true))
+        assertTrue(d.check(11_000, renderedFrames = 30, playing = true))
+        assertFalse(d.check(12_000, renderedFrames = 30, playing = true))  // a fresh wait after reporting
+    }
+
+    @Test
+    fun `a starting Tile gets the full stall time for its first frame`() {
+        val d = StallDetector(stallMs = 10_000)
+        d.reset(0)
+        assertFalse(d.check(9_000, renderedFrames = 0, playing = true))
+        assertFalse(d.check(9_500, renderedFrames = 0, playing = true))
+    }
+
+    @Test
+    fun `a paused or failed Tile is not stuck`() {
+        val d = StallDetector(stallMs = 10_000)
+        d.reset(0)
+        assertFalse(d.check(1_000, renderedFrames = 30, playing = true))
+        for (s in 2L..30L) assertFalse(d.check(s * 1_000, renderedFrames = 30, playing = false))
+        assertFalse(d.check(31_000, renderedFrames = 30, playing = true))  // the wait starts again
+    }
+
+    @Test
+    fun `automatic restarts stop after the cap within the window`() {
+        assertTrue(autoRestartAllowed(emptyList(), now = 0))
+        assertTrue(autoRestartAllowed(listOf(1_000, 20_000), now = 30_000))
+        assertFalse(autoRestartAllowed(listOf(1_000, 20_000, 25_000), now = 30_000))
+        // Restarts older than the window no longer count.
+        assertTrue(autoRestartAllowed(listOf(1_000, 20_000, 25_000), now = 1_000 + AUTO_RESTART_WINDOW_MS))
     }
 }

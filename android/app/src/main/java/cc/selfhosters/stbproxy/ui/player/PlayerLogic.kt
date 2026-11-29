@@ -30,6 +30,9 @@ sealed interface PlaybackError {
 
     /** A 3xx that reached the data source (cross-protocol / not auto-followed). */
     data class RedirectingToPortal(val target: String?) : PlaybackError
+
+    /** The picture kept stopping (Multiview restarted it several times); see StallDetector. */
+    data object KeepsFreezing : PlaybackError
 }
 
 /**

@@ -577,6 +577,16 @@ private fun ErrorBody(
                 OutlinedButton(onClick = onTryNext) { Text("Try next channel") }
             }
         }
+        PlaybackError.KeepsFreezing -> {
+            ErrorCopy(
+                title = "Keeps freezing",
+                body = "This channel's picture kept stopping.",
+            )
+            ActionRow {
+                Button(onClick = onRetry) { Text("Retry") }
+                OutlinedButton(onClick = onTryNext) { Text("Try next channel") }
+            }
+        }
         PlaybackError.Unreachable -> {
             ErrorCopy(
                 title = "Stream unreachable",
