@@ -192,7 +192,7 @@ fun categoryEntries(
     ) + categories.map { CategoryEntry(it.id, it.name, it.count, categorySource(it, portalCount)) }
 
 /**
- * "IP TV" or "Zammo · IP TV": the portals a category's titles come from, or null with
+ * "Backup" or "Main · Backup": the portals a category's titles come from, or null with
  * a single portal (it would say the same everywhere) or an older server that doesn't say.
  */
 fun categorySource(category: OnDemandCategory, portalCount: Int): String? =

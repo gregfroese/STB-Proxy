@@ -21,7 +21,7 @@ import kotlinx.serialization.json.jsonPrimitive
 sealed interface PlaybackError {
     /**
      * HTTP 503: no room for another channel. [message] is the server's reason when it gives
-     * one ("IP TV is at its limit of 3 streams", "All 4 tuners are in use"); older servers don't.
+     * one ("Backup is at its limit of 3 streams", "All 4 tuners are in use"); older servers don't.
      */
     data class AllTunersBusy(val message: String? = null) : PlaybackError
 

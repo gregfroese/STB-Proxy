@@ -23,9 +23,9 @@ class PlayerLogicTest {
 
     @Test
     fun `503 carries the server's reason when it gives one`() {
-        val body = """{"error": "All tuners are busy", "reason": "portal", "message": "IP TV is at its limit of 3 streams"}"""
+        val body = """{"error": "All tuners are busy", "reason": "portal", "message": "Backup is at its limit of 3 streams"}"""
         val error = classifySourceError(SourceErrorInfo(isHttpResponse = true, responseCode = 503, body = body))
-        assertEquals(PlaybackError.AllTunersBusy("IP TV is at its limit of 3 streams"), error)
+        assertEquals(PlaybackError.AllTunersBusy("Backup is at its limit of 3 streams"), error)
     }
 
     @Test
