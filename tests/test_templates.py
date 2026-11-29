@@ -524,6 +524,8 @@ class PortalsSettingsChangelogCompositionTest(unittest.TestCase):
     def test_portals_offer_a_duplicate_action(self):
         self.assertIn('/portal/duplicate', self.portals)
         self.assertIn('form="duplicate"', self.portals)
+        self.assertIn('name="channels" value="keep"', self.portals)  # same provider, new address
+        self.assertIn('name="channels" value="clear"', self.portals)  # new subscription
 
     def test_settings_sections_are_cards_with_a_single_external_form(self):
         self.assertIn('<form id="save" action="/settings/save" method="post"></form>', self.settings)
