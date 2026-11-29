@@ -148,6 +148,18 @@ class OnDemandLogicTest {
     }
 
     @Test
+    fun `with more than one portal each category says which portals it comes from`() {
+        val categories = listOf(
+            OnDemandCategory("kids", "Kids", 4, portals = listOf("Main", "Backup")),
+            OnDemandCategory("adult", "ADULT | GENERAL", 9, portals = listOf("Backup")),
+            OnDemandCategory("old", "Old server", 1),
+        )
+        val sources = categoryEntries(categories, null, null, portalCount = 2).map { it.source }
+        assertEquals(listOf(null, null, "Main · Backup", "Backup", null), sources)
+        assertEquals(List(5) { null }, categoryEntries(categories, null, null, portalCount = 1).map { it.source })
+    }
+
+    @Test
     fun `a Series row's line follows its Up next Episode's Resume point`() {
         val dark = OnDemandItem(
             portal = "p1",

@@ -42,6 +42,8 @@ data class OnDemandCategory(
     val id: Id,
     val name: String,
     val count: Int = 0,
+    /** The names of the portals with titles in it (empty from STB-Proxy before 1.24.0). */
+    val portals: List<String> = emptyList(),
 )
 
 /** One enabled portal's index status: ready, indexing, stale, partial or failed. */

@@ -80,7 +80,7 @@ fun OnDemandCategoryScreen(
             palette.onSurface,
             22.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1,
+            maxLines = 3,
             modifier = Modifier.padding(horizontal = ScreenGutter, vertical = 4.dp),
         )
         SearchField(

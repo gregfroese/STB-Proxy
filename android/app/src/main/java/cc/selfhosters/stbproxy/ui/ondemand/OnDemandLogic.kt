@@ -170,19 +170,33 @@ fun loadErrorText(error: Exception): String = when (error) {
     else -> "Couldn't reach the server"
 }
 
-/** One entry of the categories pane (or the phone's category list). */
-data class CategoryEntry(val id: String, val name: String, val count: Int?)
+/**
+ * One entry of the categories pane (or the phone's category list). [source] is the
+ * smaller line under the name: which portals the category's titles come from.
+ */
+data class CategoryEntry(val id: String, val name: String, val count: Int?, val source: String? = null)
 
-/** Continue watching first, then All, then every category with its count. */
+/**
+ * Continue watching first, then All, then every category with its count and, when more
+ * than one portal has On Demand ([portalCount]), the portals it comes from.
+ */
 fun categoryEntries(
     categories: List<OnDemandCategory>,
     continueCount: Int?,
     allCount: Int?,
+    portalCount: Int = 0,
 ): List<CategoryEntry> =
     listOf(
         CategoryEntry(CONTINUE_ID, "Continue watching", continueCount),
         CategoryEntry(ALL_ID, "All", allCount),
-    ) + categories.map { CategoryEntry(it.id, it.name, it.count) }
+    ) + categories.map { CategoryEntry(it.id, it.name, it.count, categorySource(it, portalCount)) }
+
+/**
+ * "Backup" or "Main · Backup": the portals a category's titles come from, or null with
+ * a single portal (it would say the same everywhere) or an older server that doesn't say.
+ */
+fun categorySource(category: OnDemandCategory, portalCount: Int): String? =
+    category.portals.takeIf { it.isNotEmpty() && portalCount > 1 }?.joinToString(" · ")
 
 /** The pill for a portal whose index isn't ready ("Main: Partly indexed"), else null. */
 fun statusPill(status: OnDemandPortalStatus, nowEpochSec: Long): String? {

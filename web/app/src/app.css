@@ -312,6 +312,7 @@ a.btn {
   padding: 10px;
   border-right: 1px solid var(--line);
   min-width: 158px;
+  max-width: 260px;
   overflow-y: auto;
 }
 
@@ -343,6 +344,25 @@ a.btn {
   margin-left: auto;
   color: var(--dim);
   font-size: 11px;
+}
+
+/* Label and optional source line; long names end in … (the button's tooltip has them). */
+.railbtn .rl {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.railbtn .rt,
+.railbtn .rs {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.railbtn .rs {
+  color: var(--dim);
+  font-size: 10.5px;
+  margin-top: 2px;
 }
 
 .grid {
@@ -1389,6 +1409,22 @@ a.btn {
   border-color: #f8514955;
 }
 
+/* The open category's full name (and source) above its grid. */
+.odhead {
+  padding: 14px 14px 0;
+}
+
+.odhead h3 {
+  margin: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.odhead span {
+  color: var(--dim);
+  font-size: 12px;
+}
+
 .pgrid {
   display: grid;
   gap: 14px 12px;
@@ -1899,7 +1935,13 @@ a.btn {
     border-right: 0;
     border-bottom: 1px solid var(--line);
     min-width: 0;
+    max-width: none;
     padding: 8px;
+  }
+
+  .railbtn {
+    flex: none;
+    max-width: 220px;
   }
 
   .grid {

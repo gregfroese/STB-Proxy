@@ -338,10 +338,14 @@ class MergedCategoriesTest(IndexTestCase):
 
     def test_same_named_categories_merge_and_items_count_in_every_slot(self):
         self.assertEqual(self.index.categories(["p1", "p2"]), [
-            {"id": "docs", "name": "Docs", "count": 1},
-            {"id": "english movies", "name": "ENGLISH  Movies", "count": 5},
-            {"id": "kids", "name": "Kids", "count": 2},
+            {"id": "docs", "name": "Docs", "count": 1, "portals": ["p2"]},
+            {"id": "english movies", "name": "ENGLISH  Movies", "count": 5, "portals": ["p1", "p2"]},
+            {"id": "kids", "name": "Kids", "count": 2, "portals": ["p1"]},
         ])
+
+    def test_a_category_lists_its_portals_in_the_order_asked(self):
+        portals = {c["id"]: c["portals"] for c in self.index.categories(["p2", "p1"])}
+        self.assertEqual(portals["english movies"], ["p2", "p1"])
 
     def test_the_name_comes_from_the_first_portal_listed(self):
         names = {c["id"]: c["name"] for c in self.index.categories(["p2", "p1"])}

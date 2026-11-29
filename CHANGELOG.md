@@ -2,6 +2,23 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.24.0] - 2026-11-29
+
+### Server and Operator UI
+
+- On Demand categories now say which portals their titles come from. Categories with the same name on two portals are still merged into one.
+
+### Web viewer
+
+- **Which portal a category comes from**: with more than one portal, each On Demand category shows the portals it comes from under its name, e.g. "Main · Backup".
+- **Long category names**: in the category list a long name ends in "…", and hovering shows it whole. The open category's full name (and its portals) is shown above its titles.
+
+### Android app
+
+- **Which portal a category comes from**: with more than one portal, each On Demand category shows the portals it comes from under its name, on TV and phone. Each title already named its portal.
+- **Long category names**: on TV, the focused category's name scrolls by when it's too long for the list, and the open category's full name is shown above its titles. On a phone, names take up to two lines in the list and three on the category's own screen.
+- The app is now version 1.14.0, which **Settings → Update** offers to phones and TVs on 1.13.2.
+
 ## [1.23.1] - 2026-11-29
 
 ### Server and Operator UI
@@ -24,11 +41,11 @@ STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/ST
 
 ### Server and Operator UI
 
-- **A refused stream says why**: when there's no room for another channel, STB-Proxy's refusal now says which limit was hit: the portal's ("IP TV is at its limit of 3 streams", its MACs times Streams per MAC) or the Tuners ("All 4 tuners are in use"). Before, both looked the same, so a portal that was full looked like a tuner shortage.
+- **A refused stream says why**: when there's no room for another channel, STB-Proxy's refusal now says which limit was hit: the portal's ("Backup is at its limit of 3 streams", its MACs times Streams per MAC) or the Tuners ("All 4 tuners are in use"). Before, both looked the same, so a portal that was full looked like a tuner shortage.
 
 ### Android app
 
-- A Multiview Tile or the player that can't get a channel shows STB-Proxy's reason, e.g. "IP TV is at its limit of 3 streams.", instead of "All tuners busy (4/4 in use)". That count was only the grid's own channels, so it could say 4/4 while the server had a tuner free and the portal was the limit. With an older STB-Proxy the old message stays.
+- A Multiview Tile or the player that can't get a channel shows STB-Proxy's reason, e.g. "Backup is at its limit of 3 streams.", instead of "All tuners busy (4/4 in use)". That count was only the grid's own channels, so it could say 4/4 while the server had a tuner free and the portal was the limit. With an older STB-Proxy the old message stays.
 - **A frozen Multiview Tile restarts itself**: when a Tile shows no new picture for 10 seconds while it should be playing (its player stuck on the stream, or the stream stopped arriving), the app restarts it, the same as pressing Retry. A channel that freezes 3 times within 2 minutes stops being restarted and says "Keeps freezing", with Retry.
 - The app is now version 1.13.2, the first that **Settings → Update** can bring to a phone or TV on 1.13.1.
 

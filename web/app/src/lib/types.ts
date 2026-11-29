@@ -146,6 +146,8 @@ export interface OnDemandCategory {
   id: string;
   name: string;
   count: number;
+  /** The names of the portals with titles in it (absent from STB-Proxy before 1.24.0). */
+  portals?: string[];
 }
 
 export type OnDemandPortalStatus = "indexing" | "ready" | "stale" | "partial" | "failed";
