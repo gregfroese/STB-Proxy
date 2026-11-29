@@ -1,0 +1,138 @@
+package cc.selfhosters.stbproxy.ui.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cc.selfhosters.stbproxy.data.model.Channel
+import cc.selfhosters.stbproxy.ui.common.focusRing
+import coil.compose.AsyncImage
+
+/** What the player's recent-channels strip shows and does. */
+class RecentStripActions(
+    /** Watched before the current channel, newest first. */
+    val channels: List<Channel>,
+    val onPrevious: () -> Unit,
+    val onPick: (Channel) -> Unit,
+    val onClear: () -> Unit,
+    /** The Previous button, which TV focus reaches with Left from the top buttons. */
+    val focus: FocusRequester,
+)
+
+/** Roughly the strip's height, for what must stay clear of it. */
+internal val RecentStripHeight = 80.dp
+
+private val TileShape = RoundedCornerShape(10.dp)
+
+/**
+ * Along the bottom of the player while its controls show: Previous, the last few
+ * channels as tiles, and Clear. On TV, Right past Clear goes back to [backTo].
+ */
+@Composable
+internal fun RecentStrip(recent: RecentStripActions, backTo: FocusRequester?) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0x99000000))
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Button(
+            onClick = recent.onPrevious,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            modifier = Modifier
+                .focusRequester(recent.focus)
+                .focusRing(RoundedCornerShape(50)),
+        ) {
+            Text("↺ Previous", fontSize = 13.sp, maxLines = 1, softWrap = false)
+        }
+        recent.channels.forEach { channel ->
+            RecentTile(channel) { recent.onPick(channel) }
+        }
+        Box(
+            modifier = Modifier
+                .clip(TileShape)
+                .background(Color(0x66000000))
+                .then(if (backTo != null) Modifier.focusProperties { right = backTo } else Modifier)
+                .focusRing(TileShape)
+                .clickable(onClick = recent.onClear)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Text("✕ Clear", color = Color(0xFFB8C0CC), fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun RecentTile(channel: Channel, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(92.dp)
+            .clip(TileShape)
+            .background(Color(0x66000000))
+            .focusRing(TileShape)
+            .clickable(onClick = onClick)
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0x33FFFFFF)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = channel.number?.let { "CH $it" } ?: "",
+                color = Color(0xFFB8C0CC),
+                fontSize = 10.sp,
+                maxLines = 1,
+            )
+            if (!channel.logo.isNullOrBlank()) {
+                AsyncImage(
+                    model = channel.logo,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().height(30.dp),
+                )
+            }
+        }
+        Text(
+            text = channel.name,
+            color = Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}

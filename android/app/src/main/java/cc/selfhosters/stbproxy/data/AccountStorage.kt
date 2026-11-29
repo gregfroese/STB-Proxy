@@ -33,6 +33,10 @@ interface AccountStorage {
     /** Per-channel aspect overrides, as [encodeAspectModes] writes them. */
     fun readAspectModes(): String?
     fun writeAspectModes(encoded: String?)
+
+    /** One Account's recently watched channels, as [encodeRecent] writes them. */
+    fun readRecentChannels(account: String): String?
+    fun writeRecentChannels(account: String, encoded: String?)
 }
 
 /**
@@ -114,7 +118,17 @@ class AndroidAccountStorage(context: Context) : AccountStorage {
         }.apply()
     }
 
+    override fun readRecentChannels(account: String): String? = prefs.getString(recentKey(account), null)
+
+    override fun writeRecentChannels(account: String, encoded: String?) {
+        prefs.edit().apply {
+            if (encoded.isNullOrEmpty()) remove(recentKey(account)) else putString(recentKey(account), encoded)
+        }.apply()
+    }
+
     private fun passwordKey(username: String): String = "password:$username"
+
+    private fun recentKey(account: String): String = "recent_channels:$account"
 
     private companion object {
         const val PREFS_NAME = "stb_proxy_prefs"

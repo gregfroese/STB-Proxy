@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import cc.selfhosters.stbproxy.data.GroupMode
+import cc.selfhosters.stbproxy.data.RecentChannels
 import cc.selfhosters.stbproxy.data.SessionController
 import cc.selfhosters.stbproxy.data.ViewerPreferences
 import cc.selfhosters.stbproxy.data.ZapScope
@@ -14,7 +15,10 @@ import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.network.ApiClient
 import cc.selfhosters.stbproxy.data.network.ApiException
+import cc.selfhosters.stbproxy.data.recentChannels as resolveRecents
+import cc.selfhosters.stbproxy.ui.picker.channelsInGroup
 import cc.selfhosters.stbproxy.ui.picker.effectiveGroupMode
+import cc.selfhosters.stbproxy.ui.picker.launchGroupFor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -44,6 +48,10 @@ data class PlayerUiState(
     val prepareNonce: Int = 0,
     val nowNext: Map<String, NowNext> = emptyMap(),
     val now: Instant = Instant.now(),
+    /** The whole lineup, so a recent channel outside the zap list can still be found. */
+    val allChannels: List<Channel> = emptyList(),
+    /** Channels watched before this one, newest first: Previous is the first. */
+    val recents: List<Channel> = emptyList(),
 )
 
 /**
@@ -60,6 +68,8 @@ class PlayerViewModel(
     private val portal: String,
     private val channelId: String,
     private val scope: ZapScope,
+    private val recentChannels: RecentChannels,
+    private val account: () -> String?,
     private val clock: () -> Instant = Instant::now,
 ) : ViewModel() {
 
@@ -69,8 +79,15 @@ class PlayerViewModel(
     private var lastComputedAt: Instant = clock()
     private var tickerJob: Job? = null
 
+    /** When the current channel was tuned, and the history from before it, if it came by zapping. */
+    private var tunedAt: Instant = clock()
+    private var zappedFrom: List<String>? = null
+
     init {
         load()
+        viewModelScope.launch {
+            recentChannels.byAccount.collect { publishRecents() }
+        }
     }
 
     private fun load() {
@@ -96,9 +113,11 @@ class PlayerViewModel(
                         currentIndex = if (index < 0) 0 else index,
                         streamUrl = channel?.let { c -> apiClient.playUrl(c) },
                         lineupError = if (channel == null) CHANNEL_NOT_FOUND else null,
+                        allChannels = lineup.channels,
                     )
                 }
                 if (channel != null) {
+                    markTuned(channel, zapped = false)
                     refreshEpg()
                     startTicker()
                 }
@@ -143,18 +162,47 @@ class PlayerViewModel(
         if (list.isEmpty()) return
         val index = list.indexOfFirst { it.portal == current.portal && it.channelId == current.channelId }
         val next = zapIndex(list.size, if (index < 0) 0 else index, delta)
-        list.getOrNull(next)?.let { select(it) }
+        list.getOrNull(next)?.let { select(it, zapped = true) }
     }
 
     /** Zaps to the [index]-th row of the launch-Block list. */
     fun selectChannel(index: Int) {
         val target = _state.value.zapList.getOrNull(index) ?: return
-        select(target)
+        select(target, zapped = false)
     }
 
-    private fun select(target: Channel) {
+    /** Back to the channel watched before this one (Previous, or the remote's LAST key). */
+    fun previous() {
+        _state.value.recents.firstOrNull()?.let(::jumpTo)
+    }
+
+    /**
+     * Plays a recent channel. One outside the zap list brings its own group's list
+     * along, so Up/Down then step through the channels around it.
+     */
+    fun jumpTo(target: Channel) {
+        val state = _state.value
+        val inList = state.zapList.any { it.portal == target.portal && it.channelId == target.channelId }
+        if (!inList && state.allChannels.isNotEmpty()) {
+            val group = launchGroupFor(state.groupMode, target, null)
+            _state.update {
+                it.copy(zapList = channelsInGroup(state.groupMode, state.allChannels, group), scopeLabel = group)
+            }
+        }
+        select(target, zapped = false)
+    }
+
+    fun clearRecents() {
+        recentChannels.clear(account())
+        zappedFrom = null
+    }
+
+    private fun select(target: Channel, zapped: Boolean) {
         val list = _state.value.zapList
         val index = list.indexOfFirst { it.portal == target.portal && it.channelId == target.channelId }
+        // A channel zapped past in a few seconds doesn't push a real one out of the history.
+        val before = zappedFrom
+        if (before != null && passedThrough(tunedAt, clock())) recentChannels.restore(account(), before)
         _state.update {
             it.copy(
                 channel = target,
@@ -164,6 +212,21 @@ class PlayerViewModel(
                 waitingForTuner = false,
                 prepareNonce = it.prepareNonce + 1,
             )
+        }
+        markTuned(target, zapped)
+    }
+
+    private fun markTuned(channel: Channel, zapped: Boolean) {
+        val acct = account()
+        zappedFrom = if (zapped) recentChannels.keys(acct) else null
+        tunedAt = clock()
+        recentChannels.record(acct, channel)
+        publishRecents()
+    }
+
+    private fun publishRecents() {
+        _state.update {
+            it.copy(recents = resolveRecents(recentChannels.keys(account()), it.allChannels, it.channel))
         }
     }
 
@@ -244,6 +307,8 @@ class PlayerViewModel(
             portal: String,
             channelId: String,
             scope: ZapScope,
+            recentChannels: RecentChannels,
+            account: () -> String?,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 PlayerViewModel(
@@ -254,6 +319,8 @@ class PlayerViewModel(
                     portal,
                     channelId,
                     scope,
+                    recentChannels,
+                    account,
                 )
             }
         }

@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -59,6 +60,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,6 +104,8 @@ fun PlayerScreen(
             portal = portal,
             channelId = channelId,
             scope = scope,
+            recentChannels = LocalAppContainer.current.recentChannels,
+            account = LocalAppContainer.current.accountStore.let { store -> { store.state.value.activeUsername } },
         ),
     ),
 ) {
@@ -180,6 +184,14 @@ fun PlayerScreen(
     val aspect = channelKey?.let { aspectModes[it] } ?: AspectMode.AUTO
     val onCycleAspect = { channelKey?.let { container.viewerPreferences.setAspectMode(it, aspect.next()) }; Unit }
     val zapTargetName = { delta: Int -> state.channel?.let { zapWithin(state.zapList, it, delta)?.name } }
+    val recentFocus = remember { FocusRequester() }
+    val recent = RecentStripActions(
+        channels = state.recents,
+        onPrevious = viewModel::previous,
+        onPick = viewModel::jumpTo,
+        onClear = viewModel::clearRecents,
+        focus = recentFocus,
+    )
 
     // Back closes the guide first; a second Back leaves the player.
     BackHandler(enabled = guideVisible) { guideVisible = false }
@@ -203,8 +215,11 @@ fun PlayerScreen(
             } else {
                 val controlsWereVisible = controls.visible
                 controls.show()
-                // While the guide is open the D-pad navigates its list instead of zapping.
-                if (guideVisible) {
+                // The remote's LAST button flips back to the previous channel (Back stays Back).
+                if (event.key == Key.LastChannel) {
+                    viewModel.previous(); true
+                } else if (guideVisible) {
+                    // While the guide is open the D-pad navigates its list instead of zapping.
                     false
                 } else {
                     when (event.key) {
@@ -255,6 +270,7 @@ fun PlayerScreen(
                 multiviewFocusRequester = actionFocus,
                 aspect = aspect,
                 onCycleAspect = onCycleAspect,
+                recent = recent,
                 modifier = Modifier.fillMaxSize(),
             )
             if (guideVisible) {
@@ -291,6 +307,7 @@ fun PlayerScreen(
                 zapTargetName = zapTargetName,
                 aspect = aspect,
                 onCycleAspect = onCycleAspect,
+                recent = recent,
                 modifier = Modifier.fillMaxSize(),
             )
             if (guideVisible) {
@@ -324,6 +341,7 @@ fun PlayerScreen(
             zapTargetName = zapTargetName,
             aspect = aspect,
             onCycleAspect = onCycleAspect,
+            recent = recent,
             modifier = interactions,
         )
     }
@@ -394,6 +412,7 @@ private fun PhonePlayerLayout(
     zapTargetName: (Int) -> String?,
     aspect: AspectMode,
     onCycleAspect: () -> Unit,
+    recent: RecentStripActions,
     modifier: Modifier = Modifier,
 ) {
     val sheetPeek = 300.dp
@@ -432,6 +451,8 @@ private fun PhonePlayerLayout(
             zapTargetName = zapTargetName,
             aspect = aspect,
             onCycleAspect = onCycleAspect,
+            recent = recent,
+            compact = true,
             // Edge-to-edge: keep the picture and its buttons clear of the status bar
             // and the camera cutout.
             modifier = Modifier
@@ -464,8 +485,16 @@ private fun VideoPane(
     zapTargetName: (Int) -> String? = { null },
     aspect: AspectMode = AspectMode.AUTO,
     onCycleAspect: () -> Unit = {},
+    recent: RecentStripActions? = null,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val hasRecent = recent != null && recent.channels.isNotEmpty()
+    val message = state.loading || state.lineupError != null || state.waitingForTuner || state.playbackError != null
+    // A portrait phone has no room for a message and the strip together: the message wins.
+    val stripShown = controlsVisible && hasRecent && !(compact && message)
+    // Elsewhere messages sit above the strip, so its tiles never cover their buttons.
+    val overlayBottom = if (stripShown) RecentStripHeight else 0.dp
     // Phone: a vertical stage swipe moves channel (up = next), ticket 08, with a hint
     // showing which way. Suppressed while the guide overlay is open (onZap is null
     // then). TV keeps its D-pad.
@@ -476,7 +505,7 @@ private fun VideoPane(
         }
 
         if (state.loading || state.lineupError != null) {
-            Overlay {
+            Overlay(bottom = overlayBottom) {
                 if (state.loading) {
                     CircularProgressIndicator()
                 } else {
@@ -488,7 +517,7 @@ private fun VideoPane(
                 }
             }
         } else if (state.waitingForTuner) {
-            Overlay {
+            Overlay(bottom = overlayBottom) {
                 ErrorCopy(
                     title = "Waiting for a free tuner",
                     body = "Every tuner is in use. This will retry automatically.",
@@ -496,7 +525,7 @@ private fun VideoPane(
                 Button(onClick = onRetry) { Text("Retry now") }
             }
         } else if (state.playbackError != null) {
-            Overlay {
+            Overlay(bottom = overlayBottom) {
                 ErrorBody(
                     error = state.playbackError!!,
                     onRetry = onRetry,
@@ -526,12 +555,29 @@ private fun VideoPane(
                 modifier = Modifier.padding(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OverlayButton("Multiview", onOpenMultiview, focusRequester = multiviewFocusRequester)
+                // On TV, Left from here reaches the recent-channels strip along the bottom.
+                OverlayButton(
+                    "Multiview",
+                    onOpenMultiview,
+                    focusRequester = multiviewFocusRequester,
+                    left = if (hasRecent) recent?.focus else null,
+                )
                 OverlayButton("Aspect: ${aspect.label}", onCycleAspect)
                 onToggleGuide?.let { OverlayButton(if (guideVisible) "Hide guide" else "Guide", it) }
                 onToggleFullscreen?.let {
                     OverlayButton(if (immersive) "Exit full" else "Full screen", it)
                 }
+            }
+        }
+
+        if (recent != null) {
+            AnimatedVisibility(
+                visible = stripShown,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomStart),
+            ) {
+                RecentStrip(recent, backTo = multiviewFocusRequester)
             }
         }
 
@@ -544,12 +590,14 @@ private fun OverlayButton(
     text: String,
     onClick: () -> Unit,
     focusRequester: FocusRequester? = null,
+    left: FocusRequester? = null,
 ) {
     OutlinedButton(
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         modifier = Modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .then(if (left != null) Modifier.focusProperties { this.left = left } else Modifier)
             .focusRing(RoundedCornerShape(50)),
     ) {
         Text(text = text, fontSize = 12.sp, maxLines = 1, softWrap = false)
@@ -642,11 +690,12 @@ private fun ErrorCopy(title: String, body: String) {
 }
 
 @Composable
-private fun Overlay(content: @Composable () -> Unit) {
+private fun Overlay(bottom: Dp = 0.dp, content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xF20A0E14)),
+            .background(Color(0xF20A0E14))
+            .padding(bottom = bottom),
         contentAlignment = Alignment.Center,
     ) {
         Column(

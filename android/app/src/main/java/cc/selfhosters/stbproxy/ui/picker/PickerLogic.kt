@@ -11,6 +11,9 @@ enum class ChannelFilter(val label: String) {
     ALL("All"),
     FAVOURITES("★ Favourites"),
     BLOCK_FAVOURITES("★ Block faves"),
+
+    /** The channels last watched on this device, across every group (newest first). */
+    RECENT("↺ Recent"),
 }
 
 /** Keep only the channels the [filter] selects. */
@@ -18,6 +21,7 @@ fun applyChannelFilter(channels: List<Channel>, filter: ChannelFilter): List<Cha
     ChannelFilter.ALL -> channels
     ChannelFilter.FAVOURITES -> channels.filter { it.favourite }
     ChannelFilter.BLOCK_FAVOURITES -> channels.filter { it.blockFavourites.isNotEmpty() }
+    ChannelFilter.RECENT -> channels
 }
 
 /** Favourites first (overall, then block favourites), then by number and name. */

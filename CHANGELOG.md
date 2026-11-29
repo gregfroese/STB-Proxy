@@ -2,6 +2,16 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.25.0] - 2026-11-29
+
+### Android app
+
+- **Recent channels**: phones and TVs remember the last 5 live channels each Account watched on that device.
+  - In the player, a strip along the bottom (shown with the other controls) has **↺ Previous** to flip back to the channel before, the last few channels to jump straight to, and **✕ Clear**. On TV, the remote's **LAST** button does Previous, and Left from the top buttons reaches the strip. Back is still Back.
+  - On Channels, a **↺ Recent** chip next to the favourites lists them across every group, with **✕ Clear** beside it.
+  - A channel you only zap past (under 5 seconds) doesn't push a real one out of the list.
+- The app is now version 1.15.0, which **Settings → Update** offers to phones and TVs on 1.14.x.
+
 ## [1.24.1] - 2026-11-29
 
 ### Android app
