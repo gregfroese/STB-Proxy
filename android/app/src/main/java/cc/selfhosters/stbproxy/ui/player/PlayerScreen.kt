@@ -565,14 +565,25 @@ private fun ErrorBody(
     onTryNext: () -> Unit,
 ) {
     when (error) {
-        PlaybackError.AllTunersBusy -> {
+        is PlaybackError.AllTunersBusy -> {
             ErrorCopy(
-                title = "All tuners are busy",
-                body = "STB-Proxy has no free tuner right now. Every tuner is in use by another viewer.",
+                title = "No room for this channel",
+                body = error.message?.let { "$it." }
+                    ?: "STB-Proxy has no free tuner right now. Every tuner is in use by another viewer.",
             )
             ActionRow {
                 Button(onClick = onRetry) { Text("Retry") }
                 OutlinedButton(onClick = onWaitForTuner) { Text("Wait for a free tuner") }
+                OutlinedButton(onClick = onTryNext) { Text("Try next channel") }
+            }
+        }
+        PlaybackError.KeepsFreezing -> {
+            ErrorCopy(
+                title = "Keeps freezing",
+                body = "This channel's picture kept stopping.",
+            )
+            ActionRow {
+                Button(onClick = onRetry) { Text("Retry") }
                 OutlinedButton(onClick = onTryNext) { Text("Try next channel") }
             }
         }

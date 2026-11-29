@@ -1,6 +1,7 @@
 package cc.selfhosters.stbproxy.ui.multiview
 
 import android.content.res.Configuration
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -64,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import kotlinx.coroutines.delay
 import cc.selfhosters.stbproxy.R
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.di.LocalAppContainer
@@ -444,6 +446,7 @@ private fun TileCell(
                 TileStatus.TunerBusy -> BusyTile(
                     used = state.tunersUsed,
                     budget = state.tunerCount,
+                    serverMessage = (state.errors[tile.slot] as? PlaybackError.AllTunersBusy)?.message,
                     onRetry = { viewModel.retry(tile.slot) },
                     onRemove = { viewModel.remove(tile.slot) },
                 )
@@ -459,6 +462,7 @@ private fun TileCell(
                     prepareNonce = state.prepareNonces[tile.slot] ?: 0,
                     muted = !isAudio,
                     onError = { viewModel.onTileError(tile.slot, it) },
+                    onStall = { viewModel.onTileStalled(tile.slot, SystemClock.elapsedRealtime()) },
                 )
             }
 
@@ -507,6 +511,7 @@ private fun TileVideo(
     prepareNonce: Int,
     muted: Boolean,
     onError: (PlaybackError) -> Unit,
+    onStall: () -> Unit,
 ) {
     val context = LocalContext.current
     val dataSourceFactory = LocalAppContainer.current.playerDataSourceFactory
@@ -539,6 +544,25 @@ private fun TileVideo(
     LaunchedEffect(muted) {
         player.volume = if (muted) 0f else 1f
     }
+    // Restart the Tile when its picture stops: the rendered-frame count stays put while
+    // it should be playing (a stuck decoder or a stream that stopped arriving).
+    LaunchedEffect(player, url, prepareNonce) {
+        if (url == null) return@LaunchedEffect
+        val detector = StallDetector()
+        detector.reset(SystemClock.elapsedRealtime())
+        while (true) {
+            delay(1_000)
+            val counters = player.videoDecoderCounters
+            counters?.ensureUpdated()
+            val frames = counters?.renderedOutputBufferCount?.toLong() ?: 0L
+            val playing = player.playWhenReady &&
+                (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+            if (detector.check(SystemClock.elapsedRealtime(), frames, playing)) {
+                onStall()
+                return@LaunchedEffect  // the restart re-runs this effect (new prepareNonce)
+            }
+        }
+    }
 
     VideoSurface(player = player, modifier = Modifier.fillMaxSize(), useTextureView = true)
 }
@@ -557,11 +581,19 @@ private fun EmptyTile(onAdd: () -> Unit) {
 }
 
 @Composable
-private fun BusyTile(used: Int, budget: Int, onRetry: () -> Unit, onRemove: () -> Unit) {
+private fun BusyTile(
+    used: Int,
+    budget: Int,
+    serverMessage: String?,
+    onRetry: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    // The server's reason when it refused this Tile; the grid's own count only when the
+    // app held the Tile back itself (it counts this grid's channels, not the server's).
     StateTile(
         icon = "⏳",
-        title = "All tuners busy",
-        body = "No free tuner for this Tile ($used/$budget in use).",
+        title = if (serverMessage != null) "No room for this channel" else "All tuners busy",
+        body = serverMessage?.let { "$it." } ?: "No free tuner for this Tile ($used/$budget in use).",
         onRetry = onRetry,
         onRemove = onRemove,
     )
@@ -570,8 +602,10 @@ private fun BusyTile(used: Int, budget: Int, onRetry: () -> Unit, onRemove: () -
 @Composable
 private fun FailedTile(error: PlaybackError, onRetry: () -> Unit, onRemove: () -> Unit) {
     val (title, body) = when (error) {
-        PlaybackError.AllTunersBusy ->
-            "All tuners busy" to "No free tuner for this Tile right now."
+        PlaybackError.KeepsFreezing ->
+            "Keeps freezing" to "This channel's picture kept stopping, so it was restarted a few times. Try again or pick another channel."
+        is PlaybackError.AllTunersBusy ->
+            "No room for this channel" to (error.message?.let { "$it." } ?: "No free tuner for this Tile right now.")
         PlaybackError.Unreachable ->
             "Stream unreachable" to "Couldn't reach this channel on the proxy."
         is PlaybackError.RedirectingToPortal ->

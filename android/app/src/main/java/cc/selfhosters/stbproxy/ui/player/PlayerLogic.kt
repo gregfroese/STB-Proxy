@@ -8,6 +8,10 @@ import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.ui.picker.channelsInGroup
 import java.time.Duration
 import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The three stream failures the player surfaces over the video (spec 2.6). The
@@ -15,14 +19,20 @@ import java.time.Instant
  * error taxonomy.
  */
 sealed interface PlaybackError {
-    /** HTTP 503: every tuner is busy. */
-    data object AllTunersBusy : PlaybackError
+    /**
+     * HTTP 503: no room for another channel. [message] is the server's reason when it gives
+     * one ("IP TV is at its limit of 3 streams", "All 4 tuners are in use"); older servers don't.
+     */
+    data class AllTunersBusy(val message: String? = null) : PlaybackError
 
     /** Network/DNS/timeout or any other non-2xx that isn't the two cases below. */
     data object Unreachable : PlaybackError
 
     /** A 3xx that reached the data source (cross-protocol / not auto-followed). */
     data class RedirectingToPortal(val target: String?) : PlaybackError
+
+    /** The picture kept stopping (Multiview restarted it several times); see StallDetector. */
+    data object KeepsFreezing : PlaybackError
 }
 
 /**
@@ -33,7 +43,19 @@ data class SourceErrorInfo(
     val isHttpResponse: Boolean = false,
     val responseCode: Int? = null,
     val location: String? = null,
+    /** The response body, when Media3 kept one (a 503's `{error, reason, message}`). */
+    val body: String? = null,
 )
+
+/** The `message` of a refusal's JSON body, or null when there is none or it isn't JSON. */
+fun busyMessageOf(body: String?): String? {
+    if (body.isNullOrBlank()) return null
+    return try {
+        Json.parseToJsonElement(body).jsonObject["message"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    } catch (e: Exception) {
+        null
+    }
+}
 
 /**
  * Maps a surfaced source exception to one of the three error states (spec 2.6).
@@ -43,7 +65,7 @@ data class SourceErrorInfo(
 fun classifySourceError(info: SourceErrorInfo): PlaybackError {
     if (info.isHttpResponse) {
         when (info.responseCode) {
-            503 -> return PlaybackError.AllTunersBusy
+            503 -> return PlaybackError.AllTunersBusy(busyMessageOf(info.body))
             301, 302, 303, 307, 308 -> return PlaybackError.RedirectingToPortal(info.location)
         }
     }

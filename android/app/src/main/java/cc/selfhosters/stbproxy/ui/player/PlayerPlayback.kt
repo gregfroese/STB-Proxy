@@ -117,6 +117,7 @@ fun classifyPlaybackException(error: PlaybackException): PlaybackError {
                     isHttpResponse = true,
                     responseCode = cause.responseCode,
                     location = location,
+                    body = cause.responseBody.takeIf { it.isNotEmpty() }?.toString(Charsets.UTF_8),
                 ),
             )
         }

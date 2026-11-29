@@ -18,7 +18,22 @@ class PlayerLogicTest {
     @Test
     fun `503 is all-tuners-busy`() {
         val error = classifySourceError(SourceErrorInfo(isHttpResponse = true, responseCode = 503))
-        assertEquals(PlaybackError.AllTunersBusy, error)
+        assertEquals(PlaybackError.AllTunersBusy(), error)
+    }
+
+    @Test
+    fun `503 carries the server's reason when it gives one`() {
+        val body = """{"error": "All tuners are busy", "reason": "portal", "message": "IP TV is at its limit of 3 streams"}"""
+        val error = classifySourceError(SourceErrorInfo(isHttpResponse = true, responseCode = 503, body = body))
+        assertEquals(PlaybackError.AllTunersBusy("IP TV is at its limit of 3 streams"), error)
+    }
+
+    @Test
+    fun `503 from an older server or with a non-JSON body has no reason`() {
+        for (body in listOf(null, "", """{"error": "All tuners are busy"}""", "Service Unavailable")) {
+            val error = classifySourceError(SourceErrorInfo(isHttpResponse = true, responseCode = 503, body = body))
+            assertEquals(PlaybackError.AllTunersBusy(), error)
+        }
     }
 
     @Test

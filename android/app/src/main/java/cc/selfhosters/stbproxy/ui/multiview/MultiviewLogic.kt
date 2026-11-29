@@ -153,8 +153,59 @@ fun tileStatus(
     error: PlaybackError?,
 ): TileStatus = when {
     tile.channel == null -> TileStatus.Empty
-    error == PlaybackError.AllTunersBusy -> TileStatus.TunerBusy
+    error is PlaybackError.AllTunersBusy -> TileStatus.TunerBusy
     error != null -> TileStatus.Failed(error)
     tile.slot in overBudget -> TileStatus.TunerBusy
     else -> TileStatus.Live
 }
+
+/**
+ * How long a Tile may show no new video frame while it should be playing before it is
+ * restarted. Long enough for a live stream to start (or rebuffer briefly), short enough
+ * that a frozen Tile doesn't sit there.
+ */
+const val TILE_STALL_MS = 10_000L
+
+/** Automatic restarts allowed per Tile within [AUTO_RESTART_WINDOW_MS]; past that it gives up. */
+const val MAX_AUTO_RESTARTS = 3
+const val AUTO_RESTART_WINDOW_MS = 120_000L
+
+/**
+ * Notices a Tile whose picture has stopped: fed the player's rendered-frame count about
+ * once a second, it reports a stall once no new frame has arrived for [stallMs] while the
+ * Tile should be playing (ready or buffering, not paused or failed). Either a stuck
+ * decoder or a stream that stopped arriving looks the same here, and a restart is the
+ * cure for both.
+ */
+class StallDetector(private val stallMs: Long = TILE_STALL_MS) {
+    private var lastFrames: Long? = null
+    private var lastProgressAt = 0L
+
+    /** Start watching afresh, e.g. after the Tile was (re)prepared. */
+    fun reset(now: Long) {
+        lastFrames = null
+        lastProgressAt = now
+    }
+
+    /** True when the Tile counts as stuck now; it then starts a fresh wait. */
+    fun check(now: Long, renderedFrames: Long, playing: Boolean): Boolean {
+        if (!playing || renderedFrames != lastFrames) {
+            lastFrames = renderedFrames
+            lastProgressAt = now
+            return false
+        }
+        if (now - lastProgressAt >= stallMs) {
+            lastProgressAt = now
+            return true
+        }
+        return false
+    }
+}
+
+/**
+ * Whether a stuck Tile may be restarted again, given when it was restarted automatically
+ * before ([restarts], times in ms): at most [MAX_AUTO_RESTARTS] within the last
+ * [AUTO_RESTART_WINDOW_MS], so a channel that freezes straight away doesn't reconnect forever.
+ */
+fun autoRestartAllowed(restarts: List<Long>, now: Long): Boolean =
+    restarts.count { now - it < AUTO_RESTART_WINDOW_MS } < MAX_AUTO_RESTARTS

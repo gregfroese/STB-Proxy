@@ -217,8 +217,31 @@ class MultiviewViewModel(
         }
     }
 
-    /** Per-Tile retry: clears this Tile's error and re-prepares only it. */
+    /** When each Tile was last restarted automatically (ms), for [autoRestartAllowed]. */
+    private val autoRestarts = mutableMapOf<Int, List<Long>>()
+
+    /**
+     * A Tile's picture stopped (see StallDetector): re-prepare it, unless it has already
+     * been restarted [MAX_AUTO_RESTARTS] times lately, then show that it keeps freezing.
+     */
+    fun onTileStalled(slot: Int, now: Long) {
+        val recent = autoRestarts[slot].orEmpty().filter { now - it < AUTO_RESTART_WINDOW_MS }
+        if (!autoRestartAllowed(recent, now)) {
+            autoRestarts[slot] = recent
+            onTileError(slot, PlaybackError.KeepsFreezing)
+            return
+        }
+        autoRestarts[slot] = recent + now
+        prepareAgain(slot)
+    }
+
+    /** Per-Tile retry (the viewer's): clears this Tile's error and re-prepares only it. */
     fun retry(slot: Int) {
+        autoRestarts.remove(slot)  // the viewer asked: give it a fresh set of automatic restarts
+        prepareAgain(slot)
+    }
+
+    private fun prepareAgain(slot: Int) {
         _state.update {
             it.copy(
                 errors = it.errors - slot,

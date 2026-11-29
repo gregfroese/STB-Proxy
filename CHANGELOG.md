@@ -2,6 +2,22 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.22.2] - 2026-11-28
+
+### Server and Operator UI
+
+- **A refused stream says why**: when there's no room for another channel, STB-Proxy's refusal now says which limit was hit: the portal's ("IP TV is at its limit of 3 streams", its MACs times Streams per MAC) or the Tuners ("All 4 tuners are in use"). Before, both looked the same, so a portal that was full looked like a tuner shortage.
+
+### Android app
+
+- A Multiview Tile or the player that can't get a channel shows STB-Proxy's reason, e.g. "IP TV is at its limit of 3 streams.", instead of "All tuners busy (4/4 in use)". That count was only the grid's own channels, so it could say 4/4 while the server had a tuner free and the portal was the limit. With an older STB-Proxy the old message stays.
+- **A frozen Multiview Tile restarts itself**: when a Tile shows no new picture for 10 seconds while it should be playing (its player stuck on the stream, or the stream stopped arriving), the app restarts it, the same as pressing Retry. A channel that freezes 3 times within 2 minutes stops being restarted and says "Keeps freezing", with Retry.
+- The app is now version 1.13.2, the first that **Settings → Update** can bring to a phone or TV on 1.13.1.
+
+## [1.22.1] - 2026-11-28
+
+The same code as 1.22.0, released under this number by mistake.
+
 ## [1.22.0] - 2026-11-28
 
 ### Server and Operator UI
