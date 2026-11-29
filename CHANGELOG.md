@@ -2,6 +2,13 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.21.3] - 2026-11-28
+
+### Server and Operator UI
+
+- **Adding a portal follows its redirects**: some providers forward an old address to the portal's new home, which loses the login request on the way, so Add Portal couldn't log in at any of the addresses it tried. STB-Proxy now follows the address you type to where it leads and looks for the API there first (then where you typed it), and says which address it found.
+- An address that starts with something other than `http://` or `https://` (say `hhttp://`) is now pointed out straight away, instead of failing at every address tried.
+
 ## [1.21.2] - 2026-11-27
 
 ### Android app

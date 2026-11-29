@@ -608,6 +608,12 @@ def duplicateName(name, portals):
 
 def locatePortal(name, url, macs, proxy):
     """Find the portal's API address from whatever was typed, saying what happened."""
+    scheme = url.strip().split("://", 1)[0] if "://" in url else "http"
+    if scheme.lower() not in ("http", "https"):
+        message = "Portal({})'s address starts with {}://. It should start with http:// or https://.".format(name, scheme)
+        logger.error(message)
+        flash(message, "danger")
+        return None
     found, tried = stb.findPortal(url, macs, proxy)
     if not found:
         message = (
