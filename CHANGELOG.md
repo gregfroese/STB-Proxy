@@ -2,6 +2,13 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.24.1] - 2026-11-29
+
+### Android app
+
+- **Channels in the nav bar works again**: on a phone or TV, choosing Channels from Guide, Settings or On Demand did nothing, and only Back got you there. The nav bar kept the screen it was first drawn on as "where you are", so Channels always looked like the screen you were already on.
+- The app is now version 1.14.1, which **Settings → Update** offers to phones and TVs on 1.14.0.
+
 ## [1.24.0] - 2026-11-29
 
 ### Server and Operator UI
