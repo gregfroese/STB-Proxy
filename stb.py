@@ -534,14 +534,14 @@ def getOnDemandCategories(url, mac, token, proxy=None, source="vod"):
         pass
 
 
-def getOnDemandPage(url, mac, token, page, proxy=None, source="vod"):
-    """One page (1-based) of every On Demand item of the type=`source` listing ("vod", or
-    "series" on Xtream-family portals), newest added first, or None.
+def getOnDemandPage(url, mac, token, page, proxy=None, source="vod", category="*"):
+    """One page (1-based) of the type=`source` listing ("vod", or "series" on Xtream-family
+    portals), newest added first, or None: every item (`category` "*"), or one category's.
 
     Returns {"total", "pageSize", "items"}. The page size is fixed by the portal (14 on
     Infomir), and total_items comes back as a string on some portals.
     """
-    return getOnDemandList(url, mac, token, {"category": "*", "sortby": "added"}, page, proxy, source)
+    return getOnDemandList(url, mac, token, {"category": category, "sortby": "added"}, page, proxy, source)
 
 
 def getOnDemandLink(url, mac, token, cmd, series=0, proxy=None):

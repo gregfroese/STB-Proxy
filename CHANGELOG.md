@@ -2,6 +2,12 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.22.3] - 2026-11-29
+
+### Server and Operator UI
+
+- **Adult On Demand categories have their titles**: some portals leave the titles of their adult (censored) On Demand categories out of the "All" list STB-Proxy indexes, and only list them when a box opens the category itself. Those categories stayed empty, and empty categories are hidden, so even an Account with Adult On Demand on saw none. The On Demand crawl now also lists each adult category on its own. A portal that refuses one keeps the rest of its index, and the weekly re-crawl then removes nothing. Accounts with Adult On Demand off still see none of it.
+
 ## [1.22.2] - 2026-11-28
 
 ### Server and Operator UI

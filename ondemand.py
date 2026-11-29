@@ -24,10 +24,13 @@ Portal access is behind a small "catalogue" object, so tests use a fake portal:
     catalogue.portals()          -> {portal id: portal name}, the enabled portals
     catalogue.wanted()           -> True while any Account has On Demand on
     catalogue.categories(portal, source="vod") -> [{id, title, alias, censored}] or None
-    catalogue.page(portal, p, source="vod")    -> {"total", "pageSize", "items"} or None
+    catalogue.page(portal, p, source="vod", category="*")
+                                 -> {"total", "pageSize", "items"} or None
 
-`p` is 1-based. `source` is the portal's `type=`: "vod" (every portal), or "series", which
-only Xtream-family portals answer (research 01). Series from `type=series` are indexed with
+`p` is 1-based. `category` is "*" (All) or one category's id: the crawler asks for each
+censored (adult) category on its own, since portals leave those items out of All.
+`source` is the portal's `type=`: "vod" (every portal), or "series", which only
+Xtream-family portals answer (research 01). Series from `type=series` are indexed with
 their ids, and their category ids, prefixed `series:` (SERIES), because Xtream numbers them
 apart from the Movies: the Series 7 of a portal is the item "series:7". Its raw row keeps
 the portal's own ids.
@@ -295,6 +298,18 @@ def itemRow(portal, row, source="vod"):
         1 if flag(row.get("censored")) or flag(row.get("lock")) else 0,
         json.dumps(row, separators=(",", ":")),
     )
+
+
+def filed(row, category):
+    """A row listed under `category`, with that category in one of its 3 slots: a portal
+    may leave a censored item's category_id empty, and it must still count there."""
+    slots = ("category_id", "category_id_1", "category_id_2")
+    if category in (str(row.get(key) or "0") for key in slots):
+        return row
+    for key in slots:
+        if str(row.get(key) or "0") == "0":
+            return dict(row, **{key: category})
+    return row
 
 
 # What portals send for "nothing here" (research 01): Xtream's "N/A"/"N/a", a dash.
@@ -980,44 +995,68 @@ class Crawler:
         if categories is None:
             return "skipped" if source == "series" else "failed"
         self.index.setCategories(portal, categories, source)
+        seen = set()
+        end = self.walk(portal, source, first, full, start, seen)
+        if end in ("failed", "paused", "gone"):
+            return end
+        # Portals leave the items of categories they flag censored (adult) out of "All": a
+        # box asks for each one after the parental PIN. Ask for them one by one too.
+        complete = True
+        for category in categories:
+            id = str(category.get("id"))
+            if id in NOT_CATEGORIES or not flag(category.get("censored")):
+                continue
+            walked = self.walk(portal, source, False, full, 1, seen, category=id)
+            if walked in ("paused", "gone"):
+                return walked
+            if walked == "failed":
+                complete = False
+                logger.info("On Demand: {} didn't list its censored category {}".format(
+                    portal, category.get("title")))
+        if full and end == "done" and start == 1 and complete:
+            dropped = self.index.keepOnly(portal, seen, source)
+            if dropped:
+                logger.info("On Demand: {} no longer lists {} items".format(portal, dropped))
+        return end
+
+    def walk(self, portal, source, first, full, start, seen, category="*"):
+        """Walk one category's pages (`category`, "*" for All) into the index, adding the
+        index ids met to `seen`. Returns "done", "repeated", "paused", "gone" or "failed"."""
         page, pages, previous = start, None, None
-        seen, end = set(), "done"
         while True:
             if not self.catalogue.wanted():
                 return "paused"
-            result = self.request(self.catalogue.page, portal, page, source)
+            if category == "*":
+                result = self.request(self.catalogue.page, portal, page, source)
+            else:
+                result = self.request(self.catalogue.page, portal, page, source, category)
             if portal not in self.catalogue.portals():
                 return "gone"
             if result is None:
                 return "failed"
             ids = [str(row.get("id")) for row in result["items"]]
             if not ids:
-                break
+                return "done"
             # A repeat of the last page is a portal ignoring p=: stop there.
             if ids == previous:
-                end = "repeated"
-                break
+                return "repeated"
             if result["pageSize"] and result["total"]:
                 pages = -(-result["total"] // result["pageSize"])
+            rows = result["items"] if category == "*" else [filed(row, category) for row in result["items"]]
             indexIds = [indexId(id, source) for id in ids]
             seen.update(indexIds)
             known = {} if full else self.index.addedOf(portal, indexIds)
-            fresh = [row for id, row in zip(indexIds, result["items"])
+            fresh = [row for id, row in zip(indexIds, rows)
                      if known.get(id) != str(row.get("added") or "")]
-            self.index.addItems(portal, result["items"], source)
+            self.index.addItems(portal, rows, source)
             if first:
                 self.index.setStatus(portal, "indexing", pagesDone=page, pagesTotal=pages)
             # A Series' added moves when it gains an Episode, so it counts as changed.
             if not full and not fresh:
-                break
+                return "done"
             if pages is not None and page >= pages:
-                break
+                return "done"
             page, previous = page + 1, ids
-        if full and end == "done" and start == 1:
-            dropped = self.index.keepOnly(portal, seen, source)
-            if dropped:
-                logger.info("On Demand: {} no longer lists {} items".format(portal, dropped))
-        return end
 
     def fail(self, portal, name, why):
         """A portal never indexed reads failed; one indexed before keeps its last good index
