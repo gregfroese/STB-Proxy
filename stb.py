@@ -197,13 +197,34 @@ def portalUrlCandidates(url):
     return unique
 
 
+def resolveRedirects(url, proxy=None):
+    """Where the address ends up once its redirects are followed, or the address itself.
+
+    A portal that moved can forward its old address to the new one, but the forward drops
+    the API call's query, so the API has to be looked for at the new address.
+    """
+    proxies = {"http": proxy, "https": proxy}
+    headers = {"User-Agent": "Mozilla/5.0 (QtEmbedded; U; Linux; C)"}
+    try:
+        response = s.get(url, headers=headers, proxies=proxies, timeout=TIMEOUT, stream=True)
+        response.close()
+        if response.history:
+            return response.url
+    except Exception:
+        pass
+    return url
+
+
 def findPortal(url, macs, proxy=None):
     """The first likely API address where one of the MACs can log in.
 
     Returns (address or None, every address tried, in order).
     """
-    full = url.strip() if "://" in url else "http://" + url.strip()
+    typed = url.strip() if "://" in url else "http://" + url.strip()
+    full = resolveRedirects(typed, proxy)
     candidates = portalUrlCandidates(full)
+    if full != typed:  # still try where it was typed, after where it leads
+        candidates += [c for c in portalUrlCandidates(typed) if c not in candidates]
     tried = []
 
     def works(candidate):

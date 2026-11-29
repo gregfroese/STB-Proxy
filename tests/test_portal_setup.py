@@ -48,15 +48,61 @@ class CandidatesTest(unittest.TestCase):
         self.assertNotIn("http://h/stalker_portal/server/server/load.php", candidates)
 
 
+def noRedirects(testCase):
+    """Typed addresses lead nowhere else, without a real request."""
+    patcher = mock.patch.object(stb, "resolveRedirects", side_effect=lambda url, proxy=None: url)
+    patcher.start()
+    testCase.addCleanup(patcher.stop)
+
+
+class FakeResponse:
+    def __init__(self, url, history):
+        self.url = url
+        self.history = history
+
+    def close(self):
+        pass
+
+
+class ResolveRedirectsTest(unittest.TestCase):
+    def test_redirected_address_gives_where_it_ends_up(self):
+        response = FakeResponse("https://new.example/stalker_portal/c/", ["301"])
+        with mock.patch.object(stb.s, "get", return_value=response):
+            self.assertEqual(stb.resolveRedirects("http://old.example/"), "https://new.example/stalker_portal/c/")
+
+    def test_address_that_isnt_redirected_is_kept(self):
+        with mock.patch.object(stb.s, "get", return_value=FakeResponse("http://h/c/", [])):
+            self.assertEqual(stb.resolveRedirects("http://h/c/"), "http://h/c/")
+
+    def test_unreachable_address_is_kept(self):
+        with mock.patch.object(stb.s, "get", side_effect=stb.requests.ConnectionError()):
+            self.assertEqual(stb.resolveRedirects("http://h/c/"), "http://h/c/")
+
+
 class FindPortalTest(unittest.TestCase):
     def setUp(self):
         stb.sessions.clear()
         self.addCleanup(stb.sessions.clear)
 
-    def find(self, url, works, advertised=None):
+    def find(self, url, works, advertised=None, leadsTo=None):
         with mock.patch.object(stb, "getToken", side_effect=lambda u, m, p=None: "t" if u == works else None), \
-                mock.patch.object(stb, "getUrl", return_value=advertised) as getUrl:
+                mock.patch.object(stb, "getUrl", return_value=advertised) as getUrl, \
+                mock.patch.object(stb, "resolveRedirects", side_effect=lambda u, p=None: leadsTo or u):
             return stb.findPortal(url, [MAC]), getUrl
+
+    def test_redirected_address_is_searched_where_it_leads(self):
+        # The old address forwards everything, API calls included, to the portal's new home.
+        (found, tried), getUrl = self.find("http://old.example", "https://new.example/stalker_portal/server/load.php",
+                                           leadsTo="https://new.example/stalker_portal/c/")
+        self.assertEqual(found, "https://new.example/stalker_portal/server/load.php")
+        self.assertEqual(tried, ["https://new.example/stalker_portal/server/load.php"])
+        getUrl.assert_called_once_with("https://new.example/stalker_portal/c/", None)
+
+    def test_redirected_address_still_tries_where_it_was_typed(self):
+        (found, tried), _ = self.find("http://old.example/c/", "http://old.example/portal.php",
+                                      leadsTo="https://new.example/landing/")
+        self.assertEqual(found, "http://old.example/portal.php")
+        self.assertTrue(tried[0].startswith("https://new.example/"))
 
     def test_typed_api_address_that_works_skips_the_search(self):
         (found, tried), getUrl = self.find("http://h/portal.php", "http://h/portal.php")
@@ -107,6 +153,7 @@ class PortalFormTest(unittest.TestCase):
         self.client = self.app.app.test_client()
         stb.sessions.clear()
         self.addCleanup(stb.sessions.clear)
+        noRedirects(self)
 
     def form(self, **fields):
         form = {"name": "New", "url": "http://h/c/", "macs": MAC, "streams per mac": "1", "proxy": ""}
@@ -161,6 +208,13 @@ class PortalFormTest(unittest.TestCase):
                 mock.patch.object(self.app.stb, "getUrl", return_value=None):
             self.client.post("/portal/add", data=self.form())
         self.assertIn("http://h/stalker_portal/portal.php", self.messages())
+
+    def test_mistyped_scheme_is_named_and_nothing_is_tried(self):
+        with mock.patch.object(self.app.stb, "findPortal") as findPortal:
+            self.client.post("/portal/add", data=self.form(url="hhttp://h/c/"))
+        findPortal.assert_not_called()
+        self.assertIn("starts with hhttp://. It should start with http:// or https://", self.messages())
+        self.assertFalse([p for p in self.app.getPortals().values() if p["name"] == "New"])
 
     def test_bad_advanced_json_saves_nothing(self):
         self.client.post("/portal/add", data=self.form(**{"device state": "on", "device extra": "{nope"}))
