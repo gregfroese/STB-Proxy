@@ -46,6 +46,11 @@ class OnDemandCallsTest(unittest.TestCase):
         self.assertEqual((params["type"], params["action"]), ("vod", "get_ordered_list"))
         self.assertEqual((params["category"], params["sortby"], params["p"]), ("*", "added", 2))
 
+    def test_a_page_of_one_category(self):
+        self.get.return_value = response({"total_items": 1, "max_page_items": 14, "data": [{"id": "5"}]})
+        stb.getOnDemandPage(URL, MAC, "token", 1, category="73")
+        self.assertEqual((self.params()["category"], self.params()["sortby"]), ("73", "added"))
+
     def test_xtream_series_are_read_with_type_series(self):
         self.get.return_value = response([{"id": "3", "title": "Kids", "alias": "kids"}])
         stb.getOnDemandCategories(URL, MAC, "token", source="series")

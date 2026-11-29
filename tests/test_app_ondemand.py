@@ -96,6 +96,7 @@ class FakePortals:
         self.catalogues = catalogues  # {portal url: {"categories": [...], "items": [...]}}
         self.pages = []
         self.seriesPages = []
+        self.categoryPages = []
         for name, fake in (("getOnDemandCategories", self.categories), ("getOnDemandPage", self.page)):
             patcher = mock.patch.object(app.stb, name, side_effect=fake)
             patcher.start()
@@ -108,12 +109,21 @@ class FakePortals:
         listing = self.listing(url, source)
         return listing and listing["categories"]
 
-    def page(self, url, mac, token, page, proxy=None, source="vod"):
-        (self.pages if source == "vod" else self.seriesPages).append((url, page))
+    def page(self, url, mac, token, page, proxy=None, source="vod", category="*"):
+        if category == "*":
+            (self.pages if source == "vod" else self.seriesPages).append((url, page))
+        else:
+            self.categoryPages.append((url, category, page))
         listing = self.listing(url, source)
         if listing is None:
             return None
-        items = listing["items"]
+        if category == "*":
+            items = listing["items"]
+        else:
+            # A censored category's own listing: what All leaves out ("censored items"),
+            # and anything All filed there too.
+            items = [i for i in listing["items"] + listing.get("censored items", [])
+                     if category in (i.get("category_id"), i.get("category_id_1"), i.get("category_id_2"))]
         return {"total": len(items), "pageSize": 14, "items": items[(page - 1) * 14:page * 14]}
 
 
@@ -170,6 +180,36 @@ class CategoriesTest(OnDemandTestCase):
     def test_the_crawl_pages_all_items_newest_first_and_skips_switched_off_portals(self):
         self.app.startOnDemand()
         self.assertEqual(self.fake.pages, [(URL1, 1), (URL1, 2), (URL2, 1)])
+
+
+class CensoredCategoriesTest(OnDemandTestCase):
+    """The portal leaves adult items out of All; the crawl lists each censored category on
+    its own, and a viewer with Adult On Demand on sees them."""
+
+    def setUp(self):
+        super().setUp()
+        self.fake = FakePortals(self, self.app, {"http://portal.test/stalker_portal/server/load.php": {
+            "categories": [{"id": "10", "title": "Action", "alias": "action", "censored": 0},
+                           {"id": "73", "title": "ADULT | GENERAL", "alias": "adult", "censored": 1}],
+            "items": [row(1, "A", "10")],
+            "censored items": [row(2, "B", "73"), row(3, "C", "73")],
+        }})
+
+    def test_an_adult_viewer_sees_the_censored_category_the_crawl_listed_on_its_own(self):
+        self.app.accounts.findAccount(self.app.getAccounts(), "viewer")["adult on demand"] = True
+        self.app.startOnDemand()
+        self.assertEqual(self.fake.categoryPages,
+                         [("http://portal.test/stalker_portal/server/load.php", "73", 1)])
+        body = self.get("/api/ondemand/categories", "viewer").get_json()
+        self.assertEqual(body["categories"], [
+            {"id": "action", "name": "Action", "count": 1},
+            {"id": "adult | general", "name": "ADULT | GENERAL", "count": 2},
+        ])
+
+    def test_other_viewers_still_see_none_of_it(self):
+        self.app.startOnDemand()
+        body = self.get("/api/ondemand/categories", "viewer").get_json()
+        self.assertEqual(body["categories"], [{"id": "action", "name": "Action", "count": 1}])
 
 
 class CrawlGatingTest(OnDemandTestCase):

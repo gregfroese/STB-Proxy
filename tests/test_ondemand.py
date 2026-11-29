@@ -33,6 +33,7 @@ class FakeCatalogue:
         self.on = True
         self.calls = []
         self.failing = set()
+        self.failingCategories = set()
 
     def portals(self):
         return {p: v["name"] for p, v in self.portals_.items()}
@@ -52,11 +53,21 @@ class FakeCatalogue:
             return None
         return self.listing(portal, source)["categories"]
 
-    def page(self, portal, p, source="vod"):
-        self.record(portal, source, p)
-        if portal in self.failing or self.listing(portal, source) is None:
+    def page(self, portal, p, source="vod", category="*"):
+        if category == "*":
+            self.record(portal, source, p)
+        else:
+            self.calls.append((portal, "category", category, p))
+        if portal in self.failing or category in self.failingCategories or self.listing(portal, source) is None:
             return None
-        items = self.listing(portal, source)["items"]
+        listing = self.listing(portal, source)
+        if category == "*":
+            items = listing["items"]
+        else:
+            # A censored category's own listing: what All leaves out ("censored items"),
+            # and anything All filed there too.
+            items = [i for i in listing["items"] + listing.get("censored items", [])
+                     if category in (i["category_id"], i["category_id_1"], i["category_id_2"])]
         start = (p - 1) * self.pageSize
         return {"total": len(items), "pageSize": self.pageSize,
                 "items": items[start:start + self.pageSize]}
@@ -404,6 +415,77 @@ class IncrementalRefreshTest(IndexTestCase):
 
 def local(month, day, hour, minute=0):
     return time.mktime((2026, month, day, hour, minute, 0, 0, 0, -1))
+
+
+class CensoredCategoriesTest(IndexTestCase):
+    """Portals leave the items of censored (adult) categories out of All; a box lists each
+    such category on its own after the parental PIN, and so does the crawler."""
+
+    def setUp(self):
+        super().setUp()
+        # 21 carries no category, so category 41's listing only finds it once a test says so.
+        self.hidden = [item(20, "Adult 20", "40"), item(21, "Adult 21", "0"), item(22, "Adult 22", "41")]
+        self.catalogue = FakeCatalogue({"p1": {
+            "name": "One",
+            "categories": [ALL, cat("10", "Action"), cat("40", "Adult | General", 1),
+                           cat("41", "Adult | Series", "1")],
+            "items": films(range(3)),
+            "censored items": self.hidden,
+        }})
+
+    def test_each_censored_category_is_listed_on_its_own_and_counted(self):
+        self.hidden[1]["category_id_1"] = "41"
+        self.crawler(self.catalogue).crawl()
+        self.assertEqual(self.counts(["p1"]), {"Action": 3, "Adult | General": 1, "Adult | Series": 2})
+        self.assertIn(("p1", "category", "40", 1), self.catalogue.calls)
+        self.assertIn(("p1", "category", "41", 1), self.catalogue.calls)
+        self.assertNotIn(("p1", "category", "10", 1), self.catalogue.calls)
+        self.assertEqual(self.index.status("p1")["status"], "ready")
+
+    def test_an_item_its_category_listing_files_nowhere_counts_in_that_category(self):
+        # Category 41's own listing has 21, though 21 says it is in no category.
+        page = self.catalogue.page
+
+        def listedUnder41(portal, p, source="vod", category="*"):
+            if category == "41":
+                self.catalogue.calls.append((portal, "category", category, p))
+                return {"total": 1, "pageSize": 2, "items": [self.hidden[1]]}
+            return page(portal, p, source, category)
+        self.catalogue.page = listedUnder41
+        self.crawler(self.catalogue).crawl()
+        self.assertEqual(self.counts(["p1"]), {"Action": 3, "Adult | General": 1, "Adult | Series": 1})
+        self.assertEqual(self.index.item("p1", "21")["categories"], ["41"])
+
+    def test_viewers_without_adult_on_demand_still_see_none_of_it(self):
+        self.crawler(self.catalogue).crawl()
+        counts = {c["name"]: c["count"] for c in self.index.categories(["p1"], visible=ondemand.Filter(adult=False))}
+        self.assertEqual(counts, {"Action": 3})
+
+    def test_a_censored_category_the_portal_refuses_leaves_the_rest_ready(self):
+        self.catalogue.failingCategories.add("40")
+        self.crawler(self.catalogue).crawl()
+        self.assertEqual(self.counts(["p1"]), {"Action": 3, "Adult | Series": 1})
+        self.assertEqual(self.index.status("p1")["status"], "ready")
+
+    def test_a_full_crawl_keeps_censored_items_and_a_refused_category_drops_nothing(self):
+        crawler = self.crawler(self.catalogue)
+        crawler.crawl()
+        self.now = local(10, 22, 4, 0)
+        crawler.crawl()
+        self.assertEqual(self.counts(["p1"]), {"Action": 3, "Adult | General": 1, "Adult | Series": 1})
+        self.catalogue.failingCategories.add("40")
+        self.now = local(10, 29, 4, 0)
+        crawler.crawl()
+        self.assertIsNotNone(self.index.item("p1", "20"))
+
+    def test_an_incremental_pull_stops_each_censored_listing_at_nothing_new(self):
+        crawler = self.crawler(self.catalogue)
+        crawler.crawl()
+        self.catalogue.calls.clear()
+        self.later(2 * HOUR)
+        crawler.crawl()
+        self.assertEqual([c for c in self.catalogue.calls if c[1] == "category"],
+                         [("p1", "category", "40", 1), ("p1", "category", "41", 1)])
 
 
 class WeeklyRecrawlTest(IndexTestCase):

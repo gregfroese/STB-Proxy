@@ -4037,7 +4037,7 @@ class PortalCatalogue:
     def wanted(self):
         return anyAccountOnDemand()
 
-    def call(self, portalId, fetch, *args, source="vod"):
+    def call(self, portalId, fetch, *args, source="vod", **extra):
         portal = getPortals().get(portalId)
         if not portal:
             return None
@@ -4048,7 +4048,7 @@ class PortalCatalogue:
                 if not token:
                     continue
                 stb.getProfile(url, mac, token, proxy)
-                result = fetch(url, mac, token, *args, proxy=proxy, source=source)
+                result = fetch(url, mac, token, *args, proxy=proxy, source=source, **extra)
                 if result is not None:
                     return result
             except Exception:
@@ -4058,8 +4058,10 @@ class PortalCatalogue:
     def categories(self, portalId, source="vod"):
         return self.call(portalId, stb.getOnDemandCategories, source=source)
 
-    def page(self, portalId, page, source="vod"):
-        return self.call(portalId, stb.getOnDemandPage, page, source=source)
+    def page(self, portalId, page, source="vod", category="*"):
+        if category == "*":
+            return self.call(portalId, stb.getOnDemandPage, page, source=source)
+        return self.call(portalId, stb.getOnDemandPage, page, source=source, category=category)
 
     def list(self, portalId, params, page, source="vod"):
         return self.call(portalId, stb.getOnDemandList, params, page, source=source)
