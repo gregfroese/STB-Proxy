@@ -528,6 +528,37 @@ class StreamsPageTest(PlayTestCase):
         self.assertIn("session: button.dataset.session", body)
 
 
+class FileLinkTest(PlayTestCase):
+    """Movies with files (Infomir has_files). Some portals list a file's cmd as its storage URL
+    without the token; asked for /media/file_<id>.mpg, they mint the URL with a fresh one, as
+    the portal's own player does."""
+
+    def setUp(self):
+        super().setUp()
+        self.app.onDemandIndex().addItems(PORTAL, [
+            movie(10, "Tokenless", "2026-10-01 10:00:00", cmd="/media/10.mpg", has_files="1"),
+            movie(11, "Direct", "2026-10-01 10:00:00", cmd="/media/11.mpg", has_files="1"),
+        ])
+        base = self.portal.base
+        self.portal.lists[(("movie_id", "10"),)] = [{
+            "id": "902", "is_file": True, "cmd": base + "/s1/tok/playlist.m3u8",
+            "protocol": "custom", "tmp_link_type": "flussonic"}]
+        self.portal.links["/media/file_902.mpg"] = {"id": "10", "cmd": base + "/s1/tok/playlist.m3u8?token=T1"}
+        # The portal won't mint file 903, but its listed URL plays as it is.
+        self.portal.lists[(("movie_id", "11"),)] = [{
+            "id": "903", "is_file": True, "cmd": base + "/s1/tok/playlist.m3u8?token=T1"}]
+
+    def test_a_file_listed_by_its_bare_url_is_minted_by_file_id(self):
+        body = self.play({"portal": PORTAL, "id": "10"})
+        self.assertEqual(self.portal.mints, [("/media/file_902.mpg", "0")])
+        self.assertTrue(self.text(body["url"]).startswith("#EXTM3U"))
+
+    def test_when_the_portal_wont_mint_the_file_its_listed_url_plays(self):
+        body = self.play({"portal": PORTAL, "id": "11"})
+        self.assertEqual(self.portal.mints, [("/media/file_903.mpg", "0")])
+        self.assertTrue(self.text(body["url"]).startswith("#EXTM3U"))
+
+
 class EpisodePlayTest(PlayTestCase):
     def test_an_infomir_episode_plays_its_file_after_the_files_step(self):
         body = self.play({"portal": PORTAL, "seriesId": "77", "seasonId": "31685", "episodeId": "901"})
