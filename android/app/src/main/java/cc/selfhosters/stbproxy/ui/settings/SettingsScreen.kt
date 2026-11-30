@@ -1,5 +1,11 @@
 package cc.selfhosters.stbproxy.ui.settings
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,12 +66,55 @@ fun SettingsScreen() {
             container.accountStore,
             container.viewerPreferences,
             container.apiClient,
+            container.onDemandChanges,
             container.updatesDir,
             container.apkInstaller,
         ),
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
+    val onDemand by container.onDemandAvailability.enabled.collectAsStateWithLifecycle()
+    var clearing by remember { mutableStateOf(ClearHistory.IDLE) }
+    val scope = rememberCoroutineScope()
+    if (clearing == ClearHistory.ASKING) {
+        AlertDialog(
+            onDismissRequest = { clearing = ClearHistory.IDLE },
+            title = { Text("Clear all watch history?") },
+            text = {
+                Text(
+                    "Continue watching empties, and every Movie and Episode forgets where you " +
+                        "stopped and that you watched it. This can't be undone.",
+                )
+            },
+            confirmButton = {
+                val confirm = remember { FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { confirm.requestFocus() } }
+                Button(
+                    onClick = {
+                        clearing = ClearHistory.BUSY
+                        scope.launch {
+                            clearing = try {
+                                viewModel.clearWatchHistory()
+                                ClearHistory.DONE
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                ClearHistory.FAILED
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.focusRequester(confirm).focusRing(),
+                ) { Text("Clear all") }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { clearing = ClearHistory.IDLE },
+                    modifier = Modifier.focusRing(),
+                ) { Text("Cancel") }
+            },
+        )
+    }
 
     // The App section asks the server for a newer Companion each time Settings opens.
     LaunchedEffect(Unit) { viewModel.checkForUpdate() }
@@ -170,6 +219,31 @@ fun SettingsScreen() {
                 }
                 state.error?.let {
                     Text(text = it, color = MaterialTheme.colorScheme.error)
+                }
+            }
+
+            if (onDemand) {
+                SettingsSection(
+                    "On Demand watch history",
+                    "Where you stopped in each Movie and Episode, what you watched, and each " +
+                        "Series' Up next. The server keeps it for this account on every device.",
+                ) {
+                    OutlinedButton(
+                        // Stays enabled while clearing so TV focus stays on it.
+                        onClick = { if (clearing != ClearHistory.BUSY) clearing = ClearHistory.ASKING },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                        modifier = Modifier.focusRing(),
+                    ) { Text(if (clearing == ClearHistory.BUSY) "Clearing…" else "Clear all watch history…") }
+                    when (clearing) {
+                        ClearHistory.DONE -> Text("Cleared.", color = MaterialTheme.colorScheme.primary)
+                        ClearHistory.FAILED -> Text(
+                            "Couldn't clear it. Try again.",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        else -> Unit
+                    }
                 }
             }
 
@@ -353,3 +427,6 @@ private fun AccountRow(
         }
     }
 }
+
+/** Settings' Clear all watch history: idle, confirming, in flight, done or failed. */
+private enum class ClearHistory { IDLE, ASKING, BUSY, DONE, FAILED }

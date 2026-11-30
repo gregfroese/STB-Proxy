@@ -2,6 +2,22 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.27.0] - 2026-11-29
+
+### Watch history
+
+- **Clear a title's watch history.** A Movie's or Series' page has a **Remove…** button whenever the title has any history. It offers **Remove from Continue watching** while the title is on that row, and **Clear watch history**. Clearing forgets a Movie's Resume point and Watched mark, or every Episode's progress and Watched mark plus the Series' Up next. The button is on the web title page, the Android phone title page and the Android TV preview pane.
+- **Clear all watch history.** Settings has an **On Demand watch history** section with **Clear all watch history…**, which asks first. It clears the signed-in Account's history on every device, and Continue watching empties. This is on the web app and the Android app.
+
+### Android app (1.16.0)
+
+- **Remove from Continue watching on Android.** A long press on a phone Continue watching card offers Remove from Continue watching and Clear watch history. On TV, the Continue watching list's preview pane has the Remove… button.
+- The app is now version 1.16.0, which **Settings → Update** offers to phones and TVs on 1.15.x.
+
+### On Demand
+
+- `DELETE /api/ondemand/history/<portal>/<id>` forgets this Account's Watch history of one Movie or Series, and `DELETE /api/ondemand/history` all of it. The web app's BFF passes both through.
+
 ## [1.26.0] - 2026-11-29
 
 ### Web app

@@ -1,5 +1,7 @@
 package cc.selfhosters.stbproxy.ui.settings
 
+import cc.selfhosters.stbproxy.data.network.ApiException
+import cc.selfhosters.stbproxy.data.OnDemandChanges
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -42,7 +44,8 @@ class SettingsViewModel(
     private val session: SessionController,
     private val store: AccountStore,
     private val viewerPreferences: ViewerPreferences,
-    api: ApiClient,
+    private val api: ApiClient,
+    private val changes: OnDemandChanges,
     updatesDir: File,
     installer: ApkInstaller,
 ) : ViewModel() {
@@ -163,6 +166,20 @@ class SettingsViewModel(
 
     fun signOut() = session.signOut()
 
+    /**
+     * Forgets the signed-in Account's whole On Demand Watch history on the server (every
+     * device). Throws on failure, for the screen to show.
+     */
+    suspend fun clearWatchHistory() {
+        try {
+            api.clearAllOnDemandHistory()
+        } catch (e: ApiException) {
+            if (e.code == 401) session.reportUnauthorized()
+            throw e
+        }
+        changes.changedAll()
+    }
+
     /** Asks the server for a newer Companion (the screen opening, or Check again). */
     fun checkForUpdate() = updates.check()
 
@@ -175,10 +192,11 @@ class SettingsViewModel(
             store: AccountStore,
             viewerPreferences: ViewerPreferences,
             api: ApiClient,
+            changes: OnDemandChanges,
             updatesDir: File,
             installer: ApkInstaller,
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { SettingsViewModel(session, store, viewerPreferences, api, updatesDir, installer) }
+            initializer { SettingsViewModel(session, store, viewerPreferences, api, changes, updatesDir, installer) }
         }
     }
 }

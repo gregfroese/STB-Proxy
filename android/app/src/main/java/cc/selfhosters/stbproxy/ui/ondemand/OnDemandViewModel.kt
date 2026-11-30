@@ -99,6 +99,12 @@ class OnDemandViewModel(
 
     /** [key]'s viewer state changed: refetch its row, the pane (if showing it) and Continue watching. */
     private fun onTitleChanged(key: String) {
+        if (key == OnDemandChanges.ALL) {
+            refreshContinue()
+            detail.refreshShown()
+            restartList()
+            return
+        }
         refreshContinue()
         detail.refresh(key)
         val listed = pager.value.state.value.items.firstOrNull { itemKey(it) == key } ?: return

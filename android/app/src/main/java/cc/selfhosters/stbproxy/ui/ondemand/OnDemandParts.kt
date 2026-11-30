@@ -2,7 +2,9 @@ package cc.selfhosters.stbproxy.ui.ondemand
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,6 +110,7 @@ internal fun Poster(
  * One title as a list row: a thumbnail, the title, then the facts (or, in Continue
  * watching, what's left), a thin progress line and the Series / ✓ badges.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TitleRow(
     item: OnDemandItem,
@@ -118,6 +121,8 @@ internal fun TitleRow(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
+    /** A long press (phone Continue watching: "Remove…"). */
+    onLongClick: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
@@ -137,7 +142,10 @@ internal fun TitleRow(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .clickable(onClick = onClick)
+            .then(
+                if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                else Modifier.clickable(onClick = onClick),
+            )
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

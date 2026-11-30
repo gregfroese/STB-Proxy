@@ -20,4 +20,14 @@ class OnDemandChanges {
     fun changed(portal: String, id: String) {
         _changes.tryEmit("$portal/$id")
     }
+
+    /** Every title's viewer state changed (the Account's Watch history was cleared). */
+    fun changedAll() {
+        _changes.tryEmit(ALL)
+    }
+
+    companion object {
+        /** What [changes] carries for [changedAll]. */
+        const val ALL = "*"
+    }
 }

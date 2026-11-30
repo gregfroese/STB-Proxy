@@ -156,6 +156,20 @@ export function removeFromContinue(item: { portal: string; id: string }): Promis
   );
 }
 
+/** Forget this login's Watch history of one Movie or Series (Resume points, Watched, Up next). */
+export function clearHistory(item: { portal: string; id: string }): Promise<void> {
+  return onDemandMutate<void>(
+    `/api/ondemand/history/${part(item.portal)}/${part(item.id)}`,
+    undefined,
+    "DELETE",
+  );
+}
+
+/** Forget this login's whole Watch history. */
+export function clearAllHistory(): Promise<void> {
+  return onDemandMutate<void>("/api/ondemand/history", undefined, "DELETE");
+}
+
 /** The hand mark (07): Watched, or not (which also clears the Resume point). */
 export function markWatched(key: OnDemandKey, watched: boolean): Promise<void> {
   return onDemandMutate<void>("/api/ondemand/progress", { ...key, watched }, "PUT");

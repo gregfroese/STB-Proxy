@@ -304,6 +304,7 @@ private fun TvOnDemand(viewModel: OnDemandViewModel) {
                             onDownload = viewModel.detail::downloadMovie,
                             onDownloadSeason = viewModel.detail::downloadSeason,
                             onCancelDownload = viewModel.detail::cancelMovieDownload,
+                            onRemove = viewModel.detail::remove,
                         )
                     },
                 )
@@ -433,7 +434,12 @@ private fun PhoneOnDemand(
                     val continueItems = state.continueItems.orEmpty()
                     if (continueItems.isNotEmpty()) {
                         item(key = "__continue__") {
-                            ContinueStrip(continueItems, palette) { onOpenItem(it, "On Demand") }
+                            ContinueStrip(
+                                items = continueItems,
+                                palette = palette,
+                                onOpen = { onOpenItem(it, "On Demand") },
+                                onRemove = viewModel.detail::remove,
+                            )
                         }
                     }
                     val entries = categoryEntries(state.categories, null, state.allCount, state.portals.size).drop(1)
@@ -446,9 +452,27 @@ private fun PhoneOnDemand(
     }
 }
 
-/** Continue watching as a strip of wide cards with progress; hidden when empty. */
+/**
+ * Continue watching as a strip of wide cards with progress; hidden when empty. A long
+ * press on a card offers "Remove…".
+ */
 @Composable
-private fun ContinueStrip(items: List<OnDemandItem>, palette: PickerPalette, onOpen: (OnDemandItem) -> Unit) {
+private fun ContinueStrip(
+    items: List<OnDemandItem>,
+    palette: PickerPalette,
+    onOpen: (OnDemandItem) -> Unit,
+    onRemove: suspend (OnDemandItem, RemoveAction) -> Unit,
+) {
+    var removing by remember { mutableStateOf<OnDemandItem?>(null) }
+    removing?.let { item ->
+        RemoveTitleDialog(
+            item = item,
+            actions = removeActions(item, null).ifEmpty { listOf(RemoveAction.CLEAR_HISTORY) },
+            palette = palette,
+            onRemove = { action -> onRemove(item, action) },
+            onDismiss = { removing = null },
+        )
+    }
     Column(modifier = Modifier.padding(vertical = 6.dp)) {
         Label(
             "Continue watching",
@@ -468,6 +492,7 @@ private fun ContinueStrip(items: List<OnDemandItem>, palette: PickerPalette, onO
                     continueRow = true,
                     selected = false,
                     onClick = { onOpen(item) },
+                    onLongClick = { removing = item },
                     modifier = Modifier.width(250.dp),
                 )
             }

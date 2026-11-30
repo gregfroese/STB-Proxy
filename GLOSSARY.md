@@ -113,3 +113,7 @@ _Avoid_: offline, recording (that saves a live **Channel**), save
 **Continue watching**:
 An **Account**'s unfinished **Movies** and **Series**, most recently played first.
 _Avoid_: history, recently watched, in progress
+
+**Watch history**:
+All of an **Account**'s **Resume points**, **Watched** markers and **Up next**, for one title or for everything. Clearing it is what "Clear watch history" does. Taking a title off **Continue watching** clears less: only its Resume point or Up next.
+_Avoid_: viewing history, progress

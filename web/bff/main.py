@@ -412,6 +412,16 @@ async def ondemand_continue_remove(portal: str, item_id: str, request: Request):
     return await _ondemand_json(request, "DELETE", _ondemand_path("continue", portal, item_id))
 
 
+@app.delete("/api/ondemand/history")
+async def ondemand_history_clear(request: Request):
+    return await _ondemand_json(request, "DELETE", _ondemand_path("history"))
+
+
+@app.delete("/api/ondemand/history/{portal}/{item_id}")
+async def ondemand_history_clear_title(portal: str, item_id: str, request: Request):
+    return await _ondemand_json(request, "DELETE", _ondemand_path("history", portal, item_id))
+
+
 def _peek_session(request: Request) -> Session:
     """The BFF session, without sliding its idle timer: a playing video alone doesn't keep
     a login alive."""

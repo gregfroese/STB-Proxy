@@ -72,6 +72,8 @@ internal class TitleDetailActions(
     val onDownloadSeason: () -> Unit,
     /** A Movie's Cancel download (the viewer's own, unfinished). */
     val onCancelDownload: () -> Unit,
+    /** "Remove…"'s choice for the title; throws on failure (the dialog shows it). */
+    val onRemove: suspend (OnDemandItem, RemoveAction) -> Unit,
 )
 
 /**
@@ -136,6 +138,9 @@ internal fun TitleDetailBody(
     }
 }
 
+/** Opens the title's "Remove…" choices. */
+internal const val REMOVE_LABEL = "Remove…"
+
 /**
  * The Play buttons. TV: one row (Play, Start over, Mark watched, Download, Cancel
  * download), the Series' note beside them. Phone: a full-width Play/Resume, then Start
@@ -179,6 +184,23 @@ private fun PlayActions(
             )
         }
     }
+    val removable = state.removeActions
+    var removing by remember { mutableStateOf(false) }
+    val remove = @Composable {
+        if (removable.isNotEmpty()) {
+            ActionButton(REMOVE_LABEL, false, true, false, palette, { removing = true })
+        }
+    }
+    val item = state.item
+    if (removing && item != null && removable.isNotEmpty()) {
+        RemoveTitleDialog(
+            item = item,
+            actions = removable,
+            palette = palette,
+            onRemove = { action -> actions.onRemove(item, action) },
+            onDismiss = { removing = false },
+        )
+    }
     val download = state.movieDownload
     val downloadFocus = remember { FocusRequester() }
     val downloads = @Composable {
@@ -215,14 +237,21 @@ private fun PlayActions(
             primary(Modifier)
             secondary()
             downloads()
+            remove()
             note(Modifier)
         }
     } else {
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             primary(Modifier.fillMaxWidth())
             note(Modifier)
-            if (buttons.startOver != null || buttons.watchedToggle != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { secondary() }
+            if (buttons.startOver != null || buttons.watchedToggle != null || removable.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    secondary()
+                    remove()
+                }
             }
             if (download != null) {
                 FlowRow(

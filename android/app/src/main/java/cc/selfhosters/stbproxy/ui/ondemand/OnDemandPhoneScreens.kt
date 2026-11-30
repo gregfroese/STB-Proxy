@@ -122,7 +122,11 @@ class OnDemandDetailViewModel(
 
     init {
         detail.load(portal, id)
-        viewModelScope.launch { changes.changes.collect(detail::refresh) }
+        viewModelScope.launch {
+            changes.changes.collect { key ->
+                if (key == OnDemandChanges.ALL) detail.refreshShown() else detail.refresh(key)
+            }
+        }
     }
 
     /** Try again after the page failed to load. */
@@ -181,6 +185,7 @@ fun OnDemandItemScreen(
             onDownload = viewModel.detail::downloadMovie,
             onDownloadSeason = viewModel.detail::downloadSeason,
             onCancelDownload = viewModel.detail::cancelMovieDownload,
+            onRemove = viewModel.detail::remove,
         )
     }
 

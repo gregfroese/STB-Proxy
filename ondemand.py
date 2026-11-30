@@ -1271,7 +1271,8 @@ class Progress:
         report(account, key, positionSec, durationSec=None)
         mark(account, key, watched)
 
-    dismiss(account, portal, item) takes a title off Continue watching (see there).
+    dismiss(account, portal, item) takes a title off Continue watching, clear(account, portal,
+    item) forgets a title's Watch history and forgetAccount(account) all of it.
 
     - A Resume point needs RESUME_MIN seconds. Reaching WATCHED_SHARE of the reported
       duration marks the item Watched and clears it; with no duration, never.
@@ -1393,6 +1394,14 @@ class Progress:
                        "AND season = '' AND watched = 0", where)
             db.execute("UPDATE progress.viewed SET position = NULL WHERE account = ? AND portal = ? "
                        "AND item = ? AND season = ''", where)
+            db.execute("DELETE FROM progress.up_next WHERE account = ? AND portal = ? AND series = ?", where)
+
+    def clear(self, account, portal, item):
+        """Forget `account`'s Watch history of a Movie (its Resume point and Watched) or of a
+        Series (every Episode's, and its Up next)."""
+        where = (account, portal, item)
+        with self.index.transaction() as db:
+            db.execute("DELETE FROM progress.viewed WHERE account = ? AND portal = ? AND item = ?", where)
             db.execute("DELETE FROM progress.up_next WHERE account = ? AND portal = ? AND series = ?", where)
 
     # Lifecycle.
