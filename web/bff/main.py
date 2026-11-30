@@ -322,6 +322,30 @@ async def guide_channel(request: Request):
     return data
 
 
+_GUIDE_GRID_PARAMS = ("from", "to", "channels")
+
+
+@app.get("/api/guide/grid")
+async def guide_grid(request: Request):
+    """Proxy the grid Guide (many channels, one window), cached per account+query."""
+    session = _get_session(request)
+    params = {key: request.query_params[key] for key in _GUIDE_GRID_PARAMS if key in request.query_params}
+    cache: TTLCache = request.app.state.guide_cache
+    key = ("guide-grid", session.username, tuple(sorted(params.items())))
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    client: httpx.AsyncClient = request.app.state.client
+    try:
+        upstream = await client.get("/api/guide/grid", params=params, auth=_basic(request, session))
+    except httpx.HTTPError:
+        raise proxy_unreachable()
+    data = _guide_payload(request, session, upstream)
+    cache.set(key, data, config.guide_ttl)
+    return data
+
+
 # On Demand (ADR 0005): /api/ondemand/* is mirrored 1:1 onto STB-Proxy with the session's
 # Basic login, so the web viewer and the Companion app share one URL shape. Status codes and
 # the {error, code} bodies pass through unchanged; only an upstream 401 is mapped, to the

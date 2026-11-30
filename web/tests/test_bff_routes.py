@@ -106,6 +106,25 @@ def _upstream(request: httpx.Request) -> httpx.Response:
                 "programmes": [{"start": 1000, "stop": 2000, "title": "News", "desc": ""}],
             },
         )
+    if path == "/api/guide/grid":
+        _upstream_calls["guide_grid"] = _upstream_calls.get("guide_grid", 0) + 1
+        if request.url.params.get("from") == "2000":
+            return httpx.Response(400, json={"error": "to must be after from"})
+        return httpx.Response(
+            200,
+            json={
+                "from": 1000,
+                "to": 2000,
+                "loadedAt": 1.0,
+                "channels": [
+                    {
+                        "portal": "1",
+                        "channelId": "9",
+                        "programmes": [{"start": 1000, "stop": 2000, "title": "News", "desc": ""}],
+                    }
+                ],
+            },
+        )
     if path == "/play/1/9":
         return httpx.Response(503, json={"error": "busy"})
     if path == "/play/1/ok":
@@ -360,6 +379,29 @@ def test_guide_channel_is_cached_and_refresh_bypasses(client):
     assert _upstream_calls["guide_channel"] == 1
     assert client.get("/api/guide/channel?portal=1&channelId=9&refresh=1").status_code == 200
     assert _upstream_calls["guide_channel"] == 2
+
+
+def test_guide_grid_requires_a_session(client):
+    assert client.get("/api/guide/grid").status_code == 401
+
+
+def test_guide_grid_passes_the_window_through_and_caches(client):
+    client.post("/api/login", json={"username": "katie", "password": "pw"})
+    _upstream_calls["guide_grid"] = 0
+    response = client.get("/api/guide/grid?from=1000&to=2000&channels=1:9")
+    assert response.status_code == 200
+    assert response.json()["channels"][0]["programmes"][0]["title"] == "News"
+    assert client.get("/api/guide/grid?from=1000&to=2000&channels=1:9").status_code == 200
+    assert _upstream_calls["guide_grid"] == 1
+    assert client.get("/api/guide/grid?from=1000&to=3000&channels=1:9").status_code == 200
+    assert _upstream_calls["guide_grid"] == 2
+
+
+def test_guide_grid_bad_window_is_a_client_400(client):
+    client.post("/api/login", json={"username": "katie", "password": "pw"})
+    response = client.get("/api/guide/grid?from=2000&to=1000")
+    assert response.status_code == 400
+    assert response.json()["code"] == "bad_request"
 
 
 def test_stream_503_is_normalised(client):
