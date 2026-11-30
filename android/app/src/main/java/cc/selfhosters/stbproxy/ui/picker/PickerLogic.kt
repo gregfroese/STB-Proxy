@@ -1,7 +1,12 @@
 package cc.selfhosters.stbproxy.ui.picker
 
 import cc.selfhosters.stbproxy.data.GroupMode
+import cc.selfhosters.stbproxy.data.ZapScope
+import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.model.Channel
+import cc.selfhosters.stbproxy.ui.guide.channelKey
+import cc.selfhosters.stbproxy.ui.home.featuredChannel
+import java.time.Instant
 import cc.selfhosters.stbproxy.ui.common.PortalOption
 import cc.selfhosters.stbproxy.ui.common.distinctPortals
 
@@ -179,9 +184,84 @@ fun portalGroupRail(mode: GroupMode, blocks: List<String>, channels: List<Channe
     return if (portal == null) rail else rail.filter { it.count > 0 }
 }
 
-/** The rail entry shown selected: [active] while the rail still has it, else the first. */
-fun activeGroupIn(rail: List<BlockEntry>, active: String?): String? =
-    active?.takeIf { name -> rail.any { it.name == name } } ?: rail.firstOrNull()?.name
+/**
+ * Live TV's "All" chip: a hero and a row per Block or Genre instead of one group's grid.
+ * Not a name any Block or Genre can have.
+ */
+const val ALL_GROUPS = "\u0000all"
+
+/** The chip shown selected: [active] while the rail still has it (or it is [ALL_GROUPS]), else All. */
+fun activeGroupIn(rail: List<BlockEntry>, active: String?): String =
+    active?.takeIf { name -> name == ALL_GROUPS || rail.any { it.name == name } } ?: ALL_GROUPS
 
 /** A channel's portal name for its tag, falling back to the portal's id. */
 fun portalLabel(channel: Channel): String = channel.portalName.ifBlank { channel.portal }
+
+/** The title of Live TV's first row, the favourites. */
+const val FAVOURITES_SHELF = "Favourites"
+
+/** One row of Live TV's All view: [group] is the Block or Genre it opens, null for Favourites. */
+data class LiveShelf(val title: String, val group: String?, val channels: List<Channel>)
+
+/**
+ * Live TV's All view: Favourites first (only under the All filter: the other filters
+ * already narrow every row), then one row per [rail] entry, each [filter]ed and sorted.
+ * Rows with nothing left are left out.
+ */
+fun liveShelves(mode: GroupMode, rail: List<BlockEntry>, channels: List<Channel>, filter: ChannelFilter): List<LiveShelf> {
+    val favourites = if (filter == ChannelFilter.ALL) sortChannels(channels.filter { it.favourite }) else emptyList()
+    val head = if (favourites.isEmpty()) emptyList() else listOf(LiveShelf(FAVOURITES_SHELF, null, favourites))
+    return head + rail.mapNotNull { entry ->
+        sortChannels(applyChannelFilter(channelsInGroup(mode, channels, entry.name), filter))
+            .takeIf { it.isNotEmpty() }
+            ?.let { LiveShelf(entry.name, entry.name, it) }
+    }
+}
+
+/** Live TV's hero: something on now among the [filter]ed channels, a favourite when one is on. */
+fun liveHeroChannel(
+    channels: List<Channel>,
+    nowNext: Map<String, NowNext>,
+    now: Instant,
+    filter: ChannelFilter,
+): Channel? = featuredChannel(applyChannelFilter(channels, filter), nowNext, now)
+
+/**
+ * What a Live TV card zaps through: a Favourites row walks its own channels, in order;
+ * anything else walks the channel's group ([group] when it is in it), kept to [portal].
+ */
+fun liveLaunchScope(
+    mode: GroupMode,
+    channel: Channel,
+    group: String?,
+    portal: String?,
+    favourites: List<Channel>? = null,
+): ZapScope {
+    if (favourites != null) return ZapScope.Channels(favourites.map(::channelKey), FAVOURITES_SHELF)
+    val launch = launchGroupFor(mode, channel, group?.takeIf { it != ALL_GROUPS })
+    return ZapScope.Group(launch, launch, portal)
+}
+
+// ---- show tiles ----
+
+const val NO_GUIDE_DATA = "No guide data"
+
+/** "1h 50m left" / "12 min left" until [stop]; null without one. */
+fun timeLeftLabel(stop: Instant?, now: Instant): String? {
+    stop ?: return null
+    val mins = ((stop.epochSecond - now.epochSecond) / 60).coerceAtLeast(0)
+    return if (mins >= 60) "${mins / 60}h ${mins % 60}m left" else "$mins min left"
+}
+
+/** The big line on a show tile: the programme on now, else the channel's name. */
+fun showTileHeadline(channel: Channel, nowNext: NowNext?): String =
+    nowNext?.now?.title?.takeIf { it.isNotBlank() } ?: channel.name
+
+/** The line under a show tile's channel name: "1h 50m left · Next <title>", or "No guide data". */
+fun showTileMeta(nowNext: NowNext?, now: Instant): String {
+    val programme = nowNext?.now ?: return NO_GUIDE_DATA
+    return listOfNotNull(
+        timeLeftLabel(programme.stop, now),
+        nowNext.next?.title?.takeIf { it.isNotBlank() }?.let { "Next $it" },
+    ).joinToString(" · ").ifEmpty { "On now" }
+}

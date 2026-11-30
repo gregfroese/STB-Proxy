@@ -35,8 +35,11 @@ data class PickerUiState(
     val blocks: List<String> = emptyList(),
     val channels: List<Channel> = emptyList(),
     val nowNext: Map<String, NowNext> = emptyMap(),
+    /** The guide has been fetched (or failed) once: until then there is no hero to pick. */
+    val epgLoaded: Boolean = false,
     val query: String = "",
-    val activeBlock: String? = null,
+    /** The chip selected: a Block or Genre, or [ALL_GROUPS] (the hero and a row per group). */
+    val activeBlock: String = ALL_GROUPS,
     val groupMode: GroupMode = GroupMode.BLOCKS,
     val filter: ChannelFilter = ChannelFilter.ALL,
     /** The portal filter's saved choice (null = all); see [effectivePortal] for the one in force. */
@@ -81,10 +84,7 @@ class PickerViewModel(
             viewerPreferences.groupMode.collect { mode ->
                 _state.update { state ->
                     val rail = groupRail(effectiveGroupMode(mode, state.blocks), state.blocks, state.channels)
-                    val active = state.activeBlock
-                        ?.takeIf { block -> rail.any { it.name == block } }
-                        ?: rail.firstOrNull()?.name
-                    state.copy(groupMode = mode, activeBlock = active)
+                    state.copy(groupMode = mode, activeBlock = activeGroupIn(rail, state.activeBlock))
                 }
             }
         }
@@ -112,9 +112,7 @@ class PickerViewModel(
                         error = null,
                         accountLabel = lineup.account ?: OPERATOR_LABEL,
                         credentialsUnverified = lineup.account == null && session.hasCredentials(),
-                        activeBlock = it.activeBlock
-                            ?.takeIf { block -> rail.any { entry -> entry.name == block } }
-                            ?: rail.firstOrNull()?.name,
+                        activeBlock = activeGroupIn(rail, it.activeBlock),
                     )
                 }
                 refreshEpg()
@@ -135,7 +133,7 @@ class PickerViewModel(
     fun refreshEpg() {
         viewModelScope.launch {
             val nowNext = epgRepository.fetch()
-            _state.update { it.copy(nowNext = nowNext) }
+            _state.update { it.copy(nowNext = nowNext, epgLoaded = true) }
         }
     }
 
@@ -146,6 +144,11 @@ class PickerViewModel(
     /** Block navigation is suspended while searching (spec 2.5). */
     fun onBlockSelected(block: String) {
         _state.update { if (it.query.isBlank()) it.copy(activeBlock = block) else it }
+    }
+
+    /** Group by Blocks or Genres: the same device-wide choice as in Settings. */
+    fun onGroupModeChange(mode: GroupMode) {
+        viewerPreferences.setGroupMode(mode)
     }
 
     /** Show all channels, only overall favourites, or only block favourites. */

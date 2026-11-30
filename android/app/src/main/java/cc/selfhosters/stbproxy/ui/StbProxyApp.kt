@@ -347,11 +347,20 @@ private fun AppNavHost(
         }
         composable(Routes.PICKER) {
             PickerScreen(
-                onChannelClick = { channel, launchBlock, zapPortal ->
-                    navController.navigate(
-                        Routes.player(channel.portal, channel.channelId, launchBlock, zapPortal),
-                    )
+                onChannelClick = { channel, scope ->
+                    val route = when (scope) {
+                        is ZapScope.Group -> Routes.player(channel.portal, channel.channelId, scope.block, scope.portal)
+                        is ZapScope.Channels -> Routes.playerList(
+                            channel.portal,
+                            channel.channelId,
+                            scope.keys,
+                            scope.label,
+                            container.zapScopeStore,
+                        )
+                    }
+                    navController.navigate(route)
                 },
+                onOpenGuide = { navController.navigateTop(Routes.GUIDE) },
             )
         }
         composable(
