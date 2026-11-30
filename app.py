@@ -4166,10 +4166,11 @@ def onDemandAuthorise(f):
 @onDemandAuthorise
 def apiOnDemandCategories():
     """The merged On Demand categories, with exact counts, and each enabled portal's index
-    status (ADR 0003). Items from a portal still indexing are counted as they arrive."""
+    status (ADR 0003). Items from a portal still indexing are counted as they arrive.
+    `?portal=` lists only that portal's categories and counts; `portals` still lists all."""
     index = onDemandIndex()
     portals = enabledOnDemandPortals()
-    categories = index.categories(list(portals), visible=viewerOnDemand().filter)
+    categories = index.categories(list(chosenOnDemandPortals(portals)), visible=viewerOnDemand().filter)
     for category in categories:
         # Viewers get the portals' names: which providers a (merged) category comes from.
         category["portals"] = [portals[p] for p in category["portals"]]
@@ -4177,6 +4178,15 @@ def apiOnDemandCategories():
         "categories": categories,
         "portals": [dict(portal=portal, name=name, **index.status(portal)) for portal, name in portals.items()],
     })
+
+
+def chosenOnDemandPortals(portals):
+    """The portals a viewer's `?portal=` narrows these {portal id: name} to: just that one
+    (none when it isn't enabled), or all of them when it's absent or empty."""
+    chosen = request.args.get("portal")
+    if not chosen:
+        return portals
+    return {chosen: portals[chosen]} if chosen in portals else {}
 
 
 # A page of /api/ondemand/items: this many items unless the viewer asks, and never more
@@ -4197,7 +4207,8 @@ def onDemandListItem(item, portals):
 @feedAuthorise
 @onDemandAuthorise
 def apiOnDemandItems():
-    """Browse and search the merged catalogue of the enabled portals, a page at a time."""
+    """Browse and search the merged catalogue of the enabled portals, a page at a time;
+    `?portal=` keeps to one of them."""
     portals = enabledOnDemandPortals()
     try:
         offset = int(request.args.get("offset", 0))
@@ -4213,7 +4224,7 @@ def apiOnDemandItems():
     if q is not None and len(q.strip()) < 2:
         return onDemandError(400, "bad_request", "Search for at least 2 characters")
     total, items = onDemandIndex().items(
-        list(portals), category=request.args.get("category") or None, q=q, sort=sort, offset=offset, limit=limit,
+        list(chosenOnDemandPortals(portals)), category=request.args.get("category") or None, q=q, sort=sort, offset=offset, limit=limit,
         visible=viewerOnDemand().filter)
     return flask.jsonify({
         "items": [onDemandListItem(item, portals) for item in withOnDemandProgress(items)],
