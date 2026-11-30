@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** The accent used for the TV focus ring. */
-val TvFocusColor = Color(0xFFFFD34D)
+val TvFocusColor = Color(0xFFFFFFFF)
 
 /**
  * A bright ring around an element while it holds TV focus, so the remote's current

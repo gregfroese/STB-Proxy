@@ -91,7 +91,7 @@ import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import coil.compose.AsyncImage
 
 /** Focus ring colour for D-pad navigation (spec 2.10). */
-internal val PickerFocusRing = Color(0xFFFFD34D)
+internal val PickerFocusRing = Color(0xFFFFFFFF)
 
 /** Colours the picker draws with, lifted from the app's Material theme. */
 internal data class PickerPalette(
@@ -529,7 +529,7 @@ internal fun SearchField(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
-                    textStyle = TextStyle(color = palette.onSurface, fontSize = 14.sp),
+                    textStyle = TextStyle(color = palette.onSurface, fontSize = 14.sp, fontFamily = cc.selfhosters.stbproxy.ui.theme.Inter),
                     cursorBrush = SolidColor(palette.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { hooks.onImeAction() }),
@@ -632,7 +632,7 @@ private fun BasicLabel(
     BasicText(
         text = text,
         modifier = modifier,
-        style = TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight),
+        style = TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight, fontFamily = cc.selfhosters.stbproxy.ui.theme.Inter),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )

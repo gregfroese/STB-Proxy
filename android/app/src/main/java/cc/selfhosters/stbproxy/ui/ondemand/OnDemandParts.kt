@@ -68,7 +68,7 @@ internal fun Label(
     BasicText(
         text = text,
         modifier = modifier,
-        style = TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight),
+        style = TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight, fontFamily = cc.selfhosters.stbproxy.ui.theme.Inter),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
