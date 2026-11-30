@@ -2,6 +2,16 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.31.0] - 2026-11-30
+
+### Live TV: laid out like On Demand, with show tiles
+
+- **Live TV opens on a hero** for something on now (a favourite if one is airing), with **Watch live** and **Guide**. Below it is a row per Block (or Genre), with **Favourites** first. Choosing a chip, or **See all**, opens that group's grid with the **All / Favourites / Block faves** filter. On the web, search, the portal filter and Blocks/Genres sit in the sticky bar.
+- **Channel cards are show tiles.** What's on now is drawn big on the channel's colour, like an On Demand poster with no art. The logo and number sit in the corner, a thin line shows the progress, and under the tile are the channel, the time left, what's next and the portal. This applies on Live TV, Home and the player's Channels strip.
+- **No LIVE badge on channel cards.** Every card is live, so the badge said nothing. The hero and the player keep theirs.
+- **Long titles scroll.** A channel, programme or On Demand title that doesn't fit slides across to show the rest while its card is hovered (web) or focused (web and TV), then back. Titles that fit don't move. This covers live tiles, posters, Continue watching and recent channels. On the web it's off when the device asks for reduced motion.
+- **Android app 1.19.0** has the same changes. On TV the hero, search, filters and chips scroll with the rows rather than staying at the top, so the D-pad moves through them in order. Its filter row also gets the Blocks/Genres toggle, and the Recent chip stays. **Settings → Update** offers it.
+
 ## [1.30.0] - 2026-11-30
 
 ### Portals: a tag on everything, and a filter

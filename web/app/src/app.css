@@ -1840,13 +1840,13 @@ a.btn {
   min-height: 120px;
 }
 
-/* ---------- live channel card ---------- */
+/* ---------- live channel card: a show tile ---------- */
 
 .livecard {
   width: 290px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 6px;
   text-align: left;
   min-width: 0;
 }
@@ -1856,11 +1856,14 @@ a.btn {
   border-radius: var(--r);
   overflow: hidden;
   position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 14px 14px 20px;
+  margin-bottom: 2px;
   background:
-    radial-gradient(100% 120% at 0% 0%, hsl(var(--h) 55% 38% / 0.9), transparent 62%),
-    linear-gradient(135deg, hsl(var(--h) 35% 18%), hsl(calc(var(--h) + 60) 30% 10%));
+    radial-gradient(120% 140% at 100% 0%, hsl(var(--h) 45% 30% / 0.7), transparent 60%),
+    linear-gradient(160deg, var(--s3), var(--s1));
   transition:
     transform 0.25s var(--ease),
     box-shadow 0.25s;
@@ -1883,90 +1886,139 @@ a.btn {
     0 16px 40px rgba(0, 0, 0, 0.5);
 }
 
-.livecard .badge-live {
+.livecard .corner {
   position: absolute;
   top: 10px;
   left: 10px;
+  right: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.livecard .corner .logo,
+.livecard .corner .logo-img {
+  border-radius: 8px;
+  flex: none;
+}
+
+.livecard .corner .logo-img {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .livecard .num {
-  position: absolute;
-  top: 11px;
-  right: 12px;
   font-size: 12px;
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.75);
+  color: rgba(255, 255, 255, 0.72);
   font-variant-numeric: tabular-nums;
 }
 
 .livecard .fav {
   position: absolute;
-  bottom: 9px;
+  top: 10px;
   right: 10px;
   color: var(--star);
   display: grid;
 }
 
-.livecard .logowrap {
-  width: 32%;
-  aspect-ratio: 1;
-  display: grid;
+.livecard .show {
+  font-weight: 800;
+  font-size: 19px;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
-.livecard .logowrap .logo,
-.livecard .logowrap .logo-img {
-  width: 100% !important;
-  height: 100% !important;
-  font-size: 22px !important;
-  border-radius: 24%;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+.livecard .art .prog {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 9px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.16);
 }
 
-.livecard .logowrap .logo-img {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+.livecard .art .prog i {
+  background: var(--t1);
 }
 
 .livecard .t {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .livecard .s {
   font-size: 12.5px;
   color: var(--t3);
+  margin-top: -2px;
+}
+
+.livecard .src {
   display: flex;
-  gap: 8px;
-  margin-top: -4px;
-  white-space: nowrap;
+  min-width: 0;
+}
+
+/* ---------- a title that scrolls when it doesn't fit (Marquee.svelte) ---------- */
+
+.mq {
+  display: block;
   overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+  /* The "…" belongs to the inner line; on the box it would hide the scrolling text. */
+  text-overflow: clip !important;
 }
 
-.livecard .s span + span::before {
-  content: "·";
-  margin-right: 8px;
-}
-
-.livecard .s span:first-child {
+.mq > span {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.livecard .nx {
-  font-size: 12.5px;
-  color: var(--t3);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: -3px;
 }
 
-.livecard .nx b {
-  color: var(--t2);
-  font-weight: 600;
+:is(button:hover, button:focus-visible) .mq.over {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 8px,
+    #000 calc(100% - 14px),
+    transparent
+  );
+  mask-image: linear-gradient(90deg, transparent, #000 8px, #000 calc(100% - 14px), transparent);
+}
+
+:is(button:hover, button:focus-visible) .mq.over > span {
+  max-width: none;
+  overflow: visible;
+  padding-left: 2px;
+  animation: mqscroll var(--mq-dur, 6s) linear infinite alternate;
+}
+
+@keyframes mqscroll {
+  0%,
+  18% {
+    transform: translateX(0);
+  }
+  82%,
+  100% {
+    transform: translateX(calc(-1 * var(--mq-d, 0px)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(button:hover, button:focus-visible) .mq.over > span {
+    animation: none;
+    max-width: 100%;
+    overflow: hidden;
+  }
 }
 
 /* ---------- channel circle ---------- */
@@ -2516,15 +2568,20 @@ a.btn {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: 20px 12px;
   }
-  .cardgrid .livecard .logowrap .logo,
-  .cardgrid .livecard .logowrap .logo-img {
-    font-size: 15px !important;
+  .cardgrid .livecard .art {
+    padding: 10px 10px 16px;
   }
-  .cardgrid .livecard .badge-live {
-    top: 7px;
-    left: 7px;
-    transform: scale(0.85);
-    transform-origin: top left;
+  .cardgrid .livecard .show {
+    font-size: 15px;
+  }
+  .cardgrid .livecard .corner {
+    top: 8px;
+    left: 8px;
+  }
+  .cardgrid .livecard .art .prog {
+    left: 10px;
+    right: 10px;
+    bottom: 7px;
   }
   .postergrid {
     grid-template-columns: repeat(3, 1fr);
@@ -3901,14 +3958,6 @@ a.btn {
   -webkit-backdrop-filter: blur(8px);
 }
 
-.livecard .ptag.onart {
-  position: absolute;
-  bottom: 8px;
-  left: 9px;
-  max-width: calc(100% - 46px);
-  font-size: 11px;
-}
-
 .portalseg {
   max-width: 100%;
   overflow-x: auto;
@@ -4018,5 +4067,54 @@ a.btn {
   .phead .tools .portalseg,
   .odbarsearch .portalseg {
     order: 2;
+  }
+}
+
+.baropts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Live TV's sticky bar also holds Blocks/Genres: below a wide screen the chips get a line
+   of their own instead of being squeezed. */
+@media (max-width: 1400px) {
+  .livebar {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .livebar .chipbar {
+    flex: 1 0 100%;
+  }
+  .livebar .odbarsearch {
+    flex: 1 1 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding-right: var(--gutter);
+  }
+}
+
+@media (max-width: 720px) {
+  /* The bar is a column on phones; wrapping a column would size it to its widest row. */
+  .livebar {
+    flex-wrap: nowrap;
+  }
+  .livebar .odbarsearch .searchbox {
+    flex: 1 0 100%;
+    width: auto;
+  }
+  .livebar .baropts {
+    flex: 1 0 100%;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .livebar .baropts::-webkit-scrollbar {
+    display: none;
+  }
+  .livebar .baropts .seg {
+    flex: none;
+    max-width: none;
   }
 }

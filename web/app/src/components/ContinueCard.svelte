@@ -7,6 +7,7 @@
   import { continueLine, posterBadges } from "../lib/onDemandLogic";
   import type { OnDemandItem } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import Marquee from "./Marquee.svelte";
   import PortalTag from "./PortalTag.svelte";
 
   let {
@@ -84,7 +85,7 @@
         <span class="prog"><i style="width: {progress * 100}%"></i></span>
       {/if}
     </div>
-    <div class="t">{item.name}</div>
+    <Marquee class="t" text={item.name} />
     <div class="sub">{continueLine(item)}</div>
     <div class="cwsrc"><PortalTag portal={item.portal} name={item.portalName} /></div>
   </button>

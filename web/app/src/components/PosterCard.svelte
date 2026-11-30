@@ -4,6 +4,7 @@
   import { posterBadges } from "../lib/onDemandLogic";
   import type { OnDemandItem } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import Marquee from "./Marquee.svelte";
   import PortalTag from "./PortalTag.svelte";
 
   let { item, onpick }: { item: OnDemandItem; onpick: (item: OnDemandItem) => void } = $props();
@@ -27,7 +28,7 @@
       <span class="prog"><i style="width: {badges.progress * 100}%"></i></span>
     {/if}
   </div>
-  <div class="ptitle">{item.name}</div>
+  <Marquee class="ptitle" text={item.name} />
   <div class="pmeta">
     {#if item.year != null}<span>{item.year}</span>{/if}
     {#if item.rating != null}<span class="star"><Icon name="star" size={11} /> {item.rating}</span

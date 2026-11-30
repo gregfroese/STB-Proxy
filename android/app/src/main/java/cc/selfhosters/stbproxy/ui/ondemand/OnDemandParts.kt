@@ -51,6 +51,7 @@ import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.model.OnDemandPortalStatus
 import cc.selfhosters.stbproxy.di.LocalAppContainer
 import cc.selfhosters.stbproxy.ui.common.PortalTag
+import cc.selfhosters.stbproxy.ui.common.cardMarquee
 import cc.selfhosters.stbproxy.ui.common.ScreenGutter
 import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.picker.PickerPalette
@@ -160,7 +161,15 @@ internal fun TitleRow(
         Poster(item.poster, item.name, 42.dp, palette)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Label(item.name, Tokens.Text1, 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            // Focused, a title too long for the row scrolls by so it can be read whole.
+            Label(
+                item.name,
+                Tokens.Text1,
+                14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = if (focused) Modifier.cardMarquee() else Modifier,
+            )
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 PortalTag(portalLabel(item), Modifier.padding(end = 6.dp))
                 Label(

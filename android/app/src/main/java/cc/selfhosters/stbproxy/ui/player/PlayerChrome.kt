@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.selfhosters.stbproxy.ui.common.ChannelLogoTile
 import cc.selfhosters.stbproxy.ui.common.LiveBadge
-import cc.selfhosters.stbproxy.ui.common.LiveChannelCard
+import cc.selfhosters.stbproxy.ui.common.ShowTile
 import cc.selfhosters.stbproxy.ui.common.Pill
 import cc.selfhosters.stbproxy.ui.common.PortalTag
 import cc.selfhosters.stbproxy.ui.picker.portalLabel
@@ -126,7 +126,7 @@ internal fun PlayerInfoBar(
 }
 
 /**
- * The "Channels" strip along the bottom of the player: the zap list as live cards,
+ * The "Channels" strip along the bottom of the player: the zap list as show tiles,
  * opening scrolled to (and on TV focused on) the channel playing. Choosing a card
  * switches channel; Back (or the Channels button) closes it.
  */
@@ -158,13 +158,14 @@ internal fun ChannelStrip(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(state.zapList, key = { _, c -> "${c.portal}/${c.channelId}" }) { i, channel ->
-                LiveChannelCard(
+                ShowTile(
                     channel = channel,
                     nowNext = channel.epgId?.let { state.nowNext[it] },
                     onClick = { onSelectChannel(i) },
                     width = if (tv) 200.dp else 170.dp,
                     current = i == state.currentIndex,
                     focusRequester = if (i == state.currentIndex) currentFocus else null,
+                    now = state.now,
                 )
             }
         }

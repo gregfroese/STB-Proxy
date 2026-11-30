@@ -207,3 +207,31 @@ export function launchBlockFor(channel: Channel, activeBlock: string | null): st
   }
   return channel.blocks[0] ?? OTHER_BLOCK;
 }
+
+/** The rail key of the "Favourites" chip on Live TV (never a Block or genre name). */
+export const FAVOURITES_GROUP = "\u0000favourites";
+
+export interface LiveShelf {
+  /** The rail key it opens: a group name, or FAVOURITES_GROUP. */
+  key: string;
+  title: string;
+  channels: Channel[];
+}
+
+/**
+ * Live TV's "All" view: a Favourites shelf first (when there are any), then one shelf per
+ * rail group that has channels, each in lineup order like the group's grid.
+ */
+export function liveShelves(mode: GroupMode, rail: BlockEntry[], channels: Channel[]): LiveShelf[] {
+  const favourites = channels.filter((channel) => channel.favourite);
+  const groups = rail
+    .map((entry) => ({
+      key: entry.name,
+      title: entry.name,
+      channels: channelsInGroup(mode, channels, entry.name),
+    }))
+    .filter((shelf) => shelf.channels.length > 0);
+  return favourites.length > 0
+    ? [{ key: FAVOURITES_GROUP, title: "Favourites", channels: favourites }, ...groups]
+    : groups;
+}
