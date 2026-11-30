@@ -16,6 +16,7 @@ import {
   movieActions,
   openingSeason,
   playErrorText,
+  removeChoices,
   seasonErrorText,
   TITLE_GONE,
   playTitle,
@@ -365,5 +366,51 @@ describe("playTitle", () => {
     expect(playTitle("Harbor", { seasonNumber: null, number: 3, name: null })).toBe(
       "Harbor · E3 · Episode 3",
     );
+  });
+});
+
+describe("removeChoices", () => {
+  const progress = (positionSec: number | null, watched = false): OnDemandProgress => ({
+    positionSec,
+    durationSec: 6000,
+    watched,
+    updatedAt: 1,
+  });
+  const upNext: OnDemandUpNext = {
+    seasonId: "s1",
+    seasonNumber: 1,
+    episodeId: "e2",
+    episodeNumber: 2,
+    name: null,
+    positionSec: null,
+    durationSec: null,
+  };
+  const episode = (p: OnDemandProgress | null): OnDemandEpisode => ({
+    id: "e1",
+    seasonId: "s1",
+    number: 1,
+    name: null,
+    progress: p,
+  });
+
+  it("offers nothing for a title with no history", () => {
+    expect(removeChoices({ kind: "movie", progress: null })).toBeNull();
+    expect(removeChoices({ kind: "series", upNext: null }, [[episode(null)]])).toBeNull();
+  });
+
+  it("a Movie is on Continue watching while it has a Resume point", () => {
+    expect(removeChoices({ kind: "movie", progress: progress(600) })).toEqual({
+      fromContinue: true,
+    });
+    expect(removeChoices({ kind: "movie", progress: progress(null, true) })).toEqual({
+      fromContinue: false,
+    });
+  });
+
+  it("a Series is on Continue watching while it has an Up next", () => {
+    expect(removeChoices({ kind: "series", upNext })).toEqual({ fromContinue: true });
+    expect(
+      removeChoices({ kind: "series", upNext: null }, [[episode(progress(null, true))]]),
+    ).toEqual({ fromContinue: false });
   });
 });

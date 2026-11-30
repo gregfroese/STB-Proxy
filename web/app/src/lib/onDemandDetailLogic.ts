@@ -211,6 +211,23 @@ export function openingSeason(
   return seasons[0]?.id ?? null;
 }
 
+/**
+ * What a title's "Remove…" offers: `fromContinue` when it's on Continue watching (a Movie
+ * with a Resume point, a Series with an Up next); `clear` (always) forgets its Watch
+ * history. Null when it has no history at all: no button. `episodes` are the Seasons'
+ * Episode lists loaded so far.
+ */
+export function removeChoices(
+  detail: Pick<OnDemandDetail, "kind" | "progress" | "upNext">,
+  episodes: readonly (readonly OnDemandEpisode[])[] = [],
+): { fromContinue: boolean } | null {
+  if (detail.kind === "movie") {
+    return detail.progress ? { fromContinue: detail.progress.positionSec != null } : null;
+  }
+  const played = episodes.some((list) => list.some((episode) => episode.progress != null));
+  return detail.upNext || played ? { fromContinue: detail.upNext != null } : null;
+}
+
 /** A Season chip's label: the portal's name, else "Season n". */
 export function seasonLabel(season: OnDemandSeason): string {
   return season.name || (season.number != null ? `Season ${season.number}` : "Season");

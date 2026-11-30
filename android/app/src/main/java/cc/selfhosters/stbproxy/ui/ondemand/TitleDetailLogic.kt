@@ -187,5 +187,37 @@ private fun actionErrorText(error: Exception, what: String): String = when (erro
     else -> "Couldn't reach the server"
 }
 
+/** What a title's "Remove…" can do. */
+enum class RemoveAction { FROM_CONTINUE, CLEAR_HISTORY }
+
+/**
+ * What [item]'s "Remove…" offers, using [detail]'s fresher state once loaded: Remove from
+ * Continue watching while it's there (a Movie with a Resume point, a Series with an Up
+ * next), and always Clear watch history. Empty when it has no history: no button.
+ * [episodes] are the Episode lists loaded so far.
+ */
+fun removeActions(
+    item: OnDemandItem,
+    detail: OnDemandDetail?,
+    episodes: Collection<List<OnDemandEpisode>> = emptyList(),
+): List<RemoveAction> {
+    val inContinue: Boolean
+    val any: Boolean
+    if (item.isSeries) {
+        val upNext = if (detail != null) detail.upNext else item.upNext
+        inContinue = upNext != null
+        any = inContinue || episodes.any { list -> list.any { it.progress != null } }
+    } else {
+        val progress = if (detail != null) detail.progress else item.progress
+        inContinue = progress?.positionSec != null
+        any = progress != null
+    }
+    if (!any) return emptyList()
+    return listOfNotNull(RemoveAction.FROM_CONTINUE.takeIf { inContinue }, RemoveAction.CLEAR_HISTORY)
+}
+
+/** The inline error after a failed Remove. */
+fun removeErrorText(error: Exception): String = actionErrorText(error, "remove that")
+
 /** The Mark watched toggle: "✓ Watched" once Watched, else "Mark watched". */
 fun watchedToggleText(watched: Boolean): String = if (watched) "✓ Watched" else "Mark watched"

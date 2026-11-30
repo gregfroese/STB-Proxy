@@ -4308,6 +4308,29 @@ def apiOnDemandContinueRemove(portal, id):
     return "", 204
 
 
+@app.route("/api/ondemand/history", methods=["DELETE"])
+@feedAuthorise
+@onDemandAuthorise
+def apiOnDemandHistoryClear():
+    """Forget this Account's whole Watch history: every Resume point, Watched marker and
+    Up next (ADR 0006). 204."""
+    onDemandProgress().forgetAccount(viewerOnDemand().account["username"])
+    return "", 204
+
+
+@app.route("/api/ondemand/history/<portal>/<id>", methods=["DELETE"])
+@feedAuthorise
+@onDemandAuthorise
+def apiOnDemandHistoryClearTitle(portal, id):
+    """Forget this Account's Watch history of one Movie (Resume point, Watched) or Series
+    (every Episode's, and its Up next). 204 whether or not it had any."""
+    detail = onDemandDetail(portal, id)
+    if detail is None:
+        return onDemandError(404, "not_found", "That isn't in On Demand")
+    onDemandProgress().clear(viewerOnDemand().account["username"], portal, detail["id"])
+    return "", 204
+
+
 # Proxied posters: at most this many portal fetches at once, each with this timeout, and a
 # request that waits longer than ONDEMAND_POSTER_WAIT for its turn gets 504. There is no disk
 # cache; the browser, the BFF and OkHttp keep each poster for ONDEMAND_POSTER_AGE seconds.

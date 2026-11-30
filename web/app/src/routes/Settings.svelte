@@ -1,6 +1,9 @@
 <script lang="ts">
   import { resetEpg } from "../lib/epg";
-  import { clearLineup } from "../lib/lineup";
+  import { onMount } from "svelte";
+  import { clearLineup, lineup, loadLineup, onDemandRevoked } from "../lib/lineup";
+  import { clearAllHistory } from "../lib/onDemand";
+  import { isOnDemandOff, onDemandShown } from "../lib/onDemandLogic";
   import { resetMultiview } from "../lib/multiview";
   import { logout } from "../lib/api";
   import { groupMode } from "../lib/prefs";
@@ -10,6 +13,23 @@
   let busy = $state(false);
 
   const label = $derived(accountLabel($session));
+  const showOnDemand = $derived(onDemandShown($lineup, $onDemandRevoked));
+
+  // Opened directly, Settings still needs the lineup to know whether On Demand is on.
+  onMount(() => void loadLineup());
+
+  /** Clear all watch history: asking, in flight, done, or failed. */
+  let clearing = $state<"idle" | "asking" | "busy" | "done" | "failed">("idle");
+
+  async function clearHistory() {
+    clearing = "busy";
+    try {
+      await clearAllHistory();
+      clearing = "done";
+    } catch (error) {
+      clearing = isOnDemandOff(error) ? "idle" : "failed";
+    }
+  }
 
   async function signOut() {
     if (busy) return;
@@ -64,6 +84,34 @@
         </button>
       </div>
     </div>
+    {#if showOnDemand}
+      <div class="card">
+        <h2>On Demand watch history</h2>
+        <p class="notice" style="margin:0 0 8px">
+          Where you stopped in each Movie and Episode, what you watched, and each Series' Up next.
+          It's kept for {label} on every device.
+        </p>
+        {#if clearing === "asking" || clearing === "busy"}
+          <p style="margin:0 0 8px">
+            Clear all of it? Continue watching empties and this can't be undone.
+          </p>
+          <div class="chips" style="padding:0">
+            <button class="btn danger" disabled={clearing === "busy"} onclick={clearHistory}>
+              {clearing === "busy" ? "Clearing…" : "Clear all"}
+            </button>
+            <button class="btn" disabled={clearing === "busy"} onclick={() => (clearing = "idle")}>
+              Cancel
+            </button>
+          </div>
+        {:else}
+          <button class="btn" onclick={() => (clearing = "asking")}>Clear all watch history…</button
+          >
+          {#if clearing === "done"}<span class="notice">Cleared.</span>{/if}
+          {#if clearing === "failed"}<span class="inlineerr">Couldn't clear it. Try again.</span
+            >{/if}
+        {/if}
+      </div>
+    {/if}
     <div class="card">
       <h2>Companion app</h2>
       <p class="notice" style="margin:0 0 8px">

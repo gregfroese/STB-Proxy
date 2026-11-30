@@ -59,6 +59,10 @@ data class TitleDetailState(
     val buttons: PlayButtons?
         get() = item?.let { playButtons(it, detail, detail?.seasons?.firstOrNull()?.let { s -> episodes[s.id] }) }
 
+    /** What "Remove…" offers for the title (none: no button). */
+    val removeActions: List<RemoveAction>
+        get() = item?.let { removeActions(it, detail, episodes.values) }.orEmpty()
+
     /** The chosen Season's Episode rows; null while they load. */
     val episodeRows: List<EpisodeRow>?
         get() {
@@ -195,6 +199,28 @@ class TitleDetailController(
                 }
             }
         }
+    }
+
+    /**
+     * "Remove…" on [item]: off Continue watching, or its Watch history cleared. Throws on
+     * failure (the dialog shows it); on success every screen showing it refetches.
+     */
+    suspend fun remove(item: OnDemandItem, action: RemoveAction) {
+        try {
+            when (action) {
+                RemoveAction.FROM_CONTINUE -> api.removeFromContinue(item.portal, item.id)
+                RemoveAction.CLEAR_HISTORY -> api.clearOnDemandHistory(item.portal, item.id)
+            }
+        } catch (e: ApiException) {
+            if (e.code == 401) onUnauthorized()
+            throw e
+        }
+        changes.changed(item.portal, item.id)
+    }
+
+    /** Refetches the shown title whatever it is (every title's state changed). */
+    fun refreshShown() {
+        _state.value.key?.let(::refresh)
     }
 
     /** Asks the server to download the shown Movie (again, after a failure). */

@@ -15,5 +15,6 @@ Clients report progress through `PUT /api/ondemand/progress`. The route is keyed
 ## Consequences
 
 - A viewer can take a title off Continue watching (`DELETE /api/ondemand/continue/<portal>/<id>`). That clears a Movie's Resume point (Watched stays) or a Series' Up next (its Episodes keep their progress). Nothing else is stored, so playing the title again brings it back.
+- A viewer can clear a title's **Watch history** (`DELETE /api/ondemand/history/<portal>/<id>`: the Movie's row, or every Episode's and the Series' Up next) or all of it (`DELETE /api/ondemand/history`). Nothing is kept to undo it.
 - Rows are deleted with their Account or their portal. Rows whose item has vanished, or is now hidden, are kept and skipped wherever they don't join, so a re-crawl that brings the item back restores them.
 - Resume points untouched for 180 days are pruned. Watched markers are capped at 10,000 per Account, oldest first.

@@ -9,12 +9,14 @@
   import { ApiError } from "../lib/api";
   import {
     cancelDownload,
+    clearHistory,
     endSession,
     loadDetail,
     loadDownloads,
     loadSeason,
     markWatched,
     playHandoff,
+    removeFromContinue,
     requestDownload,
     startSession,
     type DownloadRequest,
@@ -39,6 +41,7 @@
     openingSeason,
     playErrorText,
     playTitle,
+    removeChoices,
     seasonErrorText,
     seasonLabel,
     seriesPlay,
@@ -77,6 +80,13 @@
   let marking = $state(false);
   let markError = $state<string | null>(null);
 
+  /** The "Remove…" choices are open; one is in flight; it failed. */
+  let removeOpen = $state(false);
+  let removing = $state(false);
+  let removeError = $state<string | null>(null);
+  let removeEl = $state<HTMLElement | null>(null);
+  let removeButtonEl = $state<HTMLButtonElement | null>(null);
+
   /** Downloads learnt since the page loaded, by item key (null: cancelled), over what the
    * detail and Episode lists said. */
   let briefs = $state.raw<Map<string, OnDemandDownloadBrief | null>>(new Map());
@@ -97,6 +107,8 @@
     seasonError = null;
     playError = null;
     markError = null;
+    removeOpen = false;
+    removeError = null;
     briefs = new Map();
     downloadError = null;
     try {
@@ -255,6 +267,41 @@
     }
   }
 
+  async function openRemove() {
+    removeOpen = true;
+    removeError = null;
+    await tick();
+    removeEl?.querySelector("button")?.focus();
+  }
+
+  async function closeRemove() {
+    removeOpen = false;
+    await tick();
+    removeButtonEl?.focus();
+  }
+
+  function escapeRemove(event: KeyboardEvent) {
+    if (event.key === "Escape") void closeRemove();
+  }
+
+  /** Takes the title off Continue watching, or forgets its Watch history, then reloads it. */
+  async function removeTitle(action: "continue" | "clear") {
+    const current = detail;
+    if (!current || removing) return;
+    removing = true;
+    removeError = null;
+    try {
+      const item = { portal: current.portal, id: current.id };
+      await (action === "continue" ? removeFromContinue(item) : clearHistory(item));
+      if (detail === current) await load(current.portal, current.id);
+    } catch (error) {
+      if (!isOnDemandOff(error)) removeError = "Couldn't remove that. Try again.";
+    } finally {
+      removing = false;
+    }
+  }
+
+  const removal = $derived(detail ? removeChoices(detail, Object.values(episodes)) : null);
   const movie = $derived(detail?.kind === "movie" ? movieActions(detail.progress) : null);
   const firstSeason = $derived(detail?.seasons?.[0]?.id ?? null);
   const series = $derived(
@@ -436,8 +483,56 @@
             {:else if detail.kind === "series"}
               <span class="rsub">No Episodes to play yet.</span>
             {/if}
+            {#if removal && !removeOpen}
+              <button class="btn" bind:this={removeButtonEl} onclick={() => void openRemove()}>
+                Remove…
+              </button>
+            {/if}
             {#if playing}<span class="rsub">Starting…</span>{/if}
           </div>
+
+          {#if removal && removeOpen}
+            <div
+              class="removebox"
+              role="group"
+              aria-label="Remove {detail.name}"
+              bind:this={removeEl}
+            >
+              {#if removal.fromContinue}
+                <button
+                  onkeydown={escapeRemove}
+                  class="btn"
+                  disabled={removing}
+                  onclick={() => void removeTitle("continue")}
+                >
+                  Remove from Continue watching
+                </button>
+                <span class="rsub">Playing it again brings it back.</span>
+              {/if}
+              <button
+                onkeydown={escapeRemove}
+                class="btn danger"
+                disabled={removing}
+                onclick={() => void removeTitle("clear")}
+              >
+                Clear watch history
+              </button>
+              <span class="rsub">
+                {detail.kind === "series"
+                  ? "Forgets where you are in every Episode, which ones you watched, and Up next."
+                  : "Forgets where you stopped and that you watched it."}
+              </span>
+              <button
+                class="btn"
+                disabled={removing}
+                onkeydown={escapeRemove}
+                onclick={() => void closeRemove()}
+              >
+                Cancel
+              </button>
+              {#if removeError}<div class="inlineerr">{removeError}</div>{/if}
+            </div>
+          {/if}
 
           {#if playError}
             <div class="error-banner noticerow playerr" bind:this={errorEl}>

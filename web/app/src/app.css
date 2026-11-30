@@ -1860,6 +1860,36 @@ a.btn {
   border-color: #3fb95066;
 }
 
+/* A title's "Remove…" choices: one action and its explanation per row. */
+.removebox {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 0 4px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  max-width: 640px;
+}
+
+.removebox > .btn:last-of-type,
+.removebox > .inlineerr {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+@media (max-width: 600px) {
+  .removebox {
+    grid-template-columns: 1fr;
+  }
+
+  .removebox .rsub {
+    margin-top: -4px;
+  }
+}
+
 .rsub {
   color: var(--dim);
   font-size: 12px;

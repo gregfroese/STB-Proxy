@@ -345,6 +345,58 @@ class RemoveFromContinueTest(SeriesProgressTestCase):
         self.assertEqual(self.remove("p1", "5", username="off", status=404).get_json()["code"], "on_demand_off")
 
 
+class ClearHistoryTest(SeriesProgressTestCase):
+    """DELETE /api/ondemand/history[/<portal>/<id>]: the viewer forgets a title's, or all,
+    Resume points, Watched markers and Up next."""
+
+    def clear(self, path="", username="viewer", status=204):
+        response = self.client.delete("/api/ondemand/history" + path, headers=basic(username, "secret"))
+        self.assertEqual(response.status_code, status, response.get_data(as_text=True))
+        return response
+
+    def continued(self, username="viewer"):
+        return [i["id"] for i in self.fetch("/api/ondemand/continue", username)["items"]]
+
+    def test_a_movie_forgets_its_resume_point_and_watched(self):
+        self.report({"portal": "p1", "id": "5", "watched": True})
+        self.report({"portal": "p1", "id": "5", "positionSec": 600, "durationSec": 6000})
+        self.report({"portal": "p1", "id": "6", "positionSec": 700, "durationSec": 6000})
+        self.clear("/p1/5")
+        self.assertIsNone(self.movieProgress())
+        self.assertEqual(self.continued(), ["6"])
+
+    def test_a_series_forgets_every_episode_and_its_up_next(self):
+        self.report(episode("901", "31684", watched=True))
+        self.report(episode("902", "31684", positionSec=300, durationSec=2400))
+        self.clear("/p1/77")
+        self.assertIsNone(self.upNext())
+        self.assertEqual(self.episodes(), {"901": None, "902": None})
+        self.assertEqual(self.continued(), [])
+
+    def test_everything_for_this_account_only(self):
+        self.addAccount("other", onDemand=True)
+        for username in ("viewer", "other"):
+            self.report({"portal": "p1", "id": "5", "positionSec": 600, "durationSec": 6000}, username=username)
+            self.report({"portal": "p1", "id": "6", "watched": True}, username=username)
+            self.report(episode("901", "31684", positionSec=300, durationSec=2400), username=username)
+        self.clear()
+        self.assertEqual(self.continued(), [])
+        self.assertIsNone(self.movieProgress())
+        self.assertIsNone(self.upNext())
+        self.assertEqual(set(self.continued("other")), {"77", "5"})
+        self.clear()                                                      # idempotent
+
+    def test_unknown_hidden_and_switched_off_titles_are_not_found(self):
+        self.app.getHiddenOnDemand().append("action")
+        for path in ("/p1/404", "/nope/5", "/p3/9", "/p1/5"):
+            self.assertEqual(self.clear(path, status=404).get_json()["code"], "not_found", path)
+
+    def test_the_gate_applies(self):
+        self.addAccount("off", onDemand=False)
+        for path in ("", "/p1/5"):
+            self.assertEqual(self.clear(path, username="off", status=404).get_json()["code"], "on_demand_off")
+
+
 class DeletionTest(SeriesProgressTestCase):
     def operator(self):
         settings = self.app.getSettings()

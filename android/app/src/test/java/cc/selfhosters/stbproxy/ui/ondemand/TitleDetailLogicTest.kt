@@ -215,4 +215,41 @@ class TitleDetailLogicTest {
         assertEquals("This title isn't available any more.", markErrorText(ApiException(404, ApiException.NOT_FOUND)))
         assertEquals("Couldn't save Watched (HTTP 500)", markErrorText(ApiException(500)))
     }
+
+    // ---- Remove… ----
+
+    @Test
+    fun `nothing to remove without history`() {
+        assertEquals(emptyList<RemoveAction>(), removeActions(movie(), null))
+        val unplayed = listOf(OnDemandEpisode("e11", "se1"))
+        assertEquals(emptyList<RemoveAction>(), removeActions(series(), seriesDetail(), listOf(unplayed)))
+    }
+
+    @Test
+    fun `a Movie with a Resume point can leave Continue watching, a Watched one only clear`() {
+        val both = listOf(RemoveAction.FROM_CONTINUE, RemoveAction.CLEAR_HISTORY)
+        assertEquals(both, removeActions(movie(OnDemandProgress(positionSec = 600)), null))
+        assertEquals(
+            listOf(RemoveAction.CLEAR_HISTORY),
+            removeActions(movie(OnDemandProgress(watched = true)), null),
+        )
+        // The detail's fresher state wins over the row's.
+        val detail = OnDemandDetail(portal = "p1", id = "m1", name = "Heat", progress = null)
+        assertEquals(emptyList<RemoveAction>(), removeActions(movie(OnDemandProgress(positionSec = 600)), detail))
+    }
+
+    @Test
+    fun `a Series with Up next can leave Continue watching, a finished one only clear`() {
+        assertEquals(
+            listOf(RemoveAction.FROM_CONTINUE, RemoveAction.CLEAR_HISTORY),
+            removeActions(series(upNext()), null),
+        )
+        val watched = listOf(OnDemandEpisode("e11", "se1", progress = OnDemandProgress(watched = true)))
+        assertEquals(listOf(RemoveAction.CLEAR_HISTORY), removeActions(series(), seriesDetail(), listOf(watched)))
+    }
+
+    @Test
+    fun `a failed Remove says so`() {
+        assertEquals("Couldn't remove that (HTTP 500)", removeErrorText(ApiException(500)))
+    }
 }

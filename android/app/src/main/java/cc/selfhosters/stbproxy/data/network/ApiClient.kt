@@ -276,6 +276,21 @@ class ApiClient(
             },
         )
 
+    /** Takes a Movie or Series off Continue watching (its Resume point or Up next goes). */
+    suspend fun removeFromContinue(portal: String, id: String) = withContext(Dispatchers.IO) {
+        execute(Request.Builder().url(onDemandUrl("continue", portal, id)).delete().build())
+    }
+
+    /** Forgets this login's Watch history of one Movie or Series. */
+    suspend fun clearOnDemandHistory(portal: String, id: String) = withContext(Dispatchers.IO) {
+        execute(Request.Builder().url(onDemandUrl("history", portal, id)).delete().build())
+    }
+
+    /** Forgets this login's whole Watch history. */
+    suspend fun clearAllOnDemandHistory() = withContext(Dispatchers.IO) {
+        execute(Request.Builder().url(onDemandUrl("history")).delete().build())
+    }
+
     /** Releases an On Demand session's slot now (idempotent for this login's own). */
     suspend fun endOnDemandSession(sid: String) = withContext(Dispatchers.IO) {
         execute(Request.Builder().url(onDemandUrl("session", sid)).delete().build())

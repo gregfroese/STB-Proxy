@@ -200,6 +200,8 @@ def _ondemand_upstream(request: httpx.Request) -> httpx.Response:
         return httpx.Response(204)
     if path == "/api/ondemand/continue/p1/42" and request.method == "DELETE":
         return httpx.Response(204)
+    if path in ("/api/ondemand/history", "/api/ondemand/history/p1/42") and request.method == "DELETE":
+        return httpx.Response(204)
     if path == "/api/ondemand/poster/p1/42":
         return httpx.Response(
             200,
@@ -753,3 +755,13 @@ def test_removing_from_continue_watching_is_mirrored_and_needs_the_csrf_token(cl
     removed = client.delete("/api/ondemand/continue/p1/42", headers={"X-CSRF-Token": csrf})
     assert removed.status_code == 204
     assert (_ondemand_seen[-1].method, _ondemand_seen[-1].url.path) == ("DELETE", "/api/ondemand/continue/p1/42")
+
+
+def test_clearing_watch_history_is_mirrored_and_needs_the_csrf_token(client):
+    csrf = _login(client)
+    for path in ("/api/ondemand/history", "/api/ondemand/history/p1/42"):
+        before = len(_ondemand_seen)
+        assert client.delete(path).status_code == 403
+        assert len(_ondemand_seen) == before
+        assert client.delete(path, headers={"X-CSRF-Token": csrf}).status_code == 204
+        assert (_ondemand_seen[-1].method, _ondemand_seen[-1].url.path) == ("DELETE", path)
