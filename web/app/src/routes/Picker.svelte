@@ -1,38 +1,53 @@
 <script lang="ts">
-  // Live TV: every channel as a live card (what's on, progress, what's next), grouped by
-  // Block or Genre through chips that stay at the top, with a favourites filter and a
-  // search across the whole lineup (channel name, number or what's on now). With two or more
-  // portals, a portal filter keeps all of it to one portal; every card names its portal.
+  // Live TV, laid out like On Demand. "All" opens on a hero for something on now (a
+  // favourite if one is airing), then a shelf per Block or Genre with Favourites first; a
+  // chip opens that group's grid, with the favourites filter. Search (channel name, number
+  // or what's on now) and, with two or more portals, a portal filter stay in the sticky
+  // bar, and every card names its portal.
   import { onMount, tick } from "svelte";
   import AppShell from "../components/AppShell.svelte";
   import Icon from "../components/Icon.svelte";
   import LiveCard from "../components/LiveCard.svelte";
+  import Logo from "../components/Logo.svelte";
   import PortalFilter from "../components/PortalFilter.svelte";
+  import PortalTag from "../components/PortalTag.svelte";
+  import Shelf from "../components/Shelf.svelte";
+  import { clock } from "../lib/clock";
   import { epg, loadEpg } from "../lib/epg";
+  import { formatTime } from "../lib/format";
+  import { featuredChannel, liveInfo } from "../lib/homeLogic";
   import { lineup, lineupError, lineupLoading, loadLineup } from "../lib/lineup";
   import { channelsNotice } from "../lib/onDemand";
   import {
     CHANNEL_FILTERS,
+    FAVOURITES_GROUP,
     applyChannelFilter,
     channelKey,
     channelsInGroup,
     effectiveGroupMode,
     groupMatchCounts,
     launchGroupFor,
+    liveShelves,
     portalGroupRail,
     searchChannels,
     type ChannelFilter,
   } from "../lib/pickerLogic";
   import { chosenPortal, onlyPortal, portalName, portalOptions } from "../lib/portals";
-  import { groupMode, livePortal } from "../lib/prefs";
+  import { groupMode, livePortal, recentChannelKeys } from "../lib/prefs";
   import { navigate, route } from "../lib/router";
   import type { Channel } from "../lib/types";
   import { scopeKeys, watchUrl } from "../lib/zapScope";
 
+  /** How many cards a shelf on the "All" view shows; "See all" opens the rest. */
+  const SHELF_CARDS = 24;
+
   const initial = $route.query;
   let query = $state("");
-  let filter = $state<ChannelFilter>(initial.get("filter") === "favourites" ? "FAVOURITES" : "ALL");
-  let activeBlock = $state<string | null>(initial.get("group"));
+  let filter = $state<ChannelFilter>("ALL");
+  /** null = the "All" view (hero and shelves); otherwise a group name or FAVOURITES_GROUP. */
+  let activeGroup = $state<string | null>(
+    initial.get("filter") === "favourites" ? FAVOURITES_GROUP : initial.get("group"),
+  );
   let searchEl = $state<HTMLInputElement | null>(null);
 
   onMount(() => {
@@ -44,20 +59,35 @@
   const everyChannel = $derived($lineup?.channels ?? []);
   const portals = $derived(portalOptions(everyChannel));
   const portal = $derived(chosenPortal($livePortal, portals));
+  const onPortal = $derived(portal ? portalName(portals, portal) : null);
   const channels = $derived(onlyPortal(everyChannel, portal));
   const mode = $derived(effectiveGroupMode($groupMode, $lineup?.blocks ?? []));
   const rail = $derived(portalGroupRail(mode, $lineup?.blocks ?? [], channels, portal));
+  const favourites = $derived(channels.filter((channel) => channel.favourite));
+  const shelves = $derived(liveShelves(mode, rail, channels));
   const searching = $derived(query.trim() !== "");
 
+  // A group that's gone (another portal chosen, Blocks ↔ Genres) falls back to "All".
   $effect(() => {
-    if (rail.length === 0) {
-      activeBlock = null;
-      return;
-    }
-    if (activeBlock == null || !rail.some((entry) => entry.name === activeBlock)) {
-      activeBlock = rail[0].name;
-    }
+    if (activeGroup == null || !$lineup) return;
+    const known =
+      activeGroup === FAVOURITES_GROUP
+        ? favourites.length > 0
+        : rail.some((entry) => entry.name === activeGroup);
+    if (!known) activeGroup = null;
   });
+
+  const featured = $derived(
+    activeGroup == null && !searching
+      ? featuredChannel(channels, $recentChannelKeys, $epg, $clock)
+      : null,
+  );
+  const featuredInfo = $derived(featured ? liveInfo(featured, $epg, $clock) : null);
+  const featuredHue = $derived(
+    featured ? [...featured.name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360 : 205,
+  );
+  const showHero = $derived(featured != null && featuredInfo?.now != null);
+  const gridView = $derived(searching || activeGroup != null);
 
   /** Channels matching the search by name/number, plus those airing a matching programme. */
   function searchWithProgrammes(list: Channel[], text: string): Channel[] {
@@ -73,12 +103,11 @@
   }
 
   const visible = $derived.by(() => {
-    const base = searching
-      ? searchWithProgrammes(channels, query)
-      : activeBlock != null
-        ? channelsInGroup(mode, channels, activeBlock)
-        : [];
-    return applyChannelFilter(base, filter);
+    if (searching) return applyChannelFilter(searchWithProgrammes(channels, query), filter);
+    if (activeGroup === FAVOURITES_GROUP) return favourites;
+    if (activeGroup != null)
+      return applyChannelFilter(channelsInGroup(mode, channels, activeGroup), filter);
+    return [];
   });
 
   const counts = $derived.by(() => {
@@ -92,41 +121,116 @@
     return new Map(rail.map((entry) => [entry.name, entry.count]));
   });
 
-  function pick(channel: Channel) {
-    if (searching) {
-      navigate(watchUrl(channel, { kind: "list", keys: scopeKeys(visible), label: "Search" }));
-      return;
-    }
-    const block = launchGroupFor(mode, channel, activeBlock);
-    if (portal != null) {
-      // Up and down stay in this portal's part of the group.
-      const keys = scopeKeys(channelsInGroup(mode, channels, block));
-      const label = `${block} · ${portalName(portals, portal)}`;
-      navigate(watchUrl(channel, { kind: "list", keys, label }));
-      return;
-    }
-    navigate(watchUrl(channel, { kind: "group", block, label: block }));
+  const withPortal = (label: string) => (onPortal ? `${label} · ${onPortal}` : label);
+
+  /** Up and down in the player stay in this list. */
+  function playInList(channel: Channel, list: Channel[], label: string) {
+    navigate(watchUrl(channel, { kind: "list", keys: scopeKeys(list), label }));
   }
 
-  const favouriteCount = $derived(channels.filter((channel) => channel.favourite).length);
+  /** Up and down stay in the channel's group (this portal's part of it, with a filter). */
+  function playInGroup(channel: Channel, preferred: string | null) {
+    const group = launchGroupFor(mode, channel, preferred);
+    if (portal != null) {
+      playInList(channel, channelsInGroup(mode, channels, group), withPortal(group));
+      return;
+    }
+    navigate(watchUrl(channel, { kind: "group", block: group, label: group }));
+  }
+
+  function pick(channel: Channel) {
+    if (searching) playInList(channel, visible, "Search");
+    else if (activeGroup === FAVOURITES_GROUP)
+      playInList(channel, favourites, withPortal("Favourites"));
+    else playInGroup(channel, activeGroup);
+  }
+
+  function open(group: string | null) {
+    activeGroup = group;
+    query = "";
+    window.scrollTo({ top: 0 });
+  }
+
+  const title = $derived(
+    searching
+      ? "Search"
+      : activeGroup === FAVOURITES_GROUP
+        ? "Favourites"
+        : (activeGroup ?? "Live TV"),
+  );
+  const subline = $derived.by(() => {
+    const favs = visible.filter((channel) => channel.favourite).length;
+    const list = gridView ? visible : channels;
+    const base = `${list.length} channel${list.length === 1 ? "" : "s"}`;
+    const favPart = activeGroup !== FAVOURITES_GROUP && favs > 0 ? ` · ${favs} favourites` : "";
+    const from = onPortal
+      ? ` on ${onPortal}`
+      : !gridView && portals.length > 1
+        ? ` from ${portals.length} portals`
+        : "";
+    return base + (gridView ? favPart : "") + from;
+  });
 </script>
 
-<AppShell active="live">
-  <div class="phead">
-    <div>
-      <h1>Live TV</h1>
-      <div class="sub">
-        {channels.length} channels{favouriteCount > 0
-          ? ` · ${favouriteCount} favourites`
-          : ""}{portal
-          ? ` on ${portalName(portals, portal)}`
-          : portals.length > 1
-            ? ` from ${portals.length} portals`
-            : ""}
+<AppShell active="live" overlay={showHero}>
+  {#if showHero && featured && featuredInfo?.now}
+    <section class="hero" style="--h:{featuredHue}">
+      <div class="bd"></div>
+      <div class="art"><Logo name={featured.name} logo={featured.logo} size={220} /></div>
+      <div class="copy">
+        <div class="eyebrow">
+          <span class="badge-live">LIVE</span>
+          <span>On {featured.name}{featured.number ? ` · CH ${featured.number}` : ""}</span>
+          <PortalTag portal={featured.portal} name={featured.portalName} onart />
+        </div>
+        <h1>{featuredInfo.now.title}</h1>
+        <div class="liveprog">
+          <span>{formatTime(featuredInfo.now.start)}</span>
+          <div class="prog live"><i style="width:{featuredInfo.progress * 100}%"></i></div>
+          <span>{formatTime(featuredInfo.now.stop)}</span>
+        </div>
+        {#if featuredInfo.now.description}<p>{featuredInfo.now.description}</p>{/if}
+        <div class="actions">
+          <button
+            class="btn primary"
+            onclick={() =>
+              featured.favourite
+                ? playInList(featured, favourites, withPortal("Favourites"))
+                : playInGroup(featured, null)}
+          >
+            <Icon name="play" /> Watch live
+          </button>
+          <button class="btn" onclick={() => navigate("/guide")}><Icon name="guide" /> Guide</button
+          >
+        </div>
       </div>
+    </section>
+  {:else}
+    <div class="phead">
+      <div>
+        <h1>{title}</h1>
+        <div class="sub">{subline}</div>
+      </div>
+      {#if gridView && activeGroup !== FAVOURITES_GROUP}
+        <div class="tools">
+          <div class="seg" role="group" aria-label="Show">
+            {#each CHANNEL_FILTERS as chip (chip.key)}
+              <button class:on={filter === chip.key} onclick={() => (filter = chip.key)}>
+                {chip.key === "ALL"
+                  ? "All"
+                  : chip.key === "FAVOURITES"
+                    ? "Favourites"
+                    : "Block faves"}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </div>
-    <div class="tools">
-      <PortalFilter options={portals} chosen={portal} onchoose={(next) => livePortal.set(next)} />
+  {/if}
+
+  <div class="stickybar odbar livebar">
+    <div class="odbarsearch">
       <label class="searchbox">
         <Icon name="search" size={18} />
         <input
@@ -140,36 +244,38 @@
           >
         {/if}
       </label>
-      <div class="seg" role="group" aria-label="Show">
-        {#each CHANNEL_FILTERS as chip (chip.key)}
-          <button class:on={filter === chip.key} onclick={() => (filter = chip.key)}>
-            {chip.key === "ALL" ? "All" : chip.key === "FAVOURITES" ? "Favourites" : "Block faves"}
-          </button>
-        {/each}
+      <div class="baropts">
+        <PortalFilter options={portals} chosen={portal} onchoose={(next) => livePortal.set(next)} />
+        {#if ($lineup?.blocks ?? []).length > 0}
+          <div class="seg" role="group" aria-label="Group channels by">
+            <button class:on={$groupMode === "blocks"} onclick={() => groupMode.set("blocks")}
+              >Blocks</button
+            >
+            <button class:on={$groupMode === "genres"} onclick={() => groupMode.set("genres")}
+              >Genres</button
+            >
+          </div>
+        {/if}
       </div>
-      {#if ($lineup?.blocks ?? []).length > 0}
-        <div class="seg" role="group" aria-label="Group channels by">
-          <button class:on={$groupMode === "blocks"} onclick={() => groupMode.set("blocks")}
-            >Blocks</button
-          >
-          <button class:on={$groupMode === "genres"} onclick={() => groupMode.set("genres")}
-            >Genres</button
-          >
-        </div>
-      {/if}
     </div>
-  </div>
-
-  <div class="stickybar">
     <div class="chipbar">
+      <button class="chip" class:on={!searching && activeGroup == null} onclick={() => open(null)}>
+        All<span class="n">{channels.length}</span>
+      </button>
+      {#if favourites.length > 0}
+        <button
+          class="chip fav"
+          class:on={!searching && activeGroup === FAVOURITES_GROUP}
+          onclick={() => open(FAVOURITES_GROUP)}
+        >
+          <Icon name="star" size={13} /> Favourites<span class="n">{favourites.length}</span>
+        </button>
+      {/if}
       {#each rail as entry (entry.name)}
         <button
           class="chip"
-          class:on={!searching && activeBlock === entry.name}
-          onclick={() => {
-            activeBlock = entry.name;
-            query = "";
-          }}
+          class:on={!searching && activeGroup === entry.name}
+          onclick={() => open(entry.name)}
         >
           {entry.name}<span class="n">{counts.get(entry.name) ?? 0}</span>
         </button>
@@ -189,25 +295,45 @@
     </div>
   {/if}
 
-  <div class="cardgrid">
-    {#if $lineupLoading && !$lineup}
+  {#if $lineupLoading && !$lineup}
+    <div class="cardgrid">
       {#each [0, 1, 2, 3, 4, 5, 6, 7] as index (index)}<div class="livecard">
           <div class="art skeleton"></div>
         </div>{/each}
-    {:else if channels.length === 0 && !$lineupError}
+    </div>
+  {:else if channels.length === 0 && !$lineupError}
+    <div class="cardgrid">
       <div class="empty">
-        {portal
-          ? `No channels on ${portalName(portals, portal)}.`
-          : "This account has no channels."}
+        {onPortal ? `No channels on ${onPortal}.` : "This account has no channels."}
       </div>
-    {:else if visible.length === 0}
-      <div class="empty">
-        {searching ? `No channels match “${query.trim()}”` : "No channels here."}
-      </div>
-    {:else}
-      {#each visible as channel (channelKey(channel))}
-        <LiveCard {channel} onpick={pick} />
+    </div>
+  {:else if gridView}
+    <div class="cardgrid">
+      {#if visible.length === 0}
+        <div class="empty">
+          {searching ? `No channels match “${query.trim()}”` : "No channels here."}
+        </div>
+      {:else}
+        {#each visible as channel (channelKey(channel))}
+          <LiveCard {channel} onpick={pick} />
+        {/each}
+      {/if}
+    </div>
+  {:else}
+    <div class="rows" style="padding-top:28px">
+      {#each shelves as shelf (shelf.key)}
+        <Shelf title={shelf.title} count={shelf.channels.length} onseeall={() => open(shelf.key)}>
+          {#each shelf.channels.slice(0, SHELF_CARDS) as channel (channelKey(channel))}
+            <LiveCard
+              {channel}
+              onpick={() =>
+                shelf.key === FAVOURITES_GROUP
+                  ? playInList(channel, favourites, withPortal("Favourites"))
+                  : playInGroup(channel, shelf.key)}
+            />
+          {/each}
+        </Shelf>
       {/each}
-    {/if}
-  </div>
+    </div>
+  {/if}
 </AppShell>

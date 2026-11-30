@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Channel } from "./types";
 import {
+  FAVOURITES_GROUP,
   OTHER_BLOCK,
   blockMatchCounts,
   blockRail,
@@ -15,6 +16,7 @@ import {
   groupRail,
   launchBlockFor,
   launchGroupFor,
+  liveShelves,
   portalGroupRail,
   searchChannels,
 } from "./pickerLogic";
@@ -193,5 +195,39 @@ describe("portalGroupRail", () => {
     expect(portalGroupRail("genres", blocks, [genred], "2")).toEqual([
       { name: "Cartoons", count: 1 },
     ]);
+  });
+});
+
+describe("liveShelves", () => {
+  const rail = blockRail(["Entertainment", "Kids", "News", "Sports"], channels);
+
+  it("has one shelf per group with channels, in rail order", () => {
+    const shelves = liveShelves("blocks", rail, channels);
+    expect(shelves.map((shelf) => shelf.title)).toEqual([
+      "Entertainment",
+      "Kids",
+      "News",
+      "Sports",
+      OTHER_BLOCK,
+    ]);
+    expect(shelves[3].channels).toEqual([multi]);
+    expect(shelves.every((shelf) => shelf.key === shelf.title)).toBe(true);
+  });
+
+  it("puts Favourites first, in lineup order", () => {
+    const favNews = { ...news, favourite: true };
+    const favKids = { ...kids, favourite: true };
+    const shelves = liveShelves("blocks", rail, [favKids, favNews, multi, ungrouped]);
+    expect(shelves[0]).toEqual({
+      key: FAVOURITES_GROUP,
+      title: "Favourites",
+      channels: [favKids, favNews],
+    });
+    expect(shelves).toHaveLength(6);
+  });
+
+  it("drops groups with nothing in them (another portal's Block)", () => {
+    const shelves = liveShelves("blocks", rail, [news]);
+    expect(shelves.map((shelf) => shelf.title)).toEqual(["News"]);
   });
 });
