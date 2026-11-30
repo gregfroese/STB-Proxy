@@ -209,14 +209,21 @@ class ApiClient(
 
     // ---- On Demand (ADR 0005/0006) ----
 
-    /** The merged categories with exact counts, and each portal's index status. */
-    suspend fun fetchOnDemandCategories(): OnDemandCategories = withContext(Dispatchers.IO) {
-        getJson(onDemandUrl("categories").toString(), OnDemandCategories.serializer())
+    /**
+     * The merged categories with exact counts, and each portal's index status. A [portal]
+     * keeps the categories and counts to that portal's (`portals` still lists them all).
+     */
+    suspend fun fetchOnDemandCategories(portal: String? = null): OnDemandCategories = withContext(Dispatchers.IO) {
+        val url = onDemandUrl("categories").newBuilder().apply {
+            if (!portal.isNullOrEmpty()) addQueryParameter("portal", portal)
+        }.build()
+        getJson(url.toString(), OnDemandCategories.serializer())
     }
 
     /**
      * One page of browse or search. A null [category] is All; [q] ranks by relevance,
-     * and [sort] (`added`, `name`, `year`, `rating`) is sent only when chosen.
+     * and [sort] (`added`, `name`, `year`, `rating`) is sent only when chosen; a [portal]
+     * keeps to that portal's titles.
      */
     suspend fun fetchOnDemandItems(
         category: String?,
@@ -224,8 +231,10 @@ class ApiClient(
         sort: String?,
         offset: Int,
         limit: Int,
+        portal: String? = null,
     ): OnDemandPage = withContext(Dispatchers.IO) {
         val url = onDemandUrl("items").newBuilder().apply {
+            if (!portal.isNullOrEmpty()) addQueryParameter("portal", portal)
             if (!category.isNullOrEmpty()) addQueryParameter("category", category)
             if (!q.isNullOrEmpty()) addQueryParameter("q", q)
             if (!sort.isNullOrEmpty()) addQueryParameter("sort", sort)

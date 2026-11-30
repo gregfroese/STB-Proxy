@@ -8,6 +8,7 @@ import cc.selfhosters.stbproxy.data.model.OnDemandProgress
 import cc.selfhosters.stbproxy.data.model.OnDemandSeason
 import cc.selfhosters.stbproxy.data.model.OnDemandUpNext
 import cc.selfhosters.stbproxy.data.network.ApiException
+import cc.selfhosters.stbproxy.ui.common.PortalOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -97,10 +98,10 @@ class OnDemandLogicTest {
     // ---- rows ----
 
     @Test
-    fun `the facts line is year, rating and portal`() {
-        assertEquals("1995 · ★ 8.3 · Main", factsLine(movie("1", year = 1995, rating = 8.3)))
-        assertEquals("★ 7 · Main", factsLine(movie("1", rating = 7.0)))
-        assertEquals("Main", factsLine(movie("1")))
+    fun `the facts line is year and rating (the portal is a tag of its own)`() {
+        assertEquals("1995 · ★ 8.3", factsLine(movie("1", year = 1995, rating = 8.3)))
+        assertEquals("★ 7", factsLine(movie("1", rating = 7.0)))
+        assertEquals("", factsLine(movie("1")))
     }
 
     @Test
@@ -254,5 +255,37 @@ class OnDemandLogicTest {
             "Main: Couldn't load — showing nothing from it",
             statusPill(OnDemandPortalStatus("p1", "Main", "failed"), now),
         )
+    }
+
+    // ---- portal filter ----
+
+    @Test
+    fun `the query carries the filter's portal`() {
+        assertEquals("p2", listQuery("drama", "", null, portal = "p2").portal)
+        assertNull(listQuery("drama", "", null).portal)
+        // A different portal is a different list (the pager restarts).
+        assertTrue(listQuery("", "", null, "p1") != listQuery("", "", null, "p2"))
+    }
+
+    @Test
+    fun `the filter offers the server's portals, by name`() {
+        assertEquals(
+            listOf(PortalOption("p1", "Main"), PortalOption("p2", "p2")),
+            onDemandPortals(listOf(OnDemandPortalStatus("p1", "Main"), OnDemandPortalStatus("p2", ""))),
+        )
+    }
+
+    @Test
+    fun `continue watching keeps to the chosen portal on the device`() {
+        val other = movie("2").copy(portal = "p2", portalName = "Backup")
+        val items = listOf(movie("1"), other)
+        assertEquals(listOf(other), itemsOfPortal(items, "p2"))
+        assertEquals(items, itemsOfPortal(items, null))
+    }
+
+    @Test
+    fun `a title's portal tag is its portal's name, else its id`() {
+        assertEquals("Main", portalLabel(movie("1")))
+        assertEquals("p1", portalLabel(movie("1").copy(portalName = "")))
     }
 }

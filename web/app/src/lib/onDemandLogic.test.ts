@@ -111,6 +111,15 @@ describe("itemsPath", () => {
       "/api/ondemand/items?q=ma&sort=year&offset=0&limit=20",
     );
   });
+
+  it("keeps to the chosen portal", () => {
+    expect(itemsPath({ category: "kids", q: "", sort: null, portal: "p 2" }, 0)).toBe(
+      "/api/ondemand/items?category=kids&portal=p+2&offset=0&limit=60",
+    );
+    expect(itemsPath({ category: "", q: "", sort: null, portal: null }, 0)).toBe(
+      "/api/ondemand/items?offset=0&limit=60",
+    );
+  });
 });
 
 function item(id: string, extra: Partial<OnDemandItem> = {}): OnDemandItem {
@@ -244,6 +253,16 @@ describe("allShelves", () => {
         count: 8,
         path: "/api/ondemand/items?category=kids&offset=0&limit=20",
       },
+    ]);
+  });
+
+  it("asks for the chosen portal's titles on every list shelf", () => {
+    expect(
+      allShelves([], categories, "p2").flatMap((shelf) => ("path" in shelf ? [shelf.path] : [])),
+    ).toEqual([
+      "/api/ondemand/items?portal=p2&offset=0&limit=20",
+      "/api/ondemand/items?category=action&portal=p2&offset=0&limit=20",
+      "/api/ondemand/items?category=kids&portal=p2&offset=0&limit=20",
     ]);
   });
 

@@ -1,11 +1,13 @@
 <script lang="ts">
   // Live TV: every channel as a live card (what's on, progress, what's next), grouped by
   // Block or Genre through chips that stay at the top, with a favourites filter and a
-  // search across the whole lineup (channel name, number or what's on now).
+  // search across the whole lineup (channel name, number or what's on now). With two or more
+  // portals, a portal filter keeps all of it to one portal; every card names its portal.
   import { onMount, tick } from "svelte";
   import AppShell from "../components/AppShell.svelte";
   import Icon from "../components/Icon.svelte";
   import LiveCard from "../components/LiveCard.svelte";
+  import PortalFilter from "../components/PortalFilter.svelte";
   import { epg, loadEpg } from "../lib/epg";
   import { lineup, lineupError, lineupLoading, loadLineup } from "../lib/lineup";
   import { channelsNotice } from "../lib/onDemand";
@@ -16,12 +18,13 @@
     channelsInGroup,
     effectiveGroupMode,
     groupMatchCounts,
-    groupRail,
     launchGroupFor,
+    portalGroupRail,
     searchChannels,
     type ChannelFilter,
   } from "../lib/pickerLogic";
-  import { groupMode } from "../lib/prefs";
+  import { chosenPortal, onlyPortal, portalName, portalOptions } from "../lib/portals";
+  import { groupMode, livePortal } from "../lib/prefs";
   import { navigate, route } from "../lib/router";
   import type { Channel } from "../lib/types";
   import { scopeKeys, watchUrl } from "../lib/zapScope";
@@ -38,9 +41,12 @@
     if (initial.get("search") === "1") void tick().then(() => searchEl?.focus());
   });
 
-  const channels = $derived($lineup?.channels ?? []);
+  const everyChannel = $derived($lineup?.channels ?? []);
+  const portals = $derived(portalOptions(everyChannel));
+  const portal = $derived(chosenPortal($livePortal, portals));
+  const channels = $derived(onlyPortal(everyChannel, portal));
   const mode = $derived(effectiveGroupMode($groupMode, $lineup?.blocks ?? []));
-  const rail = $derived(groupRail(mode, $lineup?.blocks ?? [], channels));
+  const rail = $derived(portalGroupRail(mode, $lineup?.blocks ?? [], channels, portal));
   const searching = $derived(query.trim() !== "");
 
   $effect(() => {
@@ -92,6 +98,13 @@
       return;
     }
     const block = launchGroupFor(mode, channel, activeBlock);
+    if (portal != null) {
+      // Up and down stay in this portal's part of the group.
+      const keys = scopeKeys(channelsInGroup(mode, channels, block));
+      const label = `${block} · ${portalName(portals, portal)}`;
+      navigate(watchUrl(channel, { kind: "list", keys, label }));
+      return;
+    }
     navigate(watchUrl(channel, { kind: "group", block, label: block }));
   }
 
@@ -103,10 +116,17 @@
     <div>
       <h1>Live TV</h1>
       <div class="sub">
-        {channels.length} channels{favouriteCount > 0 ? ` · ${favouriteCount} favourites` : ""}
+        {channels.length} channels{favouriteCount > 0
+          ? ` · ${favouriteCount} favourites`
+          : ""}{portal
+          ? ` on ${portalName(portals, portal)}`
+          : portals.length > 1
+            ? ` from ${portals.length} portals`
+            : ""}
       </div>
     </div>
     <div class="tools">
+      <PortalFilter options={portals} chosen={portal} onchoose={(next) => livePortal.set(next)} />
       <label class="searchbox">
         <Icon name="search" size={18} />
         <input
@@ -175,7 +195,11 @@
           <div class="art skeleton"></div>
         </div>{/each}
     {:else if channels.length === 0 && !$lineupError}
-      <div class="empty">This account has no channels.</div>
+      <div class="empty">
+        {portal
+          ? `No channels on ${portalName(portals, portal)}.`
+          : "This account has no channels."}
+      </div>
     {:else if visible.length === 0}
       <div class="empty">
         {searching ? `No channels match “${query.trim()}”` : "No channels here."}

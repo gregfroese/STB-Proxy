@@ -68,14 +68,19 @@ object Routes {
     const val ARG_ID = "id"
     const val ARG_BACK = "back"
 
-    /** Phone: one On Demand category's titles. */
-    const val ON_DEMAND_CATEGORY_ROUTE = "$ON_DEMAND/category?$ARG_CATEGORY={$ARG_CATEGORY}&$ARG_NAME={$ARG_NAME}"
+    /** Live TV's portal filter, carried to the player so its zap list keeps to it. */
+    const val ARG_ZAP_PORTAL = "zapPortal"
+
+    /** Phone: one On Demand category's titles (of one portal, when the filter keeps to one). */
+    const val ON_DEMAND_CATEGORY_ROUTE =
+        "$ON_DEMAND/category?$ARG_CATEGORY={$ARG_CATEGORY}&$ARG_NAME={$ARG_NAME}&$ARG_PORTAL={$ARG_PORTAL}"
 
     /** Phone: one title's detail page. */
     const val ON_DEMAND_ITEM_ROUTE = "$ON_DEMAND/item?$ARG_PORTAL={$ARG_PORTAL}&$ARG_ID={$ARG_ID}&$ARG_BACK={$ARG_BACK}"
 
-    fun onDemandCategory(category: String, name: String): String =
-        "$ON_DEMAND/category?$ARG_CATEGORY=${Uri.encode(category)}&$ARG_NAME=${Uri.encode(name)}"
+    fun onDemandCategory(category: String, name: String, portal: String? = null): String =
+        "$ON_DEMAND/category?$ARG_CATEGORY=${Uri.encode(category)}&$ARG_NAME=${Uri.encode(name)}" +
+            "&$ARG_PORTAL=${Uri.encode(portal.orEmpty())}"
 
     fun onDemandItem(portal: String, id: String, backLabel: String): String =
         "$ON_DEMAND/item?$ARG_PORTAL=${Uri.encode(portal)}&$ARG_ID=${Uri.encode(id)}&$ARG_BACK=${Uri.encode(backLabel)}"
@@ -154,9 +159,12 @@ object Routes {
     /** A list scope this short rides inline; longer ones go through the [ZapScopeStore]. */
     const val INLINE_KEY_LIMIT = 50
 
-    /** Player route carrying the channel identity and its launch Block (zap list). */
-    fun player(portal: String, channelId: String, block: String): String =
-        playerRoute(portal, channelId, SCOPE_GROUP, block, "", "", block)
+    /**
+     * Player route carrying the channel identity and its launch Block (zap list), kept to
+     * [zapPortal]'s channels when Live TV's portal filter chose one.
+     */
+    fun player(portal: String, channelId: String, block: String, zapPortal: String? = null): String =
+        playerRoute(portal, channelId, SCOPE_GROUP, block, "", "", block, zapPortal.orEmpty())
 
     /** Player route for a Guide group context: an explicit label over the launch group. */
     fun playerGroup(portal: String, channelId: String, block: String, label: String): String =
@@ -184,6 +192,7 @@ object Routes {
         token: String?,
         label: String?,
         store: ZapScopeStore,
+        zapPortal: String? = null,
     ): ZapScope = if (scope == SCOPE_LIST) {
         val parsed = keys
             ?.takeIf { it.isNotEmpty() }
@@ -193,7 +202,11 @@ object Routes {
             ?: emptyList()
         ZapScope.Channels(parsed, label.orEmpty())
     } else {
-        ZapScope.Group(block.orEmpty(), label?.takeIf { it.isNotEmpty() } ?: block.orEmpty())
+        ZapScope.Group(
+            block.orEmpty(),
+            label?.takeIf { it.isNotEmpty() } ?: block.orEmpty(),
+            zapPortal?.takeIf { it.isNotEmpty() },
+        )
     }
 
     private fun playerRoute(
@@ -204,13 +217,15 @@ object Routes {
         keys: String,
         token: String,
         label: String,
+        zapPortal: String = "",
     ): String = "$PLAYER?$ARG_PORTAL=${Uri.encode(portal)}" +
         "&$ARG_CHANNEL_ID=${Uri.encode(channelId)}" +
         "&$ARG_SCOPE=${Uri.encode(scope)}" +
         "&$ARG_BLOCK=${Uri.encode(block)}" +
         "&$ARG_LABEL=${Uri.encode(label)}" +
         "&$ARG_KEYS=${Uri.encode(keys)}" +
-        "&$ARG_TOKEN=${Uri.encode(token)}"
+        "&$ARG_TOKEN=${Uri.encode(token)}" +
+        "&$ARG_ZAP_PORTAL=${Uri.encode(zapPortal)}"
 }
 
 /**
@@ -332,9 +347,9 @@ private fun AppNavHost(
         }
         composable(Routes.PICKER) {
             PickerScreen(
-                onChannelClick = { channel, launchBlock ->
+                onChannelClick = { channel, launchBlock, zapPortal ->
                     navController.navigate(
-                        Routes.player(channel.portal, channel.channelId, launchBlock),
+                        Routes.player(channel.portal, channel.channelId, launchBlock, zapPortal),
                     )
                 },
             )
@@ -346,7 +361,8 @@ private fun AppNavHost(
                 "&${Routes.ARG_BLOCK}={${Routes.ARG_BLOCK}}" +
                 "&${Routes.ARG_LABEL}={${Routes.ARG_LABEL}}" +
                 "&${Routes.ARG_KEYS}={${Routes.ARG_KEYS}}" +
-                "&${Routes.ARG_TOKEN}={${Routes.ARG_TOKEN}}",
+                "&${Routes.ARG_TOKEN}={${Routes.ARG_TOKEN}}" +
+                "&${Routes.ARG_ZAP_PORTAL}={${Routes.ARG_ZAP_PORTAL}}",
             arguments = listOf(
                 navArgument(Routes.ARG_PORTAL) { type = NavType.StringType; defaultValue = "" },
                 navArgument(Routes.ARG_CHANNEL_ID) { type = NavType.StringType; defaultValue = "" },
@@ -355,6 +371,7 @@ private fun AppNavHost(
                 navArgument(Routes.ARG_LABEL) { type = NavType.StringType; defaultValue = "" },
                 navArgument(Routes.ARG_KEYS) { type = NavType.StringType; defaultValue = "" },
                 navArgument(Routes.ARG_TOKEN) { type = NavType.StringType; defaultValue = "" },
+                navArgument(Routes.ARG_ZAP_PORTAL) { type = NavType.StringType; defaultValue = "" },
             ),
         ) { entry ->
             val args = entry.arguments
@@ -367,6 +384,7 @@ private fun AppNavHost(
                 token = args?.getString(Routes.ARG_TOKEN),
                 label = args?.getString(Routes.ARG_LABEL),
                 store = container.zapScopeStore,
+                zapPortal = args?.getString(Routes.ARG_ZAP_PORTAL),
             )
             PlayerScreen(
                 portal = portal,
@@ -401,7 +419,9 @@ private fun AppNavHost(
         }
         composable(Routes.ON_DEMAND) {
             OnDemandScreen(
-                onOpenCategory = { id, name -> navController.navigate(Routes.onDemandCategory(id, name)) },
+                onOpenCategory = { id, name, portal ->
+                    navController.navigate(Routes.onDemandCategory(id, name, portal))
+                },
                 onOpenItem = { item, back -> navController.navigate(Routes.onDemandItem(item.portal, item.id, back)) },
                 onPlay = { navController.navigate(Routes.onDemandPlayer(it)) },
             )
@@ -423,12 +443,14 @@ private fun AppNavHost(
             arguments = listOf(
                 navArgument(Routes.ARG_CATEGORY) { type = NavType.StringType; defaultValue = "" },
                 navArgument(Routes.ARG_NAME) { type = NavType.StringType; defaultValue = "" },
+                navArgument(Routes.ARG_PORTAL) { type = NavType.StringType; defaultValue = "" },
             ),
         ) { entry ->
             val name = entry.arguments?.getString(Routes.ARG_NAME).orEmpty()
             OnDemandCategoryScreen(
                 category = entry.arguments?.getString(Routes.ARG_CATEGORY).orEmpty(),
                 name = name,
+                portal = entry.arguments?.getString(Routes.ARG_PORTAL)?.takeIf { it.isNotEmpty() },
                 onBack = { navController.popBackStack() },
                 onOpenItem = { item, back -> navController.navigate(Routes.onDemandItem(item.portal, item.id, back)) },
             )

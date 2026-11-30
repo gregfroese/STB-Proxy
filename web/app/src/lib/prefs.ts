@@ -70,3 +70,31 @@ recentChannelKeys.subscribe((keys) => {
     /* private mode / storage disabled: keep the in-memory value */
   }
 });
+
+const LIVE_PORTAL_KEY = "stbproxy.livePortal";
+const ON_DEMAND_PORTAL_KEY = "stbproxy.onDemandPortal";
+
+function readString(key: string): string | null {
+  try {
+    return localStorage.getItem(key) || null;
+  } catch {
+    return null;
+  }
+}
+
+function persistString(key: string, value: string | null): void {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    /* private mode / storage disabled: keep the in-memory value */
+  }
+}
+
+/** The portal Live TV keeps to (a portal id), or null for every portal. */
+export const livePortal = writable<string | null>(readString(LIVE_PORTAL_KEY));
+livePortal.subscribe((portal) => persistString(LIVE_PORTAL_KEY, portal));
+
+/** The portal On Demand keeps to (a portal id), or null for every portal. */
+export const onDemandPortal = writable<string | null>(readString(ON_DEMAND_PORTAL_KEY));
+onDemandPortal.subscribe((portal) => persistString(ON_DEMAND_PORTAL_KEY, portal));

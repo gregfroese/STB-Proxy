@@ -50,25 +50,28 @@ import kotlinx.coroutines.launch
 
 /**
  * Phone: one category's titles, below the On Demand screen. "‹ On Demand", the
- * category's name, a search scoped to it, the sort chips and an infinite list. The
- * bottom nav is hidden here (it isn't a top-level destination).
+ * category's name, a search scoped to it, the sort chips and an infinite list, kept to
+ * [portal]'s titles when the portal filter chose one. The bottom nav is hidden here (it
+ * isn't a top-level destination).
  */
 @Composable
 fun OnDemandCategoryScreen(
     category: String,
     name: String,
+    portal: String?,
     onBack: () -> Unit,
     onOpenItem: (item: OnDemandItem, backLabel: String) -> Unit,
 ) {
     val container = LocalAppContainer.current
     val viewModel: OnDemandViewModel = viewModel(
-        key = "ondemand-category:$category",
+        key = "ondemand-category:$category:${portal.orEmpty()}",
         factory = OnDemandViewModel.factory(
             container.apiClient,
             container.sessionController,
             container.onDemandChanges,
             overview = false,
             category = category,
+            portal = portal,
         ),
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -154,9 +157,9 @@ class OnDemandDetailViewModel(
 
 /**
  * Phone: a title's full-screen detail page, "‹ Back to <category|results>": the
- * poster, title and facts, a full-width Play/Resume with Start over and Mark watched,
- * inline errors, a Series' Season chips and Episodes, then the description, genre
- * tags, credits and "From <portal>". [onPlay] opens the player with the started
+ * poster, its portal, title and facts, a full-width Play/Resume with Start over and Mark
+ * watched, inline errors, a Series' Season chips and Episodes, then the description,
+ * genre tags and credits. [onPlay] opens the player with the started
  * session (ticket 15).
  */
 @Composable

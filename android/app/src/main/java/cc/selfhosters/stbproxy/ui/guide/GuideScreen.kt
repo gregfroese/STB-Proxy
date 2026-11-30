@@ -56,6 +56,7 @@ import cc.selfhosters.stbproxy.ui.common.AppChip
 import cc.selfhosters.stbproxy.ui.common.designSizes
 import cc.selfhosters.stbproxy.ui.common.RoundIconButton
 import cc.selfhosters.stbproxy.ui.common.ScreenHeader
+import cc.selfhosters.stbproxy.ui.common.PortalTag
 import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.picker.PhoneBlockChips
@@ -68,6 +69,7 @@ import cc.selfhosters.stbproxy.ui.picker.groupMatchCounts
 import cc.selfhosters.stbproxy.ui.picker.groupRail
 import cc.selfhosters.stbproxy.ui.picker.launchGroupFor
 import cc.selfhosters.stbproxy.ui.picker.pickerPalette
+import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -350,6 +352,7 @@ private fun GuideList(
                     hit = hit,
                     now = now,
                     channel = channel,
+                    portalName = channel?.let(::portalLabel) ?: hitPortalName(hit, state.channels),
                     open = channel != null && state.openKey == channelKey(channel),
                     timeline = channel?.let { state.timelines[channelKey(it)] },
                     timelineLoading = channel?.let { state.timelineLoading[channelKey(it)] } == true,
@@ -428,7 +431,17 @@ private fun GuideChannelRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            M3Text(channel.name, color = palette.onSurface, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                M3Text(
+                    channel.name,
+                    color = palette.onSurface,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                PortalTag(portalLabel(channel), Modifier.padding(start = 8.dp))
+            }
             val now = nowNext?.now
             M3Text(
                 text = buildString {
@@ -457,6 +470,7 @@ private fun GuideResultRow(
     hit: GuideHit,
     now: Instant,
     channel: Channel?,
+    portalName: String,
     open: Boolean,
     timeline: List<GuideProgramme>?,
     timelineLoading: Boolean,
@@ -483,17 +497,20 @@ private fun GuideResultRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             M3Text(hit.title, color = palette.onSurface, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            M3Text(
-                text = buildString {
-                    hit.channelNumber?.let { append("CH $it · ") }
-                    append(hit.channelName)
-                    if (programmeAiring(hit.start, hit.stop, now.epochSecond)) append("  ● ON NOW")
-                },
-                color = palette.muted,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PortalTag(portalName, Modifier.padding(end = 6.dp))
+                M3Text(
+                    text = buildString {
+                        hit.channelNumber?.let { append("CH $it · ") }
+                        append(hit.channelName)
+                        if (programmeAiring(hit.start, hit.stop, now.epochSecond)) append("  ● ON NOW")
+                    },
+                    color = palette.muted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (channel != null) {
             Box(

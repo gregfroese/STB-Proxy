@@ -5,6 +5,7 @@
   // the address. The decisions live in lib/onDemandPlayerLogic.ts; this wires them up.
   import { onMount, tick } from "svelte";
   import { get } from "svelte/store";
+  import PortalTag from "../components/PortalTag.svelte";
   import { createFullscreen, type FullscreenController } from "../lib/fullscreen";
   import { attachOnDemand, type HlsHandle } from "../lib/hls";
   import {
@@ -657,6 +658,7 @@
           <div class="odp-head">
             <div class="odp-title">{heading.title}</div>
             {#if heading.sub}<div class="odp-sub">{heading.sub}</div>{/if}
+            {#if detail}<PortalTag portal={detail.portal} name={detail.portalName} />{/if}
           </div>
         </div>
 

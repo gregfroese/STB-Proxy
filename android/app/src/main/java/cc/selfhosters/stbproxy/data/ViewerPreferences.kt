@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Per-device viewer preferences that aren't account credentials: the picker's
- * [GroupMode] and per-channel [AspectMode] overrides, persisted through
+ * [GroupMode], per-channel [AspectMode] overrides and each screen's portal filter
+ * ([PortalScreen]), persisted through
  * [AccountStorage] and exposed as [StateFlow]s so screens react to changes.
  */
 class ViewerPreferences(
@@ -36,8 +37,25 @@ class ViewerPreferences(
         _aspectModes.value = updated
     }
 
+    private val portalFilters: Map<PortalScreen, MutableStateFlow<String?>> =
+        PortalScreen.entries.associateWith { MutableStateFlow(storage.readPortalFilter(it.key)) }
+
+    /** The portal [screen]'s filter keeps to, as last chosen on this device; null for all portals. */
+    fun portalFilter(screen: PortalScreen): StateFlow<String?> = portalFilters.getValue(screen).asStateFlow()
+
+    fun setPortalFilter(screen: PortalScreen, portal: String?) {
+        storage.writePortalFilter(screen.key, portal)
+        portalFilters.getValue(screen).value = portal
+    }
+
     private fun readGroupMode(): GroupMode =
         storage.readGroupMode()
             ?.let { stored -> GroupMode.entries.firstOrNull { it.name == stored } }
             ?: GroupMode.BLOCKS
+}
+
+/** The screens with a portal filter, each remembered on its own. */
+enum class PortalScreen(val key: String) {
+    LIVE("live"),
+    ON_DEMAND("ondemand"),
 }

@@ -2,11 +2,12 @@ package cc.selfhosters.stbproxy.data
 
 /**
  * The player's zap scope (ticket 07): which Channels up/down steps through. A
- * [Group] keeps the shipped "walk the launch Block/Genre" behaviour; a
+ * [Group] keeps the shipped "walk the launch Block/Genre" behaviour (only its
+ * [Group.portal]'s channels when Live TV's portal filter launched it); a
  * [Channels] list carries an explicit ordered set, walked directly.
  */
 sealed interface ZapScope {
-    data class Group(val block: String, val label: String) : ZapScope
+    data class Group(val block: String, val label: String, val portal: String? = null) : ZapScope
 
     data class Channels(val keys: List<String>, val label: String) : ZapScope
 }

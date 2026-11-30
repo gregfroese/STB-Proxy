@@ -8,6 +8,7 @@
   import { onDestroy, tick, untrack } from "svelte";
   import AppShell from "../components/AppShell.svelte";
   import Icon from "../components/Icon.svelte";
+  import PortalTag from "../components/PortalTag.svelte";
   import { ApiError } from "../lib/api";
   import {
     cancelDownload,
@@ -409,6 +410,7 @@
         </div>
 
         <div class="odinfo">
+          <div class="odsrc"><PortalTag portal={detail.portal} name={detail.portalName} /></div>
           <h1>{detail.name}</h1>
           {#if detail.originalName}<div class="orig">{detail.originalName}</div>{/if}
           {#if factParts.length > 0 || detail.ageRating || detail.rating != null}
@@ -658,8 +660,6 @@
               </div>
             {/if}
           {/if}
-
-          <div class="src-line">From {detail.portalName}</div>
         </div>
       </div>
     {/if}

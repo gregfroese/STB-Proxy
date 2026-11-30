@@ -45,6 +45,13 @@ fun hitChannels(hits: List<GuideHit>, channels: List<Channel>): List<Channel> {
     return out
 }
 
+/**
+ * The portal name a search hit's tag shows: hits carry only the portal's id, so its name
+ * comes from a lineup channel of that portal; the id itself when none is listed.
+ */
+fun hitPortalName(hit: GuideHit, channels: List<Channel>): String =
+    channels.firstOrNull { it.portal == hit.portal }?.portalName?.takeIf { it.isNotBlank() } ?: hit.portal
+
 /** The channels whose current Programme is airing at [now] (the "On now" filter). */
 fun airingChannels(
     channels: List<Channel>,

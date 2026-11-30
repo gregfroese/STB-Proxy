@@ -93,4 +93,12 @@ class GuideLogicTest {
         assertEquals(false, programmeAiring(100, 200, 200))
         assertEquals(false, programmeAiring(100, 200, 99))
     }
+
+    @Test
+    fun `a hit's portal name comes from a lineup channel of its portal, else the id`() {
+        val named = channel("1").copy(portalName = "Main")
+        assertEquals("Main", hitPortalName(hit("7"), listOf(named)))
+        assertEquals("p1", hitPortalName(hit("7"), listOf(channel("1"))))
+        assertEquals("p1", hitPortalName(hit("7"), emptyList()))
+    }
 }

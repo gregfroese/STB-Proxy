@@ -390,6 +390,17 @@ class AllTest(BrowseTestCase):
     def test_an_unknown_category_is_empty(self):
         self.assertEqual(self.items("?category=westerns"), {"items": [], "total": 0, "offset": 0, "limit": 60})
 
+    def test_portal_keeps_to_one_portal_and_combines_with_a_category(self):
+        self.fill("p2", [movie(1, "Elsewhere", "2026-10-01 00:00:00", "7")], [{"id": "7", "title": "comedy"}])
+        self.assertEqual(self.names("?portal=p2"), ["Elsewhere"])
+        self.assertEqual(self.names("?portal=p1&category=comedy"), ["Both"])
+        self.assertEqual(self.names("?portal=p2&category=action"), [])
+        self.assertEqual(self.names("?portal="), ["Both", "Elsewhere"])
+
+    def test_a_portal_switched_off_or_unknown_lists_nothing(self):
+        self.assertEqual(self.items("?portal=p3"), {"items": [], "total": 0, "offset": 0, "limit": 60})
+        self.assertEqual(self.items("?portal=nope")["total"], 0)
+
     def test_a_portal_switched_off_drops_out_at_once_and_keeps_its_rows(self):
         portals = self.app.getPortals()
         portals["p1"]["enabled"] = "false"

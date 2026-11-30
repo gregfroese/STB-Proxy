@@ -39,8 +39,13 @@ export async function onDemandRead<T>(path: string, signal?: AbortSignal): Promi
   }
 }
 
-export function loadCategories(signal?: AbortSignal): Promise<OnDemandCategories> {
-  return onDemandRead<OnDemandCategories>("/api/ondemand/categories", signal);
+/** The categories (of one portal, when `portal` is given) and every portal's status. */
+export function loadCategories(
+  portal: string | null,
+  signal?: AbortSignal,
+): Promise<OnDemandCategories> {
+  const query = portal ? `?portal=${encodeURIComponent(portal)}` : "";
+  return onDemandRead<OnDemandCategories>(`/api/ondemand/categories${query}`, signal);
 }
 
 /** One page of /items; `path` comes from `itemsPath` or a Shelf. */

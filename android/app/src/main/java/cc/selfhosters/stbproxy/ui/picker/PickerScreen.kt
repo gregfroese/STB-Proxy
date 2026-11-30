@@ -84,6 +84,12 @@ import cc.selfhosters.stbproxy.di.LocalAppContainer
 import cc.selfhosters.stbproxy.ui.common.AppChip
 import cc.selfhosters.stbproxy.ui.common.LiveChannelCard
 import cc.selfhosters.stbproxy.ui.common.PageHeader
+import cc.selfhosters.stbproxy.ui.common.PortalChips
+import cc.selfhosters.stbproxy.ui.common.PortalFilterChips
+import cc.selfhosters.stbproxy.ui.common.PortalOption
+import cc.selfhosters.stbproxy.ui.common.effectivePortal
+import cc.selfhosters.stbproxy.ui.common.showPortalFilter
+import cc.selfhosters.stbproxy.ui.theme.Tokens
 import cc.selfhosters.stbproxy.ui.common.RoundIconButton
 import cc.selfhosters.stbproxy.ui.common.designSizes
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -114,11 +120,14 @@ internal data class PickerPalette(
 /**
  * The Block-grouped channel picker (spec 2.5). TV renders a vertical Block rail
  * beside a wide grid; phone renders a horizontal Block chip strip above a narrow
- * grid. Search spans all Blocks and suspends Block navigation.
+ * grid. Search spans all Blocks and suspends Block navigation. With two or more portals
+ * a portal filter keeps the screen (rail, search, Recent) to one portal's channels, and
+ * the player opened from it zaps through that portal's only ([onChannelClick]'s
+ * `zapPortal`, null for all).
  */
 @Composable
 fun PickerScreen(
-    onChannelClick: (Channel, launchBlock: String) -> Unit,
+    onChannelClick: (Channel, launchBlock: String, zapPortal: String?) -> Unit,
     viewModel: PickerViewModel = viewModel(
         factory = PickerViewModel.factory(
             LocalAppContainer.current.apiClient,
@@ -140,24 +149,29 @@ fun PickerScreen(
     var searchEditing by remember { mutableStateOf(false) }
 
     val mode = effectiveGroupMode(state.groupMode, state.blocks)
-    val rail = remember(state.blocks, state.channels, mode) {
-        groupRail(mode, state.blocks, state.channels)
+    // The portal filter: everything below works on the chosen portal's channels only.
+    val portals = remember(state.channels) { lineupPortals(state.channels) }
+    val portal = effectivePortal(state.portalPref, portals)
+    val channels = remember(state.channels, portal) { channelsOfPortal(state.channels, portal) }
+    val rail = remember(state.blocks, state.channels, mode, portal) {
+        portalGroupRail(mode, state.blocks, state.channels, portal)
     }
+    val activeBlock = activeGroupIn(rail, state.activeBlock)
     val searching = state.query.isNotBlank()
-    val visibleChannels = remember(state.channels, state.activeBlock, state.query, searching, state.filter, mode, recentKeys) {
+    val visibleChannels = remember(channels, activeBlock, state.query, searching, state.filter, mode, recentKeys) {
         val base = if (showingRecent) {
             // Newest first, whatever group is selected; search narrows them.
-            val recent = recentChannels(recentKeys, state.channels)
+            val recent = recentChannels(recentKeys, channels)
             return@remember if (searching) searchChannels(recent, state.query) else recent
         } else if (searching) {
-            searchChannels(state.channels, state.query)
+            searchChannels(channels, state.query)
         } else {
-            state.activeBlock?.let { channelsInGroup(mode, state.channels, it) }.orEmpty()
+            activeBlock?.let { channelsInGroup(mode, channels, it) }.orEmpty()
         }
         sortChannels(applyChannelFilter(base, state.filter))
     }
-    val blockCounts = remember(state.channels, rail, state.query, searching, mode) {
-        if (searching) groupMatchCounts(mode, state.channels, rail.map { it.name }, state.query)
+    val blockCounts = remember(channels, rail, state.query, searching, mode) {
+        if (searching) groupMatchCounts(mode, channels, rail.map { it.name }, state.query)
         else emptyMap()
     }
 
@@ -172,8 +186,8 @@ fun PickerScreen(
         PageHeader(
             title = stringResource(R.string.picker_title),
             subtitle = listOfNotNull(
-                state.channels.size.takeIf { it > 0 }?.let { "$it channels" },
-                state.channels.count { it.favourite }.takeIf { it > 0 }?.let { "$it favourites" },
+                channels.size.takeIf { it > 0 }?.let { "$it channels" },
+                channels.count { it.favourite }.takeIf { it > 0 }?.let { "$it favourites" },
                 state.accountLabel,
             ).joinToString(" · "),
         ) {
@@ -186,6 +200,16 @@ fun PickerScreen(
             mode = mode,
             onEditingChange = { searchEditing = it },
         )
+        // Phone: the portals get a row of their own (the filter chips already fill one).
+        if (!isTv) {
+            PortalFilterChips(
+                portals = portals,
+                selected = portal,
+                onSelect = viewModel::onPortalChange,
+                modifier = Modifier.padding(vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = designSizes().gutter),
+            )
+        }
         FilterRow(
             filter = state.filter,
             onFilter = viewModel::onFilterChange,
@@ -197,6 +221,10 @@ fun PickerScreen(
             } else {
                 null
             },
+            // TV: the portals follow on the same row, after a divider.
+            portals = if (isTv) portals else emptyList(),
+            portal = portal,
+            onPortal = viewModel::onPortalChange,
         )
         if (showingRecent && visibleChannels.isNotEmpty()) {
             BasicLabel(
@@ -230,7 +258,7 @@ fun PickerScreen(
                 else -> PickerBody(
                     isTv = isTv,
                     rail = rail,
-                    activeBlock = state.activeBlock,
+                    activeBlock = activeBlock,
                     mode = mode,
                     searching = searching,
                     query = state.query,
@@ -246,7 +274,7 @@ fun PickerScreen(
                     onBlockSelected = viewModel::onBlockSelected,
                     onChannelClick = { channel ->
                         lastOpened = rowKey(channel)
-                        onChannelClick(channel, launchGroupFor(mode, channel, state.activeBlock))
+                        onChannelClick(channel, launchGroupFor(mode, channel, activeBlock), portal)
                     },
                 )
             }
@@ -566,7 +594,7 @@ internal fun SearchField(
     }
 }
 
-/** All / Favourites / Block favourites (/ Recent) filter chips. */
+/** All / Favourites / Block favourites (/ Recent) filter chips, then (TV) the [portals] filter. */
 @Composable
 private fun FilterRow(
     filter: ChannelFilter,
@@ -574,6 +602,9 @@ private fun FilterRow(
     palette: PickerPalette,
     options: List<ChannelFilter> = ChannelFilter.entries - ChannelFilter.RECENT,
     onClearRecent: (() -> Unit)? = null,
+    portals: List<PortalOption> = emptyList(),
+    portal: String? = null,
+    onPortal: (String?) -> Unit = {},
 ) {
     Row(
         modifier = Modifier
@@ -601,6 +632,17 @@ private fun FilterRow(
                     },
                 )
             }
+        }
+        if (showPortalFilter(portals)) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterVertically)
+                    .padding(horizontal = 6.dp)
+                    .width(1.dp)
+                    .height(22.dp)
+                    .background(Tokens.Line2),
+            )
+            PortalChips(portals = portals, selected = portal, onSelect = onPortal)
         }
     }
 }

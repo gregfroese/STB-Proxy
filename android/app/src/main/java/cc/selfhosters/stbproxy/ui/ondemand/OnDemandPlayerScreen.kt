@@ -86,6 +86,7 @@ import cc.selfhosters.stbproxy.data.model.OnDemandKey
 import cc.selfhosters.stbproxy.di.LocalAppContainer
 import cc.selfhosters.stbproxy.ui.common.ImmersiveEffect
 import cc.selfhosters.stbproxy.ui.common.KeepScreenOnEffect
+import cc.selfhosters.stbproxy.ui.common.PortalTag
 import cc.selfhosters.stbproxy.ui.common.VideoSurface
 import cc.selfhosters.stbproxy.ui.common.findActivity
 import cc.selfhosters.stbproxy.ui.common.focusRing
@@ -577,8 +578,11 @@ private fun ControlsOverlay(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                (state.choice.subtitle ?: state.facts)?.let {
-                    Text(text = it, color = MutedText, fontSize = if (compact) 12.sp else 14.sp, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    state.portalName?.let { PortalTag(it, Modifier.padding(end = 8.dp), onArt = true) }
+                    (state.choice.subtitle ?: state.facts)?.let {
+                        Text(text = it, color = MutedText, fontSize = if (compact) 12.sp else 14.sp, maxLines = 1)
+                    }
                 }
             }
         }
@@ -851,7 +855,10 @@ private fun PortraitLayout(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(state.choice.title, color = palette.onSurface, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            (state.choice.subtitle ?: state.facts)?.let { Text(it, color = palette.muted, fontSize = 14.sp) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                state.portalName?.let { PortalTag(it, Modifier.padding(end = 8.dp)) }
+                (state.choice.subtitle ?: state.facts)?.let { Text(it, color = palette.muted, fontSize = 14.sp) }
+            }
             state.next?.let { next ->
                 Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) {
                     Text(

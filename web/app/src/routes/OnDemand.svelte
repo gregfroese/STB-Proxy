@@ -2,6 +2,8 @@
   // On Demand browse and search (ticket 10; layout from On Demand issue 09, variant A with
   // B's shelves): search, sort chips and status pills over a category rail. All shows
   // shelves; a category, a search or See all shows a poster grid with infinite scroll.
+  // With two or more portals, a portal filter keeps all of it (categories and their counts
+  // too) to one portal.
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { get } from "svelte/store";
   import ContinueCard from "../components/ContinueCard.svelte";
@@ -9,6 +11,8 @@
   import PosterCard from "../components/PosterCard.svelte";
   import AppShell from "../components/AppShell.svelte";
   import Icon from "../components/Icon.svelte";
+  import PortalTag from "../components/PortalTag.svelte";
+  import PortalFilter from "../components/PortalFilter.svelte";
   import Shelf from "../components/Shelf.svelte";
   import { ApiError } from "../lib/api";
   import {
@@ -45,6 +49,8 @@
     type ItemsQuery,
     type OnDemandSort,
   } from "../lib/onDemandLogic";
+  import { chosenPortal, onlyPortal, portalName, type PortalOption } from "../lib/portals";
+  import { onDemandPortal } from "../lib/prefs";
   import { navigate, route } from "../lib/router";
   import type { OnDemandCategories, OnDemandDetail, OnDemandItem } from "../lib/types";
 
@@ -65,19 +71,60 @@
   let heroBroken = $state(false);
 
   const pageController = new AbortController();
+  /** For the categories and hero of the chosen portal: a new choice cancels the last. */
+  let portalController: AbortController | null = null;
+
+  /** The portal the viewer keeps to, as saved (checked against the list once it loads). */
+  const portal = $derived($onDemandPortal);
+  const portalChoices = $derived<PortalOption[]>(
+    (cats?.portals ?? []).map((entry) => ({ portal: entry.portal, name: entry.name })),
+  );
+  /** Set when the viewer switches portal in a category, until the new categories arrive. */
+  let checkCategory = false;
 
   function go(next: Browse) {
     navigate(browsePath(next), true);
   }
 
-  async function fetchCategories() {
+  async function fetchCategories(signal = portalController?.signal ?? pageController.signal) {
     catsError = null;
     try {
-      cats = await loadCategories(pageController.signal);
+      const loaded = await loadCategories(
+        untrack(() => portal),
+        signal,
+      );
+      if (signal.aborted) return;
+      cats = loaded;
+      afterCategories(loaded);
     } catch (error) {
-      if (pageController.signal.aborted || isOnDemandOff(error)) return;
+      if (signal.aborted || isOnDemandOff(error)) return;
       catsError = error instanceof ApiError ? error.message : "Couldn't load On Demand.";
     }
+  }
+
+  /** A saved portal that's gone falls back to all; a category the new portal lacks, to All. */
+  function afterCategories(loaded: OnDemandCategories) {
+    const saved = untrack(() => portal);
+    const choices = loaded.portals.map((entry) => ({ portal: entry.portal, name: entry.name }));
+    if (saved != null && chosenPortal(saved, choices) !== saved) {
+      onDemandPortal.set(null);
+      return;
+    }
+    const current = browseFromQuery(get(route).query);
+    if (
+      checkCategory &&
+      current.category &&
+      !loaded.categories.some((c) => c.id === current.category)
+    ) {
+      go({ ...current, category: "", allGrid: false });
+    }
+    checkCategory = false;
+  }
+
+  function choosePortal(next: string | null) {
+    if (next === portal) return;
+    checkCategory = true;
+    onDemandPortal.set(next);
   }
 
   async function fetchContinue() {
@@ -94,25 +141,38 @@
     continueItems = withoutTitle(continueItems, item);
   }
 
-  /** The hero: the newest title with a poster, with its synopsis. */
-  async function fetchHero() {
+  /** The hero: the newest title with a poster (of the chosen portal), with its synopsis. */
+  async function fetchHero(signal: AbortSignal) {
     try {
       const page = await loadItems(
-        itemsPath({ category: "", q: "", sort: null }, 0, 8),
-        pageController.signal,
+        itemsPath({ category: "", q: "", sort: null, portal: untrack(() => portal) }, 0, 8),
+        signal,
       );
       const pick = page.items.find((item) => item.poster) ?? page.items[0];
-      if (!pick) return;
-      hero = await loadDetail(pick.portal, pick.id, pageController.signal);
+      const found = pick ? await loadDetail(pick.portal, pick.id, signal) : null;
+      if (!signal.aborted) hero = found;
     } catch {
-      hero = null;
+      if (!signal.aborted) hero = null;
     }
   }
 
   onMount(() => {
-    void fetchCategories();
     void fetchContinue();
-    void fetchHero();
+  });
+
+  // The categories and the hero, again whenever the viewer picks another portal.
+  $effect(() => {
+    void portal;
+    untrack(() => {
+      portalController?.abort();
+      const controller = new AbortController();
+      portalController = controller;
+      pageController.signal.addEventListener("abort", () => controller.abort());
+      allTotal = null;
+      heroBroken = false;
+      void fetchCategories(controller.signal);
+      void fetchHero(controller.signal);
+    });
   });
 
   const applySearch = debounce((value: string) => {
@@ -149,7 +209,7 @@
       key: category.id,
       label: category.name,
       count: category.count,
-      sub: categorySource(category, cats?.portals.length ?? 0),
+      sub: categorySource(category, portal ? 1 : (cats?.portals.length ?? 0)),
     })),
   ]);
 
@@ -157,12 +217,16 @@
   const categorySourceLine = $derived(
     categorySource(
       cats?.categories.find((category) => category.id === browse.category),
-      cats?.portals.length ?? 0,
+      portal ? 1 : (cats?.portals.length ?? 0),
     ),
   );
 
-  const pills = $derived(cats ? statusPills(cats.portals, Date.now() / 1000) : []);
-  const shelves = $derived(cats ? allShelves(continueItems, cats.categories) : []);
+  const pills = $derived(
+    cats ? statusPills(onlyPortal(cats.portals, portal), Date.now() / 1000) : [],
+  );
+  const shownContinue = $derived(onlyPortal(continueItems, portal));
+  const shelves = $derived(cats ? allShelves(shownContinue, cats.categories, portal) : []);
+  const chosenName = $derived(portalName(portalChoices, portal));
 
   // ---- the grid: infinite scroll over offset/limit ----
 
@@ -170,6 +234,7 @@
     category: browse.category,
     q: term ?? "",
     sort: browse.sort,
+    portal,
   });
   const gridKey = $derived(view === "grid" ? itemsPath(query, 0) : null);
 
@@ -311,7 +376,9 @@
         <div class="art"><img class="poster" src={hero.poster} alt="" /></div>
       {/if}
       <div class="copy">
-        <div class="eyebrow">New on {hero.portalName}</div>
+        <div class="eyebrow">
+          New on <PortalTag portal={hero.portal} name={hero.portalName} onart />
+        </div>
         <h1>{hero.name}</h1>
         <div class="meta">
           {#if hero.year}<span>{hero.year}</span>{/if}
@@ -339,12 +406,17 @@
           {searching ? "Search" : (categoryName ?? (browse.allGrid ? "All titles" : "On Demand"))}
         </h1>
         {#if searching}
-          <div class="sub">{searchHint(categoryName, browse.sort)}</div>
+          <div class="sub">
+            {searchHint(categoryName, browse.sort)}{chosenName ? ` · ${chosenName}` : ""}
+          </div>
         {:else if categorySourceLine}
           <div class="sub">{categorySourceLine}</div>
+        {:else if chosenName}
+          <div class="sub">On {chosenName}</div>
         {/if}
       </div>
       <div class="tools">
+        <PortalFilter options={portalChoices} chosen={portal} onchoose={choosePortal} />
         {@render searchField()}
         {#if view === "grid"}
           <div class="seg" role="group" aria-label="Sort">
@@ -362,7 +434,10 @@
 
   <div class="stickybar odbar">
     {#if view === "shelves" && hero}
-      <div class="odbarsearch">{@render searchField()}</div>
+      <div class="odbarsearch">
+        {@render searchField()}
+        <PortalFilter options={portalChoices} chosen={portal} onchoose={choosePortal} />
+      </div>
     {/if}
     {@render categoryChips()}
   </div>
@@ -390,10 +465,10 @@
       {#if !cats}
         {#if !catsError}<div class="empty">Loading…</div>{/if}
       {:else}
-        {#each shelves as shelf (shelf.key)}
+        {#each shelves as shelf (`${portal ?? ""}|${shelf.key}`)}
           {#if shelf.kind === "continue"}
             <Shelf title={shelf.title}>
-              {#each continueItems as item (`${item.portal}:${item.id}`)}
+              {#each shownContinue as item (`${item.portal}:${item.id}`)}
                 <ContinueCard {item} onpick={pick} onremove={removeContinue} />
               {/each}
             </Shelf>

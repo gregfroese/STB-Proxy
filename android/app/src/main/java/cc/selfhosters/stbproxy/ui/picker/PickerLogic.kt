@@ -2,6 +2,8 @@ package cc.selfhosters.stbproxy.ui.picker
 
 import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.model.Channel
+import cc.selfhosters.stbproxy.ui.common.PortalOption
+import cc.selfhosters.stbproxy.ui.common.distinctPortals
 
 /** Rail entry for public channels that sit in no visible Block (`blocks: []`) or genre. */
 const val OTHER_BLOCK = "Other"
@@ -159,3 +161,27 @@ fun extraGroupCount(mode: GroupMode, channel: Channel, activeGroup: String?, sea
 /** The group a channel is launched into the player from (its zap list). */
 fun launchGroupFor(mode: GroupMode, channel: Channel, activeGroup: String?): String =
     if (mode == GroupMode.GENRES) genreName(channel) else launchBlockFor(channel, activeGroup)
+
+/** The lineup's portals, in lineup order: what Live TV's portal filter offers. */
+fun lineupPortals(channels: List<Channel>): List<PortalOption> =
+    distinctPortals(channels.map { it.portal to it.portalName })
+
+/** The channels from [portal]; every channel when it is null (all portals). */
+fun channelsOfPortal(channels: List<Channel>, portal: String?): List<Channel> =
+    if (portal == null) channels else channels.filter { it.portal == portal }
+
+/**
+ * The rail for [mode] over [portal]'s channels: with a portal chosen, a Block or Genre
+ * with nothing from it is left out.
+ */
+fun portalGroupRail(mode: GroupMode, blocks: List<String>, channels: List<Channel>, portal: String?): List<BlockEntry> {
+    val rail = groupRail(mode, blocks, channelsOfPortal(channels, portal))
+    return if (portal == null) rail else rail.filter { it.count > 0 }
+}
+
+/** The rail entry shown selected: [active] while the rail still has it, else the first. */
+fun activeGroupIn(rail: List<BlockEntry>, active: String?): String? =
+    active?.takeIf { name -> rail.any { it.name == name } } ?: rail.firstOrNull()?.name
+
+/** A channel's portal name for its tag, falling back to the portal's id. */
+fun portalLabel(channel: Channel): String = channel.portalName.ifBlank { channel.portal }

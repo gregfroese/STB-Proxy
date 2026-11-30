@@ -1,12 +1,13 @@
 <script lang="ts">
-  // A wide Continue watching card: art, a progress bar and "80 min left" or
-  // "S2 · E4 · Name · Up next". With `onremove`, a ✕ in the corner (shown on hover or
+  // A wide Continue watching card: art, a progress bar, "80 min left" or
+  // "S2 · E4 · Name · Up next", and its portal. With `onremove`, a ✕ in the corner (shown on hover or
   // focus, always on touch screens), a right-click or a long press asks to take it off
   // the row.
   import { tick } from "svelte";
   import { continueLine, posterBadges } from "../lib/onDemandLogic";
   import type { OnDemandItem } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import PortalTag from "./PortalTag.svelte";
 
   let {
     item,
@@ -85,6 +86,7 @@
     </div>
     <div class="t">{item.name}</div>
     <div class="sub">{continueLine(item)}</div>
+    <div class="cwsrc"><PortalTag portal={item.portal} name={item.portalName} /></div>
   </button>
   {#if onremove && !confirming}
     <button

@@ -2,6 +2,16 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.30.0] - 2026-11-30
+
+### Portals: a tag on everything, and a filter
+
+- **Every channel and On Demand title shows the portal it comes from**, as a small tag with a coloured dot (the same colour for a portal everywhere). This covers the web app and the Android app (1.18.0): Live TV cards, Home, the Guide, the player and its Channels strip, Multiview, posters, Continue watching, a title's page and the On Demand player.
+- **Live TV and On Demand have a portal filter** when there are two or more portals: **All portals**, or one portal. It's remembered per browser or device, separately for Live TV and On Demand. A portal that's gone falls back to all.
+- **The chips follow the filter.** With a portal chosen, Live TV shows only the Blocks (or Genres) with channels from it, and On Demand only the categories with titles from it, with that portal's counts. Search, the shelves, Recently added and Continue watching keep to it too. Channel up/down in the player stays within that portal's channels.
+- `GET /api/ondemand/categories` and `GET /api/ondemand/items` take `?portal=<portal id>`. It keeps the categories (and their counts) or the items to that portal, and combines with the other parameters. The categories' `portals` status list still lists every portal. An unknown or switched-off portal lists nothing.
+- The Android app is now version 1.18.0, which **Settings → Update** offers.
+
 ## [1.29.0] - 2026-11-29
 
 ### Android app (1.17.0): a new look

@@ -177,6 +177,15 @@ class CategoriesTest(OnDemandTestCase):
                          [("p1", "ready", None), ("p2", "ready", None)])
         self.assertTrue(all(isinstance(p["lastRefresh"], int) for p in body["portals"]))
 
+    def test_portal_lists_only_that_portals_categories_and_counts_but_every_portal_status(self):
+        self.app.startOnDemand()
+        body = self.get("/api/ondemand/categories?portal=p2", "viewer").get_json()
+        self.assertEqual(body["categories"], [
+            {"id": "kids movies", "name": "kids movies", "count": 2, "portals": ["Second"]},
+        ])
+        self.assertEqual([p["portal"] for p in body["portals"]], ["p1", "p2"])
+        self.assertEqual(self.get("/api/ondemand/categories?portal=p9", "viewer").get_json()["categories"], [])
+
     def test_the_crawl_pages_all_items_newest_first_and_skips_switched_off_portals(self):
         self.app.startOnDemand()
         self.assertEqual(self.fake.pages, [(URL1, 1), (URL1, 2), (URL2, 1)])

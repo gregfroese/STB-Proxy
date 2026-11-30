@@ -15,6 +15,7 @@ import {
   groupRail,
   launchBlockFor,
   launchGroupFor,
+  portalGroupRail,
   searchChannels,
 } from "./pickerLogic";
 
@@ -151,7 +152,12 @@ describe("genre grouping", () => {
   });
 
   it("genre match counts are per-genre", () => {
-    const counts = groupMatchCounts("genres", genreChannels, ["News", "Sports", OTHER_BLOCK], "sky");
+    const counts = groupMatchCounts(
+      "genres",
+      genreChannels,
+      ["News", "Sports", OTHER_BLOCK],
+      "sky",
+    );
     expect(counts.get("News")).toBe(1);
     expect(counts.get("Sports")).toBe(0);
     expect(counts.get(OTHER_BLOCK)).toBe(0);
@@ -166,5 +172,26 @@ describe("genre grouping", () => {
     expect(launchGroupFor("genres", gSports, "News")).toBe("Sports");
     expect(launchGroupFor("genres", gNoGenre, null)).toBe(OTHER_BLOCK);
     expect(launchGroupFor("blocks", multi, "Kids")).toBe("Sports");
+  });
+});
+
+describe("portalGroupRail", () => {
+  const other = { ...channel("9", "Elsewhere", "900", ["Kids"]), portal: "2" };
+  const blocks = ["Kids", "News", "Sports"];
+
+  it("is the plain rail, empty Blocks too, with every portal", () => {
+    expect(portalGroupRail("blocks", blocks, [kids, other], null)).toEqual([
+      { name: "Kids", count: 2 },
+      { name: "News", count: 0 },
+      { name: "Sports", count: 0 },
+    ]);
+  });
+
+  it("drops the Blocks and Genres with nothing from the chosen portal", () => {
+    expect(portalGroupRail("blocks", blocks, [other], "2")).toEqual([{ name: "Kids", count: 1 }]);
+    const genred = { ...other, genre: "Cartoons" };
+    expect(portalGroupRail("genres", blocks, [genred], "2")).toEqual([
+      { name: "Cartoons", count: 1 },
+    ]);
   });
 });
