@@ -46,3 +46,27 @@ groupMode.subscribe((mode) => {
     /* private mode / storage disabled: keep the in-memory value */
   }
 });
+
+const RECENT_KEY = "stbproxy.recentChannels";
+
+function readRecent(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((key): key is string => typeof key === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The Channels watched on this device, newest first (`portal:channelId` keys). */
+export const recentChannelKeys = writable<string[]>(readRecent());
+
+recentChannelKeys.subscribe((keys) => {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(keys));
+  } catch {
+    /* private mode / storage disabled: keep the in-memory value */
+  }
+});

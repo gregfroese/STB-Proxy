@@ -6,6 +6,8 @@
   // With Downloads on for the login, Download asks STB-Proxy to save the Movie, an Episode
   // or a whole Season in its downloads folder (nothing is kept in the browser).
   import { onDestroy, tick, untrack } from "svelte";
+  import AppShell from "../components/AppShell.svelte";
+  import Icon from "../components/Icon.svelte";
   import { ApiError } from "../lib/api";
   import {
     cancelDownload,
@@ -375,13 +377,14 @@
   }
 </script>
 
-<div class="picker odpage">
-  <div class="appbar">
-    <button class="btn" onclick={back}>{backText}</button>
-    <div class="brand">On Demand</div>
-  </div>
-
-  <div class="odmain">
+<AppShell active="ondemand" overlay>
+  <div class="odtitle">
+    <div class="odbd">
+      {#if showPoster && detail}<img src={detail.poster} alt="" />{/if}
+    </div>
+    <button class="btn sm odback" onclick={back}
+      ><Icon name="chevL" size={16} />{backText.replace("‹ ", "")}</button
+    >
     {#if loadError}
       <div class="odtitle-msg">
         <div class="error-banner noticerow">
@@ -412,7 +415,9 @@
             <div class="facts">
               {#if factParts.length > 0}<span>{factParts.join(" · ")}</span>{/if}
               {#if detail.ageRating}<span class="age">{detail.ageRating}</span>{/if}
-              {#if detail.rating != null}<span class="star">★ {detail.rating}</span>{/if}
+              {#if detail.rating != null}<span class="star"
+                  ><Icon name="star" size={14} /> {detail.rating}</span
+                >{/if}
             </div>
           {/if}
 
@@ -431,7 +436,8 @@
                     detail!.name,
                   )}
               >
-                {movie.primary.label}
+                <Icon name="play" size={18} />
+                {movie.primary.label.replace(/^▶\s*/, "")}
               </button>
               {#if movie.startOver}
                 <button
@@ -477,7 +483,8 @@
                 disabled={playing || !series.start}
                 onclick={playSeries}
               >
-                {series.label}
+                <Icon name="play" size={18} />
+                {series.label.replace(/^▶\s*/, "")}
               </button>
               {#if series.sub}<span class="rsub">{series.sub}</span>{/if}
             {:else if detail.kind === "series"}
@@ -564,7 +571,7 @@
           {/if}
 
           {#if detail.kind === "series" && seasons.length > 0}
-            <div class="chips seasons">
+            <div class="seasonbar">
               {#each seasons as season (season.id)}
                 <button
                   class="chip {season.id === seasonId ? 'on' : ''}"
@@ -632,14 +639,16 @@
                         disabled={asking}
                         title="Download this Episode"
                         aria-label="Download {row.name}"
-                        onclick={() => void askDownload(episodeKey(episode))}>↓</button
+                        onclick={() => void askDownload(episodeKey(episode))}
+                        ><Icon name="download" size={18} /></button
                       >
                     {:else if dl && canCancel(dl)}
                       <button
                         class="btn epdl"
                         title="Cancel this download"
                         aria-label="Cancel the download of {row.name}"
-                        onclick={() => void cancel(episodeKey(episode), dl)}>×</button
+                        onclick={() => void cancel(episodeKey(episode), dl)}
+                        ><Icon name="x" size={18} /></button
                       >
                     {:else if detail.canDownload}
                       <span class="epdl" aria-hidden="true"></span>
@@ -655,4 +664,4 @@
       </div>
     {/if}
   </div>
-</div>
+</AppShell>

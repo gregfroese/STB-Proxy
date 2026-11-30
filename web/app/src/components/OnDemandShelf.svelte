@@ -5,13 +5,14 @@
   import { loadItems } from "../lib/onDemand";
   import { isOnDemandOff } from "../lib/onDemandLogic";
   import type { OnDemandItem, OnDemandPage } from "../lib/types";
+  import Icon from "./Icon.svelte";
   import PosterCard from "./PosterCard.svelte";
 
   let {
     title,
     count = null,
     path,
-    scrollRoot,
+    scrollRoot = null,
     onpick,
     onseeall,
     onloaded,
@@ -19,8 +20,8 @@
     title: string;
     count?: number | null;
     path: string;
-    /** The element that scrolls the shelves, or null when the page scrolls (TV). */
-    scrollRoot: Element | null;
+    /** The element that scrolls the shelves, or null when the page scrolls. */
+    scrollRoot?: Element | null;
     onpick: (item: OnDemandItem) => void;
     onseeall: () => void;
     onloaded?: (page: OnDemandPage) => void;
@@ -63,22 +64,24 @@
   onDestroy(() => controller.abort());
 </script>
 
-<section class="odshelf" bind:this={el}>
-  <div class="rowhead">
-    <h3>{title}</h3>
-    {#if count != null}<span class="rc">{count}</span>{/if}
-    <button class="more" onclick={onseeall}>See all ›</button>
-  </div>
-  <div class="shelf">
+<section class="shelfrow" bind:this={el}>
+  <h2>
+    <span>{title}</span>
+    {#if count != null}<span class="count">{count}</span>{/if}
+    <button class="more" onclick={onseeall}>See all <Icon name="chevR" size={15} /></button>
+  </h2>
+  <div class="track">
     {#if items === null && !failed}
-      <div class="shelfhint">Loading…</div>
+      {#each [0, 1, 2, 3, 4, 5, 6, 7] as index (index)}<div class="pcard skeleton">
+          <div class="poster"></div>
+        </div>{/each}
     {:else if failed}
-      <div class="shelfhint">
+      <div class="hint">
         Couldn't load this row.
-        <button class="btn" onclick={() => void load()}>Try again</button>
+        <button class="btn sm" onclick={() => void load()}>Try again</button>
       </div>
     {:else if items && items.length === 0}
-      <div class="shelfhint">Nothing here yet.</div>
+      <div class="hint">Nothing here yet.</div>
     {:else if items}
       {#each items as item (`${item.portal}:${item.id}`)}
         <PosterCard {item} {onpick} />

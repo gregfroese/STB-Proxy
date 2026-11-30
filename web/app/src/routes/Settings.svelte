@@ -1,4 +1,6 @@
 <script lang="ts">
+  import AppShell from "../components/AppShell.svelte";
+  import Icon from "../components/Icon.svelte";
   import { resetEpg } from "../lib/epg";
   import { onMount } from "svelte";
   import { clearLineup, lineup, loadLineup, onDemandRevoked } from "../lib/lineup";
@@ -47,86 +49,118 @@
   }
 </script>
 
-<div class="settings">
-  <div class="appbar">
-    <button class="btn" onclick={() => navigate("/")}>‹ Channels</button>
-    <div class="spacer"></div>
-    <div class="brand">Settings</div>
-  </div>
-  <div class="body">
-    <div class="card">
-      <h2>Account</h2>
-      <div class="kv"><span>Signed in as</span><span>{label}</span></div>
-      <div>
-        <button class="btn danger" onclick={signOut} disabled={busy}>
-          {busy ? "Signing out…" : "Sign out"}
-        </button>
+<AppShell active="settings">
+  <div class="settings">
+    <h1>Settings</h1>
+
+    <section class="sgroup">
+      <h3>Account</h3>
+      <div class="scard">
+        <div class="srow">
+          <span class="avatar">{(label || "•").slice(0, 1).toUpperCase()}</span>
+          <div class="l"><b>{label}</b><span>Signed in on this browser</span></div>
+          <button class="btn sm danger" onclick={signOut} disabled={busy}>
+            <Icon name="logout" size={16} />
+            {busy ? "Signing out…" : "Sign out"}
+          </button>
+        </div>
       </div>
-    </div>
-    <div class="card">
-      <h2>Channel grouping</h2>
-      <p class="notice" style="margin:0 0 8px">
-        How the channel picker arranges its rail. Blocks are only used when the account has any;
-        otherwise the picker groups by the portal's Genres either way.
-      </p>
-      <div class="chips" style="padding:0">
-        <button
-          class="chip {$groupMode === 'blocks' ? 'on' : ''}"
-          onclick={() => groupMode.set("blocks")}
-        >
-          Blocks
-        </button>
-        <button
-          class="chip {$groupMode === 'genres' ? 'on' : ''}"
-          onclick={() => groupMode.set("genres")}
-        >
-          Genres
-        </button>
-      </div>
-    </div>
-    {#if showOnDemand}
-      <div class="card">
-        <h2>On Demand watch history</h2>
-        <p class="notice" style="margin:0 0 8px">
-          Where you stopped in each Movie and Episode, what you watched, and each Series' Up next.
-          It's kept for {label} on every device.
-        </p>
-        {#if clearing === "asking" || clearing === "busy"}
-          <p style="margin:0 0 8px">
-            Clear all of it? Continue watching empties and this can't be undone.
-          </p>
-          <div class="chips" style="padding:0">
-            <button class="btn danger" disabled={clearing === "busy"} onclick={clearHistory}>
-              {clearing === "busy" ? "Clearing…" : "Clear all"}
-            </button>
-            <button class="btn" disabled={clearing === "busy"} onclick={() => (clearing = "idle")}>
-              Cancel
-            </button>
-          </div>
-        {:else}
-          <button class="btn" onclick={() => (clearing = "asking")}>Clear all watch history…</button
-          >
-          {#if clearing === "done"}<span class="notice">Cleared.</span>{/if}
-          {#if clearing === "failed"}<span class="inlineerr">Couldn't clear it. Try again.</span
-            >{/if}
-        {/if}
-      </div>
-    {/if}
-    <div class="card">
-      <h2>Companion app</h2>
-      <p class="notice" style="margin:0 0 8px">
-        On Android TV or phone, sideload the STB-Proxy companion app — the same channels, player and
-        Multiview as this page.
-      </p>
-      <a class="btn" href="/companion.apk">Download the Android app (APK)</a>
-    </div>
-    <div class="card">
-      <h2>About</h2>
-      <div class="kv"><span>STB Proxy (web viewer)</span><span>v{__APP_VERSION__}</span></div>
-      <p class="notice" style="margin:0">
+      <p class="shint">
         Switch account by signing out and signing in again. Only the last username is stored in this
         browser.
       </p>
-    </div>
+    </section>
+
+    <section class="sgroup">
+      <h3>Channels</h3>
+      <div class="scard">
+        <div class="srow">
+          <div class="l">
+            <b>Group channels by</b>
+            <span>
+              How Live TV, Home and the Guide arrange channels. Blocks are only used when the
+              account has any; otherwise channels are grouped by the portal's Genres either way.
+            </span>
+          </div>
+          <div class="seg" role="group" aria-label="Group channels by">
+            <button class:on={$groupMode === "blocks"} onclick={() => groupMode.set("blocks")}
+              >Blocks</button
+            >
+            <button class:on={$groupMode === "genres"} onclick={() => groupMode.set("genres")}
+              >Genres</button
+            >
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {#if showOnDemand}
+      <section class="sgroup">
+        <h3>On Demand</h3>
+        <div class="scard">
+          <div class="srow">
+            <div class="l">
+              <b>Watch history</b>
+              <span>
+                Where you stopped in each Movie and Episode, what you watched, and each Series' Up
+                next. It's kept for {label} on every device.
+              </span>
+              {#if clearing === "asking" || clearing === "busy"}
+                <span class="sconfirm"
+                  >Clear all of it? Continue watching empties and this can't be undone.</span
+                >
+              {/if}
+              {#if clearing === "done"}<span class="sok">Cleared.</span>{/if}
+              {#if clearing === "failed"}<span class="inlineerr">Couldn't clear it. Try again.</span
+                >{/if}
+            </div>
+            {#if clearing === "asking" || clearing === "busy"}
+              <div class="sbtns">
+                <button class="btn sm danger" disabled={clearing === "busy"} onclick={clearHistory}>
+                  {clearing === "busy" ? "Clearing…" : "Clear all"}
+                </button>
+                <button
+                  class="btn sm"
+                  disabled={clearing === "busy"}
+                  onclick={() => (clearing = "idle")}
+                >
+                  Cancel
+                </button>
+              </div>
+            {:else}
+              <button class="btn sm danger" onclick={() => (clearing = "asking")}>Clear all…</button
+              >
+            {/if}
+          </div>
+        </div>
+      </section>
+    {/if}
+
+    <section class="sgroup">
+      <h3>Apps</h3>
+      <div class="scard">
+        <div class="srow">
+          <div class="l">
+            <b>Android app</b>
+            <span>
+              For Android TV and phones: the same channels, Guide, On Demand and Multiview as this
+              page.
+            </span>
+          </div>
+          <a class="btn sm" href="/companion.apk"><Icon name="download" size={16} /> Download APK</a
+          >
+        </div>
+      </div>
+    </section>
+
+    <section class="sgroup">
+      <h3>About</h3>
+      <div class="scard">
+        <div class="srow">
+          <div class="l"><b>STB Proxy</b><span>Web viewer</span></div>
+          <span class="sval">v{__APP_VERSION__}</span>
+        </div>
+      </div>
+    </section>
   </div>
-</div>
+</AppShell>

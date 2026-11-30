@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { untrack } from "svelte";
   import { attachStream, type StreamHandle } from "../lib/stream";
   import { tileStatus, type MultiviewTile } from "../lib/multiviewLogic";
@@ -96,12 +97,12 @@
       <Logo name={tile.channel.name} logo={tile.channel.logo} size={22} />
       {tile.channel.name}
     </div>
-    {#if audio}<div class="audiobadge">🔊 AUDIO</div>{/if}
+    {#if audio}<div class="audiobadge"><Icon name="volume" size={13} /> AUDIO</div>{/if}
 
     {#if status.kind === "tuner_busy"}
       <div class="statemsg">
         <div class="inner">
-          <div>⏳</div>
+          <div class="sicon"><Icon name="history" size={22} /></div>
           <h4>All tuners busy</h4>
           <p>No free tuner for this tile — STB-Proxy is at its limit.</p>
           <div class="btns">
@@ -113,7 +114,7 @@
     {:else if status.kind === "failed"}
       <div class="statemsg">
         <div class="inner">
-          <div>⚠</div>
+          <div class="sicon"><Icon name="info" size={22} /></div>
           <h4>Stream unreachable</h4>
           <p>Couldn't reach {tile.channel.name} on the proxy.</p>
           <div class="btns">
@@ -127,13 +128,16 @@
     <div class="tilechip">
       <button class="tbtn" onclick={act(onPick)}>Pick</button>
       <button class="tbtn" onclick={act(onSwap)}>Swap</button>
-      <button class="tbtn {audio ? 'rec' : ''}" title="Audio here" onclick={act(onAudio)}>🔊</button
+      <button class="tbtn {audio ? 'rec' : ''}" title="Audio here" onclick={act(onAudio)}
+        ><Icon name="volume" size={15} /></button
       >
-      <button class="tbtn" onclick={act(onRemove)}>✕</button>
+      <button class="tbtn" title="Remove" onclick={act(onRemove)}
+        ><Icon name="x" size={15} /></button
+      >
     </div>
   </div>
 {:else}
   <button class="mvtile empty tile{tile.slot}" onclick={() => onPick(tile.slot)}>
-    ＋ Add channel
+    <span class="addinner"><Icon name="plus" size={30} />Add a channel</span>
   </button>
 {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../components/Icon.svelte";
   import { onMount } from "svelte";
   import Logo from "../components/Logo.svelte";
   import MultiviewTile from "../components/MultiviewTile.svelte";
@@ -201,7 +202,13 @@
 
 <div class="multiview" bind:this={rootEl}>
   <div class="mvbar">
-    <button class="btn" onclick={() => navigate("/")}>‹ Channels</button>
+    <button
+      class="iconbtn"
+      title="Back"
+      onclick={() => (window.history.length > 1 ? window.history.back() : navigate("/"))}
+    >
+      <Icon name="back" />
+    </button>
     <div class="brand">Multiview</div>
     <div class="spacer"></div>
     {#if !phone}
@@ -213,7 +220,6 @@
         {/each}
       </div>
     {/if}
-    <button class="btn" onclick={() => navigate("/settings")}>Settings</button>
   </div>
 
   <div class="mvgrid {layoutClass}">
@@ -246,33 +252,36 @@
   >
     <div class="box">
       <div class="bh">Pick channel for tile #{pickSlot + 1}</div>
-      <div style="padding: 8px 10px 0">
-        <div class="search" style="margin: 0">
-          <span>⌕</span>
+      <div class="mvsearch">
+        <label class="searchbox">
+          <Icon name="search" size={18} />
           <input
             placeholder={pickMode === "genres" ? "Search all Genres…" : "Search all Blocks…"}
             bind:value={pickQuery}
           />
-        </div>
+        </label>
       </div>
-      <div class="chips" style="padding: 8px 10px">
+      <div class="chipbar mvchips">
         {#each CHANNEL_FILTERS as chip (chip.key)}
           <button
-            class="chip {chip.key !== 'ALL' ? 'fav' : ''} {pickFilter === chip.key ? 'on' : ''}"
+            class="chip"
+            class:on={pickFilter === chip.key}
             onclick={() => (pickFilter = chip.key)}
           >
-            {chip.label}
+            {#if chip.key !== "ALL"}<Icon name="star" size={13} />{/if}
+            {chip.label.replace("★ ", "")}
           </button>
         {/each}
       </div>
       {#if !pickSearching}
-        <div class="pickrail">
+        <div class="chipbar mvchips">
           {#each pickRail as entry (entry.name)}
             <button
-              class="railchip {pickBlock === entry.name ? 'on' : ''}"
+              class="chip"
+              class:on={pickBlock === entry.name}
               onclick={() => (pickBlock = entry.name)}
             >
-              {entry.name} <span>{entry.count}</span>
+              {entry.name}<span class="n">{entry.count}</span>
             </button>
           {/each}
         </div>
@@ -283,9 +292,11 @@
             <Logo name={channel.name} logo={channel.logo} size={40} />
             <div style="flex: 1">
               <div>
-                {channel.name}{#if channel.favourite}<span style="color: var(--star)"> ★</span>{/if}
+                {channel.name}{#if channel.favourite}<span class="star">
+                    <Icon name="star" size={12} /></span
+                  >{/if}
               </div>
-              <div style="font-size: 11px; color: var(--dim)">
+              <div class="rsubline">
                 CH {channel.number ?? "—"}{pickMode === "genres"
                   ? channel.genre
                     ? ` · ${channel.genre}`
@@ -294,7 +305,7 @@
                     ? ` · ${channel.blocks.join(", ")}`
                     : ""}
                 {#each channel.blockFavourites as block (block)}
-                  <span style="color: var(--star)"> ★ {block}</span>
+                  <span class="star"> <Icon name="star" size={11} /> {block}</span>
                 {/each}
               </div>
             </div>

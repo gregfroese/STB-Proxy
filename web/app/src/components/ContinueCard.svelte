@@ -6,6 +6,7 @@
   import { tick } from "svelte";
   import { continueLine, posterBadges } from "../lib/onDemandLogic";
   import type { OnDemandItem } from "../lib/types";
+  import Icon from "./Icon.svelte";
 
   let {
     item,
@@ -73,13 +74,16 @@
   >
     <div class="art">
       {#if showImage}
-        <img src={item.poster} alt="" loading="lazy" onerror={() => (broken = true)} />
+        <img class="bd" src={item.poster} alt="" loading="lazy" onerror={() => (broken = true)} />
+        <img class="thumb" src={item.poster} alt="" loading="lazy" />
       {/if}
       <span class="cwname">{item.name}</span>
+      <span class="play"><Icon name="play" size={22} /></span>
       {#if progress != null}
         <span class="prog"><i style="width: {progress * 100}%"></i></span>
       {/if}
     </div>
+    <div class="t">{item.name}</div>
     <div class="sub">{continueLine(item)}</div>
   </button>
   {#if onremove && !confirming}
@@ -89,14 +93,7 @@
       title="Remove from Continue watching"
       aria-label="Remove {item.name} from Continue watching"
     >
-      <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-        <path
-          d="M2 2l8 8M10 2l-8 8"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-        />
-      </svg>
+      <Icon name="x" size={14} />
     </button>
   {/if}
   {#if confirming}

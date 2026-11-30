@@ -251,3 +251,11 @@ export interface OnDemandSession {
   url: string;
   durationSec: number | null;
 }
+
+/** GET /api/guide/grid: many Channels' Programmes in one window (epoch seconds). */
+export interface GuideGrid {
+  from: number;
+  to: number;
+  loadedAt: number | null;
+  channels: GuideChannelProgrammes[];
+}

@@ -1,10 +1,14 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import ChannelTile from "../components/ChannelTile.svelte";
-  import Rail from "../components/Rail.svelte";
-  import { lineup, lineupError, lineupLoading, loadLineup, onDemandRevoked } from "../lib/lineup";
+  // Live TV: every channel as a live card (what's on, progress, what's next), grouped by
+  // Block or Genre through chips that stay at the top, with a favourites filter and a
+  // search across the whole lineup (channel name, number or what's on now).
+  import { onMount, tick } from "svelte";
+  import AppShell from "../components/AppShell.svelte";
+  import Icon from "../components/Icon.svelte";
+  import LiveCard from "../components/LiveCard.svelte";
+  import { epg, loadEpg } from "../lib/epg";
+  import { lineup, lineupError, lineupLoading, loadLineup } from "../lib/lineup";
   import { channelsNotice } from "../lib/onDemand";
-  import { onDemandShown } from "../lib/onDemandLogic";
   import {
     CHANNEL_FILTERS,
     applyChannelFilter,
@@ -18,16 +22,20 @@
     type ChannelFilter,
   } from "../lib/pickerLogic";
   import { groupMode } from "../lib/prefs";
-  import { navigate } from "../lib/router";
-  import { accountLabel, session } from "../lib/session";
+  import { navigate, route } from "../lib/router";
   import type { Channel } from "../lib/types";
+  import { scopeKeys, watchUrl } from "../lib/zapScope";
 
+  const initial = $route.query;
   let query = $state("");
-  let filter = $state<ChannelFilter>("ALL");
-  let activeBlock = $state<string | null>(null);
+  let filter = $state<ChannelFilter>(initial.get("filter") === "favourites" ? "FAVOURITES" : "ALL");
+  let activeBlock = $state<string | null>(initial.get("group"));
+  let searchEl = $state<HTMLInputElement | null>(null);
 
   onMount(() => {
     void loadLineup();
+    void loadEpg();
+    if (initial.get("search") === "1") void tick().then(() => searchEl?.focus());
   });
 
   const channels = $derived($lineup?.channels ?? []);
@@ -45,9 +53,22 @@
     }
   });
 
+  /** Channels matching the search by name/number, plus those airing a matching programme. */
+  function searchWithProgrammes(list: Channel[], text: string): Channel[] {
+    const byName = searchChannels(list, text);
+    const needle = text.trim().toLowerCase();
+    const seen = new Set(byName.map(channelKey));
+    const byShow = list.filter((channel) => {
+      if (seen.has(channelKey(channel)) || !channel.epgId) return false;
+      const title = $epg[channel.epgId]?.now?.title ?? "";
+      return title.toLowerCase().includes(needle);
+    });
+    return [...byName, ...byShow];
+  }
+
   const visible = $derived.by(() => {
     const base = searching
-      ? searchChannels(channels, query)
+      ? searchWithProgrammes(channels, query)
       : activeBlock != null
         ? channelsInGroup(mode, channels, activeBlock)
         : [];
@@ -66,98 +87,103 @@
   });
 
   function pick(channel: Channel) {
+    if (searching) {
+      navigate(watchUrl(channel, { kind: "list", keys: scopeKeys(visible), label: "Search" }));
+      return;
+    }
     const block = launchGroupFor(mode, channel, activeBlock);
-    navigate(
-      `/watch?portal=${encodeURIComponent(channel.portal)}&id=${encodeURIComponent(
-        channel.channelId,
-      )}&block=${encodeURIComponent(block)}`,
-    );
+    navigate(watchUrl(channel, { kind: "group", block, label: block }));
   }
 
-  const railEntries = $derived(
-    rail.map((entry) => ({
-      key: entry.name,
-      label: entry.name,
-      count: counts.get(entry.name) ?? 0,
-    })),
-  );
-
-  const label = $derived(accountLabel($session));
-  const showOnDemand = $derived(onDemandShown($lineup, $onDemandRevoked));
+  const favouriteCount = $derived(channels.filter((channel) => channel.favourite).length);
 </script>
 
-<div class="picker">
-  <div class="appbar">
-    <div class="brand">
-      Channels
-      <small>{label}</small>
-    </div>
-    <div class="spacer"></div>
-    <button class="btn" onclick={() => navigate("/guide")}>Guide</button>
-    {#if showOnDemand}
-      <button class="btn" onclick={() => navigate("/ondemand")}>On Demand</button>
-    {/if}
-    <button class="btn" onclick={() => navigate("/multiview")}>Multiview</button>
-    <button class="btn" onclick={() => navigate("/settings")}>Settings</button>
-  </div>
-
-  <div class="search">
-    <span>⌕</span>
-    <input
-      placeholder={mode === "genres" ? "Search all Genres…" : "Search all Blocks…"}
-      bind:value={query}
-    />
-  </div>
-
-  <div class="chips">
-    {#each CHANNEL_FILTERS as chip (chip.key)}
-      <button
-        class="chip {chip.key !== 'ALL' ? 'fav' : ''} {filter === chip.key ? 'on' : ''}"
-        onclick={() => (filter = chip.key)}
-      >
-        {chip.label}
-      </button>
-    {/each}
-  </div>
-
-  {#if $channelsNotice}
-    <div style="padding: 0 14px 10px">
-      <div class="notice noticerow">
-        <span>{$channelsNotice}</span>
-        <button class="btn" onclick={() => channelsNotice.set(null)}>OK</button>
+<AppShell active="live">
+  <div class="phead">
+    <div>
+      <h1>Live TV</h1>
+      <div class="sub">
+        {channels.length} channels{favouriteCount > 0 ? ` · ${favouriteCount} favourites` : ""}
       </div>
     </div>
-  {/if}
-
-  {#if $lineupError}
-    <div style="padding: 0 14px 10px">
-      <div class="error-banner">{$lineupError}</div>
-    </div>
-  {/if}
-
-  <div class="bwrap">
-    <Rail
-      entries={railEntries}
-      active={searching ? null : activeBlock}
-      onselect={(key) => {
-        activeBlock = key;
-        query = "";
-      }}
-    />
-    <div class="grid">
-      {#if $lineupLoading && !$lineup}
-        <div class="empty">Loading channels…</div>
-      {:else if channels.length === 0 && !$lineupError}
-        <div class="empty">This account has no channels.</div>
-      {:else if visible.length === 0}
-        <div class="empty">
-          {searching ? `No channels match “${query.trim()}”` : "No channels here."}
-        </div>
-      {:else}
-        {#each visible as channel (channelKey(channel))}
-          <ChannelTile {channel} {activeBlock} {mode} {searching} onpick={pick} />
+    <div class="tools">
+      <label class="searchbox">
+        <Icon name="search" size={18} />
+        <input
+          bind:this={searchEl}
+          placeholder="Search channels and what’s on"
+          bind:value={query}
+        />
+        {#if query}
+          <button class="clear" title="Clear" onclick={() => (query = "")}
+            ><Icon name="x" size={16} /></button
+          >
+        {/if}
+      </label>
+      <div class="seg" role="group" aria-label="Show">
+        {#each CHANNEL_FILTERS as chip (chip.key)}
+          <button class:on={filter === chip.key} onclick={() => (filter = chip.key)}>
+            {chip.key === "ALL" ? "All" : chip.key === "FAVOURITES" ? "Favourites" : "Block faves"}
+          </button>
         {/each}
+      </div>
+      {#if ($lineup?.blocks ?? []).length > 0}
+        <div class="seg" role="group" aria-label="Group channels by">
+          <button class:on={$groupMode === "blocks"} onclick={() => groupMode.set("blocks")}
+            >Blocks</button
+          >
+          <button class:on={$groupMode === "genres"} onclick={() => groupMode.set("genres")}
+            >Genres</button
+          >
+        </div>
       {/if}
     </div>
   </div>
-</div>
+
+  <div class="stickybar">
+    <div class="chipbar">
+      {#each rail as entry (entry.name)}
+        <button
+          class="chip"
+          class:on={!searching && activeBlock === entry.name}
+          onclick={() => {
+            activeBlock = entry.name;
+            query = "";
+          }}
+        >
+          {entry.name}<span class="n">{counts.get(entry.name) ?? 0}</span>
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  {#if $channelsNotice || $lineupError}
+    <div class="banners" style="padding-top:16px">
+      {#if $channelsNotice}
+        <div class="notice noticerow">
+          <span>{$channelsNotice}</span>
+          <button class="btn sm" onclick={() => channelsNotice.set(null)}>OK</button>
+        </div>
+      {/if}
+      {#if $lineupError}<div class="error-banner">{$lineupError}</div>{/if}
+    </div>
+  {/if}
+
+  <div class="cardgrid">
+    {#if $lineupLoading && !$lineup}
+      {#each [0, 1, 2, 3, 4, 5, 6, 7] as index (index)}<div class="livecard">
+          <div class="art skeleton"></div>
+        </div>{/each}
+    {:else if channels.length === 0 && !$lineupError}
+      <div class="empty">This account has no channels.</div>
+    {:else if visible.length === 0}
+      <div class="empty">
+        {searching ? `No channels match “${query.trim()}”` : "No channels here."}
+      </div>
+    {:else}
+      {#each visible as channel (channelKey(channel))}
+        <LiveCard {channel} onpick={pick} />
+      {/each}
+    {/if}
+  </div>
+</AppShell>
