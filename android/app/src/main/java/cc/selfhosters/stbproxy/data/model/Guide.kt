@@ -48,3 +48,24 @@ data class GuideChannelProgrammes(
     val channelId: String = "",
     val programmes: List<GuideProgramme> = emptyList(),
 )
+
+/** One Channel's programmes in a Guide grid window. */
+@Serializable
+data class GuideGridChannel(
+    val portal: String,
+    val channelId: String,
+    val programmes: List<GuideProgramme> = emptyList(),
+)
+
+/**
+ * Response of `GET /api/guide/grid`: the programmes overlapping [from, to) for each
+ * Channel asked for (all of the lineup when none). Channels with nothing in the window
+ * are left out.
+ */
+@Serializable
+data class GuideGrid(
+    val from: Long,
+    val to: Long,
+    val loadedAt: Double? = null,
+    val channels: List<GuideGridChannel> = emptyList(),
+)

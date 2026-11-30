@@ -203,7 +203,7 @@ fun PickerScreen(
                 if (visibleChannels.size == 1) "Last channel watched" else "Last ${visibleChannels.size} channels watched",
                 palette.muted,
                 12.sp,
-                modifier = Modifier.padding(horizontal = ScreenGutter, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = designSizes().gutter, vertical = 6.dp),
             )
         }
         if (state.credentialsUnverified) {
@@ -509,7 +509,7 @@ internal fun SearchField(
     TvEditable(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = ScreenGutter, vertical = 6.dp),
+            .padding(horizontal = designSizes().gutter, vertical = 6.dp),
         shape = shape,
         onEditingChange = onEditingChange,
     ) { hooks ->
@@ -579,7 +579,7 @@ private fun FilterRow(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = ScreenGutter, vertical = 2.dp),
+            .padding(horizontal = designSizes().gutter, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Clear vanishes once pressed: the remote's focus goes back to Recent, not the nav rail.
