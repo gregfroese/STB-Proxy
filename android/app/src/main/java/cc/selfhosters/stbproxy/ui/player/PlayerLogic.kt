@@ -142,7 +142,8 @@ fun zapList(
 
 /**
  * The ordered up/down list for a player launched under [scope] (ticket 07): a
- * [ZapScope.Group] re-derives from the lineup as today; a [ZapScope.Channels]
+ * [ZapScope.Group] re-derives from the lineup as today (keeping to its portal, when
+ * the portal filter launched it, plus [launched] should it be from another); a [ZapScope.Channels]
  * list maps its keys to the lineup, preserving order, and keeps [launched] even
  * when the set no longer holds it.
  */
@@ -152,7 +153,13 @@ fun scopeZapList(
     mode: GroupMode,
     launched: Channel?,
 ): List<Channel> = when (scope) {
-    is ZapScope.Group -> channelsInGroup(mode, channels, scope.block)
+    is ZapScope.Group -> if (scope.portal == null) {
+        channelsInGroup(mode, channels, scope.block)
+    } else {
+        // Only the filtered portal's channels, but never without the one launched.
+        channelsInGroup(mode, channels, scope.block)
+            .filter { it.portal == scope.portal || (launched != null && it.portal == launched.portal && it.channelId == launched.channelId) }
+    }
     is ZapScope.Channels -> {
         val byKey = channels.associateBy { "${it.portal}:${it.channelId}" }
         val seen = mutableSetOf<String>()

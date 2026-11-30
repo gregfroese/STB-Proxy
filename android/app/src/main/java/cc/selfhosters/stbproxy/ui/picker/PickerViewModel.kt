@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import cc.selfhosters.stbproxy.data.GroupMode
+import cc.selfhosters.stbproxy.data.PortalScreen
 import cc.selfhosters.stbproxy.data.SessionController
 import cc.selfhosters.stbproxy.data.SessionState
 import cc.selfhosters.stbproxy.data.ViewerPreferences
@@ -38,6 +39,8 @@ data class PickerUiState(
     val activeBlock: String? = null,
     val groupMode: GroupMode = GroupMode.BLOCKS,
     val filter: ChannelFilter = ChannelFilter.ALL,
+    /** The portal filter's saved choice (null = all); see [effectivePortal] for the one in force. */
+    val portalPref: String? = null,
     val error: String? = null,
     val accountLabel: String? = null,
     val credentialsUnverified: Boolean = false,
@@ -55,7 +58,12 @@ class PickerViewModel(
     private val viewerPreferences: ViewerPreferences,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(PickerUiState(groupMode = viewerPreferences.groupMode.value))
+    private val _state = MutableStateFlow(
+        PickerUiState(
+            groupMode = viewerPreferences.groupMode.value,
+            portalPref = viewerPreferences.portalFilter(PortalScreen.LIVE).value,
+        ),
+    )
     val state: StateFlow<PickerUiState> = _state.asStateFlow()
 
     init {
@@ -80,6 +88,12 @@ class PickerViewModel(
                 }
             }
         }
+    }
+
+    /** Keep the screen to one portal's channels (null for all), remembered on this device. */
+    fun onPortalChange(portal: String?) {
+        viewerPreferences.setPortalFilter(PortalScreen.LIVE, portal)
+        _state.update { it.copy(portalPref = portal) }
     }
 
     fun refresh() {

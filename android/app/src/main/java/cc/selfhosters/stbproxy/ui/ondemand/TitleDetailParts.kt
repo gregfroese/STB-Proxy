@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import cc.selfhosters.stbproxy.ui.common.Pill
+import cc.selfhosters.stbproxy.ui.common.PortalTag
 import cc.selfhosters.stbproxy.ui.common.ProgressBar
 import cc.selfhosters.stbproxy.ui.common.artBrush
 import cc.selfhosters.stbproxy.ui.common.focusLift
@@ -100,10 +101,9 @@ internal class TitleDetailActions(
 
 /**
  * A title's detail, shared by the TV preview pane ([tv]) and the phone detail page:
- * the poster, title, `originalName` and facts; the Play buttons (and a Movie's Download)
- * with the inline errors under them; a Series' Season chips, "Download Season N" and
- * Episodes; then the description, genre tags
- * (phone), credits and "From <portal>". [entry] goes on the main Play button (TV:
+ * the poster, kind and portal, title, `originalName` and facts; the Play buttons (and a
+ * Movie's Download) with the inline errors under them; a Series' Season chips, "Download
+ * Season N" and Episodes; then the description, genre tags (phone) and credits. [entry] goes on the main Play button (TV:
  * OK/→ on a row lands there).
  */
 @Composable
@@ -130,13 +130,16 @@ internal fun TitleDetailBody(
             )
             Spacer(Modifier.width(20.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Label(
-                    if (item.isSeries) "SERIES" else "MOVIE",
-                    Tokens.Accent,
-                    11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+                    Label(
+                        if (item.isSeries) "SERIES" else "MOVIE",
+                        Tokens.Accent,
+                        11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                    PortalTag(portalLabel(item))
+                }
                 Label(item.name, Tokens.Text1, if (tv) 30.sp else 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3)
                 detail?.originalName?.takeIf { it.isNotBlank() && it != item.name }?.let {
                     Label(it, Tokens.Text3, 12.sp, modifier = Modifier.padding(top = 2.dp))
@@ -169,9 +172,6 @@ internal fun TitleDetailBody(
                 Label(label, Tokens.Text3, 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(76.dp))
                 Label(value, Tokens.Text2, 12.sp)
             }
-        }
-        if (item.portalName.isNotBlank()) {
-            Label("From ${item.portalName}", Tokens.Text3, 11.sp, modifier = Modifier.padding(top = 14.dp))
         }
     }
 }

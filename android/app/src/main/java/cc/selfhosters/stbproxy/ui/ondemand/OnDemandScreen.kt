@@ -1,6 +1,7 @@
 package cc.selfhosters.stbproxy.ui.ondemand
 
 import cc.selfhosters.stbproxy.ui.common.PageHeader
+import cc.selfhosters.stbproxy.ui.common.PortalFilterChips
 import cc.selfhosters.stbproxy.ui.common.RoundIconButton
 import cc.selfhosters.stbproxy.ui.common.Shelf
 import cc.selfhosters.stbproxy.ui.common.LandscapeCard
@@ -83,13 +84,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /**
  * The On Demand destination (ticket 13, variant C). TV: three panes (categories with
  * Continue watching, a title list, a preview pane that follows focus). Phone: the top
- * screen of a drill-down (search, pills, Continue watching strip, category list);
- * [onOpenCategory] and [onOpenItem] push the category and detail screens. [onPlay]
- * opens the player with a session the TV pane's Play started (ticket 14 → 15).
+ * screen of a drill-down (search, portal filter, pills, Continue watching strip, category
+ * list); [onOpenCategory] and [onOpenItem] push the category and detail screens (the
+ * category kept to the filter's portal). [onPlay] opens the player with a session the
+ * TV pane's Play started (ticket 14 → 15).
  */
 @Composable
 fun OnDemandScreen(
-    onOpenCategory: (id: String, name: String) -> Unit,
+    onOpenCategory: (id: String, name: String, portal: String?) -> Unit,
     onOpenItem: (item: OnDemandItem, backLabel: String) -> Unit,
     onPlay: (OnDemandPlayStart) -> Unit,
     viewModel: OnDemandViewModel = viewModel(
@@ -98,6 +100,7 @@ fun OnDemandScreen(
             LocalAppContainer.current.sessionController,
             LocalAppContainer.current.onDemandChanges,
             overview = true,
+            preferences = LocalAppContainer.current.viewerPreferences,
         ),
     ),
 ) {
@@ -147,7 +150,7 @@ private fun TvOnDemand(viewModel: OnDemandViewModel) {
         runCatching { rail?.requestFocus() }
     }
 
-    val items = if (state.inContinue) state.continueItems.orEmpty() else list.items
+    val items = if (state.inContinue) state.shownContinue.orEmpty() else list.items
     val focusTarget = items.firstOrNull { itemKey(it) == focusKey }?.let(::itemKey)
         ?: items.firstOrNull()?.let(::itemKey)
     val shown = preview.item?.takeIf { p -> items.any { itemKey(it) == itemKey(p) } } ?: items.firstOrNull()
@@ -179,23 +182,35 @@ private fun TvOnDemand(viewModel: OnDemandViewModel) {
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 12.dp),
             )
-            val entries = categoryEntries(state.categories, state.continueItems?.size, state.allCount, state.portals.size)
-            LazyColumn(
+            val entries = categoryEntries(state.categories, state.shownContinue?.size, state.allCount, state.shownPortalCount)
+            // The portal filter heads the pane, inside it: ↑ from Continue watching reaches it.
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .focusProperties { onEnter = { runCatching { categoryFocus.requestFocus() } } }
                     .pane(),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(entries, key = { it.id }) { entry ->
-                    CategoryRow(
-                        entry = entry,
-                        selected = entry.id == state.selected,
-                        palette = palette,
-                        onClick = { viewModel.onSelect(entry.id) },
-                        modifier = if (entry.id == state.selected) Modifier.focusRequester(categoryFocus) else Modifier,
-                    )
+                PortalFilterChips(
+                    portals = state.portalOptions,
+                    selected = state.portal,
+                    onSelect = viewModel::onPortalChange,
+                    wrap = true,
+                    modifier = Modifier.padding(start = 16.dp, end = 10.dp, bottom = 10.dp),
+                )
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(entries, key = { it.id }) { entry ->
+                        CategoryRow(
+                            entry = entry,
+                            selected = entry.id == state.selected,
+                            palette = palette,
+                            onClick = { viewModel.onSelect(entry.id) },
+                            modifier = if (entry.id == state.selected) Modifier.focusRequester(categoryFocus) else Modifier,
+                        )
+                    }
                 }
             }
         }
@@ -220,7 +235,7 @@ private fun TvOnDemand(viewModel: OnDemandViewModel) {
                     modifier = Modifier.padding(horizontal = ScreenGutter, vertical = 2.dp),
                 )
                 state.categories.firstOrNull { it.id == state.selected }
-                    ?.let { categorySource(it, state.portals.size) }
+                    ?.let { categorySource(it, state.shownPortalCount) }
                     ?.let { Label(it, palette.muted, 11.sp, maxLines = 1, modifier = Modifier.padding(horizontal = ScreenGutter)) }
             }
             if (!state.inContinue) {
@@ -244,7 +259,7 @@ private fun TvOnDemand(viewModel: OnDemandViewModel) {
             }
             Box(modifier = Modifier.weight(1f)) {
                 when {
-                    state.inContinue && state.continueItems == null -> Centered { CircularProgressIndicator() }
+                    state.inContinue && state.shownContinue == null -> Centered { CircularProgressIndicator() }
                     state.inContinue && items.isEmpty() -> Centered { Label("Nothing in progress", palette.muted, 14.sp) }
                     !state.inContinue && list.total == null && list.error == null -> Centered { CircularProgressIndicator() }
                     !state.inContinue && list.total == 0 ->
@@ -416,7 +431,7 @@ private fun CategoryRow(
 @Composable
 private fun PhoneOnDemand(
     viewModel: OnDemandViewModel,
-    onOpenCategory: (id: String, name: String) -> Unit,
+    onOpenCategory: (id: String, name: String, portal: String?) -> Unit,
     onOpenItem: (item: OnDemandItem, backLabel: String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -439,6 +454,13 @@ private fun PhoneOnDemand(
             palette = palette,
             placeholder = "Search all titles…",
         )
+        PortalFilterChips(
+            portals = state.portalOptions,
+            selected = state.portal,
+            onSelect = viewModel::onPortalChange,
+            modifier = Modifier.padding(vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = designSizes().gutter),
+        )
         StatusPills(state.portals, palette)
         searchHint(state.query, state.categoryName())?.let {
             Label(it, palette.muted, 11.sp, modifier = Modifier.padding(horizontal = ScreenGutter, vertical = 2.dp))
@@ -459,7 +481,7 @@ private fun PhoneOnDemand(
                     Button(onClick = viewModel::refresh) { Text("Try again") }
                 }
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
-                    val continueItems = state.continueItems.orEmpty()
+                    val continueItems = state.shownContinue.orEmpty()
                     if (continueItems.isNotEmpty()) {
                         item(key = "__continue__") {
                             ContinueStrip(
@@ -470,9 +492,9 @@ private fun PhoneOnDemand(
                             )
                         }
                     }
-                    val entries = categoryEntries(state.categories, null, state.allCount, state.portals.size).drop(1)
+                    val entries = categoryEntries(state.categories, null, state.allCount, state.shownPortalCount).drop(1)
                     items(entries, key = { it.id }) { entry ->
-                        PhoneCategoryRow(entry, palette) { onOpenCategory(entry.id, entry.name) }
+                        PhoneCategoryRow(entry, palette) { onOpenCategory(entry.id, entry.name, state.portal) }
                     }
                 }
             }

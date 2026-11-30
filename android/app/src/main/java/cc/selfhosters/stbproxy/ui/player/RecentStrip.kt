@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.ui.common.focusRing
+import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import coil.compose.AsyncImage
 
 /** What the player's recent-channels strip shows and does. */
@@ -133,6 +134,13 @@ private fun RecentTile(channel: Channel, onClick: () -> Unit) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 4.dp),
+        )
+        Text(
+            text = portalLabel(channel),
+            color = Color(0xFFB8C0CC),
+            fontSize = 9.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

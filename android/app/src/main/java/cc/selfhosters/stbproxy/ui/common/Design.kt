@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -25,6 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -163,6 +167,75 @@ fun Pill(text: String, modifier: Modifier = Modifier, background: Color = Tokens
             .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
         Text(text, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1)
+    }
+}
+
+/**
+ * Which portal a channel or title comes from: a small, quiet tag in the secondary text
+ * colour. [onArt] darkens it for use over artwork. Nothing for a blank name.
+ */
+@Composable
+fun PortalTag(name: String, modifier: Modifier = Modifier, onArt: Boolean = false) {
+    if (name.isBlank()) return
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(if (onArt) Color(0xA6000000) else Tokens.Surface3)
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    ) {
+        Text(
+            name,
+            color = Tokens.Text2,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * The portal filter: "All portals" and a chip per portal, the [selected] one white.
+ * Shown only when there are two or more portals. [wrap] lays the chips out over
+ * several lines (a narrow pane) instead of one scrolling row.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PortalFilterChips(
+    portals: List<PortalOption>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+    wrap: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    if (!showPortalFilter(portals)) return
+    val chips: @Composable () -> Unit = { PortalChips(portals, selected, onSelect) }
+    if (wrap) {
+        FlowRow(
+            modifier = modifier.fillMaxWidth().padding(contentPadding),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) { chips() }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(contentPadding),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { chips() }
+    }
+}
+
+/** The portal filter's chips alone, for a row that already holds other chips. */
+@Composable
+fun PortalChips(portals: List<PortalOption>, selected: String?, onSelect: (String?) -> Unit) {
+    AppChip(label = ALL_PORTALS_LABEL, selected = selected == null, onClick = { onSelect(null) })
+    portals.forEach { portal ->
+        AppChip(label = portal.name, selected = portal.id == selected, onClick = { onSelect(portal.id) })
     }
 }
 
@@ -389,8 +462,8 @@ fun minutesLeft(nowNext: NowNext?, now: Instant = Instant.now()): String? {
 }
 
 /**
- * A live channel as a 16:9 card: logo on a gradient, LIVE badge, number, favourite
- * star, a red progress bar, the programme on now, the channel and minutes left, and
+ * A live channel as a 16:9 card: logo on a gradient, LIVE badge, number, its portal,
+ * favourite star, a red progress bar, the programme on now, the channel and minutes left, and
  * what's next.
  */
 @Composable
@@ -430,6 +503,13 @@ fun LiveChannelCard(
                     modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
                 )
             }
+            PortalTag(
+                channel.portalName.ifBlank { channel.portal },
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 8.dp, bottom = 8.dp, end = 30.dp),
+                onArt = true,
+            )
             if (channel.favourite) {
                 Icon(
                     Icons.Filled.Star,
@@ -473,7 +553,7 @@ fun LiveChannelCard(
     }
 }
 
-/** A recent channel as a circle with its name under it. */
+/** A recent channel as a circle with its name, and its portal, under it. */
 @Composable
 fun ChannelCircle(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val sizes = designSizes()
@@ -492,6 +572,14 @@ fun ChannelCircle(channel: Channel, onClick: () -> Unit, modifier: Modifier = Mo
             channel.name,
             color = Tokens.Text2,
             fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            channel.portalName.ifBlank { channel.portal },
+            color = Tokens.Text3,
+            fontSize = 10.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -527,7 +615,7 @@ fun TitleArt(poster: String?, name: String, modifier: Modifier = Modifier, showN
     }
 }
 
-/** An On Demand title as a 2:3 poster with SERIES / ✓ / progress badges and its facts below. */
+/** An On Demand title as a 2:3 poster with SERIES / ✓ / progress badges, and its facts and portal below. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PosterCard(
@@ -580,10 +668,11 @@ fun PosterCard(
         if (!facts.isNullOrBlank()) {
             Text(facts, color = Tokens.Text3, fontSize = sizes.cardMeta, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        PortalTag(item.portalName.ifBlank { item.portal }, Modifier.padding(top = 4.dp))
     }
 }
 
-/** A 16:9 Continue watching card: artwork, play glyph, progress, title and what's left. */
+/** A 16:9 Continue watching card: artwork, play glyph, progress, title, its portal and what's left. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LandscapeCard(
@@ -632,8 +721,11 @@ fun LandscapeCard(
         }
         Spacer(Modifier.height(8.dp))
         Text(item.name, color = Tokens.Text1, fontSize = sizes.cardTitle, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (subtitle.isNotBlank()) {
-            Text(subtitle, color = Tokens.Text3, fontSize = sizes.cardMeta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+            PortalTag(item.portalName.ifBlank { item.portal }, Modifier.padding(end = 6.dp))
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, color = Tokens.Text3, fontSize = sizes.cardMeta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

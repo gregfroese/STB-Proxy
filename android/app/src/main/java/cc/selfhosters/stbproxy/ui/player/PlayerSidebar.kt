@@ -42,7 +42,9 @@ import androidx.compose.ui.unit.sp
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.epg.Programme
 import cc.selfhosters.stbproxy.data.model.Channel
+import cc.selfhosters.stbproxy.ui.common.PortalTag
 import cc.selfhosters.stbproxy.ui.common.focusRing
+import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import java.time.Instant
 import java.time.ZoneId
 
@@ -104,13 +106,17 @@ private fun SidebarContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
         )
-        BasicLabel(
-            text = channel?.name ?: "—",
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicLabel(
+                text = channel?.name ?: "—",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            channel?.let { PortalTag(portalLabel(it), Modifier.padding(start = 8.dp)) }
+        }
 
         Spacer(Modifier.height(10.dp))
         SectionLabel("On now")
@@ -243,7 +249,7 @@ private fun ZapRow(
             BasicLabel(channel.name, scheme.onSurface, 13.sp, maxLines = 1)
             val nowTitle = resolveNowNext(nowNext, now)?.now?.title ?: "No guide data"
             BasicLabel(
-                "CH ${channel.number ?: "—"} · $nowTitle",
+                "CH ${channel.number ?: "—"} · ${portalLabel(channel)} · $nowTitle",
                 scheme.onSurfaceVariant,
                 11.sp,
                 maxLines = 1,

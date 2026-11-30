@@ -267,6 +267,22 @@ class PlayerLogicTest {
     }
 
     @Test
+    fun `a group scope from a portal filter walks only that portal's channels`() {
+        val backup = Channel(portal = "2", channelId = "1", name = "Backup News", url = "/play/2/1", blocks = listOf("News"))
+        val lineup = channels + backup
+        assertEquals(listOf(backup), scopeZapList(lineup, ZapScope.Group("News", "News", portal = "2"), GroupMode.BLOCKS, backup))
+        assertEquals(listOf(news1, news2, news3), scopeZapList(lineup, ZapScope.Group("News", "News", portal = "1"), GroupMode.BLOCKS, news1))
+        assertEquals(listOf(news1, news2, news3, backup), scopeZapList(lineup, ZapScope.Group("News", "News"), GroupMode.BLOCKS, news1))
+    }
+
+    @Test
+    fun `a portal group scope keeps the launched channel even from another portal`() {
+        val backup = Channel(portal = "2", channelId = "1", name = "Backup News", url = "/play/2/1", blocks = listOf("News"))
+        val lineup = channels + backup
+        assertEquals(listOf(news1, news2, news3, backup), scopeZapList(lineup, ZapScope.Group("News", "News", portal = "1"), GroupMode.BLOCKS, backup))
+    }
+
+    @Test
     fun `scope label falls back to the block for a group`() {
         assertEquals("News", scopeLabel(ZapScope.Group("News", "")))
         assertEquals("Search: x", scopeLabel(ZapScope.Channels(emptyList(), "Search: x")))

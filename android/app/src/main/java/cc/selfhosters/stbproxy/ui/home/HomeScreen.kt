@@ -69,6 +69,8 @@ import cc.selfhosters.stbproxy.ui.common.nowFraction
 import cc.selfhosters.stbproxy.ui.ondemand.continueSubtitle
 import cc.selfhosters.stbproxy.ui.ondemand.factsLine
 import cc.selfhosters.stbproxy.ui.ondemand.rowProgress
+import cc.selfhosters.stbproxy.ui.common.PortalTag
+import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import cc.selfhosters.stbproxy.ui.picker.rowKey
 import cc.selfhosters.stbproxy.ui.theme.Tokens
 import kotlinx.coroutines.delay
@@ -286,6 +288,7 @@ private fun Hero(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LiveBadge()
                 Spacer(Modifier.width(10.dp))
+                PortalTag(portalLabel(channel), Modifier.padding(end = 10.dp), onArt = true)
                 Text(
                     "ON ${channel.name.uppercase()}" + (channel.number?.let { " · CH $it" } ?: ""),
                     color = Tokens.Text2,

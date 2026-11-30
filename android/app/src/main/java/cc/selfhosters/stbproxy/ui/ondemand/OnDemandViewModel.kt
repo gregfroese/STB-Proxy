@@ -6,13 +6,17 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import cc.selfhosters.stbproxy.data.OnDemandChanges
+import cc.selfhosters.stbproxy.data.PortalScreen
 import cc.selfhosters.stbproxy.data.SessionController
 import cc.selfhosters.stbproxy.data.SessionState
+import cc.selfhosters.stbproxy.data.ViewerPreferences
 import cc.selfhosters.stbproxy.data.model.OnDemandCategory
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.model.OnDemandPortalStatus
 import cc.selfhosters.stbproxy.data.network.ApiClient
 import cc.selfhosters.stbproxy.data.network.ApiException
+import cc.selfhosters.stbproxy.ui.common.PortalOption
+import cc.selfhosters.stbproxy.ui.common.effectivePortal
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,9 +43,20 @@ data class OnDemandUiState(
     val search: String = "",
     val sort: OnDemandSort? = null,
     val accountLabel: String? = null,
+    /** The portal the screen keeps to (the filter's choice, once known to exist); null for all. */
+    val portal: String? = null,
 ) {
     val inContinue: Boolean get() = selected == CONTINUE_ID
-    val query: ListQuery get() = listQuery(selected, search, sort)
+    val query: ListQuery get() = listQuery(selected, search, sort, portal)
+
+    /** What the portal filter offers (it shows with two or more). */
+    val portalOptions: List<PortalOption> get() = onDemandPortals(portals)
+
+    /** Continue watching from the chosen portal only (the endpoint takes no `?portal=`). */
+    val shownContinue: List<OnDemandItem>? get() = continueItems?.let { itemsOfPortal(it, portal) }
+
+    /** How many portals the shown categories can come from (their source line needs two). */
+    val shownPortalCount: Int get() = if (portal != null) 1 else portals.size
 
     fun categoryName(id: String = selected): String = when (id) {
         ALL_ID -> "All"
@@ -60,6 +75,9 @@ data class OnDemandUiState(
  *
  * When a title's viewer state changes ([OnDemandChanges]: back from the player, Mark
  * watched), its row, the preview pane and Continue watching are refetched.
+ *
+ * The overview's portal filter is the device's saved choice ([preferences]), kept only
+ * while the server still lists that portal; a category screen gets its [portal] fixed.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnDemandViewModel(
@@ -68,6 +86,8 @@ class OnDemandViewModel(
     changes: OnDemandChanges,
     private val overview: Boolean,
     category: String = ALL_ID,
+    portal: String? = null,
+    private val preferences: ViewerPreferences? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -75,6 +95,7 @@ class OnDemandViewModel(
             selected = category,
             accountLabel = (session.state.value as? SessionState.LoggedIn)?.accountLabel,
             loading = overview,
+            portal = portal ?: preferences?.portalFilter(PortalScreen.ON_DEMAND)?.value,
         ),
     )
     val state: StateFlow<OnDemandUiState> = _state.asStateFlow()
@@ -121,25 +142,44 @@ class OnDemandViewModel(
         restartList()
     }
 
+    private var overviewJob: Job? = null
+
     private fun refreshOverview() {
         _state.update { it.copy(loading = true, error = null) }
-        viewModelScope.launch {
+        overviewJob?.cancel()
+        overviewJob = viewModelScope.launch {
             guarded(onError = { message -> _state.update { it.copy(loading = false, error = message) } }) {
-                val result = api.fetchOnDemandCategories()
+                val asked = _state.value.portal
+                var result = api.fetchOnDemandCategories(asked)
+                // A saved portal the server no longer lists (or the only one left) falls back to All.
+                val portal = effectivePortal(preferences?.portalFilter(PortalScreen.ON_DEMAND)?.value ?: asked, onDemandPortals(result.portals))
+                if (portal != asked) result = api.fetchOnDemandCategories(portal)
+                val before = _state.value
                 _state.update {
                     it.copy(
                         loading = false,
                         categories = result.categories,
                         portals = result.portals,
+                        portal = portal,
                         // A selected category that has gone falls back to All.
                         selected = it.selected.takeIf { id ->
                             id == ALL_ID || id == CONTINUE_ID || result.categories.any { c -> c.id == id }
                         } ?: ALL_ID,
                     )
                 }
+                if (_state.value.query != before.query) restartList()
             }
         }
         refreshContinue()
+    }
+
+    /** Keep On Demand to one portal's titles (null for all), remembered on this device. */
+    fun onPortalChange(portal: String?) {
+        if (portal == _state.value.portal) return
+        preferences?.setPortalFilter(PortalScreen.ON_DEMAND, portal)
+        _state.update { it.copy(portal = portal, allCount = null) }
+        restartList()
+        if (overview) refreshOverview()
     }
 
     /** Continue watching again (after playback, say). */
@@ -200,7 +240,7 @@ class OnDemandViewModel(
     }
 
     private fun newPager(query: ListQuery): TitlePager = TitlePager({ offset, limit ->
-        api.fetchOnDemandItems(query.category, query.q, query.sort?.param, offset, limit).also { page ->
+        api.fetchOnDemandItems(query.category, query.q, query.sort?.param, offset, limit, query.portal).also { page ->
             if (offset == 0 && query.category == null && query.q == null) {
                 _state.update { it.copy(allCount = page.total) }
             }
@@ -233,8 +273,10 @@ class OnDemandViewModel(
             changes: OnDemandChanges,
             overview: Boolean,
             category: String = ALL_ID,
+            portal: String? = null,
+            preferences: ViewerPreferences? = null,
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { OnDemandViewModel(api, session, changes, overview, category) }
+            initializer { OnDemandViewModel(api, session, changes, overview, category, portal, preferences) }
         }
     }
 }
