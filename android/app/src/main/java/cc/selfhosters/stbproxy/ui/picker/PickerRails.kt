@@ -150,6 +150,8 @@ internal fun PhoneBlockChips(
     palette: PickerPalette,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** With a count, an "All" chip leads (Live TV: [ALL_GROUPS], every group as a row). */
+    allCount: Int? = null,
 ) {
     LazyRow(
         modifier = modifier
@@ -167,6 +169,17 @@ internal fun PhoneBlockChips(
                     enabled = false,
                     palette = palette,
                     onClick = {},
+                )
+            }
+        } else if (allCount != null) {
+            item(key = "__all__") {
+                PhoneChip(
+                    label = "All $allCount",
+                    selected = activeBlock == ALL_GROUPS,
+                    dimmed = false,
+                    enabled = true,
+                    palette = palette,
+                    onClick = { onSelect(ALL_GROUPS) },
                 )
             }
         }

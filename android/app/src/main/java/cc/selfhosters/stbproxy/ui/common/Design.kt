@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -26,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -67,6 +72,10 @@ import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.di.LocalAppContainer
+import cc.selfhosters.stbproxy.ui.picker.portalLabel
+import cc.selfhosters.stbproxy.ui.picker.showTileHeadline
+import cc.selfhosters.stbproxy.ui.picker.showTileMeta
+import cc.selfhosters.stbproxy.ui.picker.timeLeftLabel
 import cc.selfhosters.stbproxy.ui.theme.Tokens
 import coil.compose.AsyncImage
 import java.time.Instant
@@ -132,7 +141,7 @@ fun rememberFocused() = remember { mutableStateOf(false) }
 
 /** A deterministic gradient for a name, standing in where there is no artwork. */
 fun artBrush(name: String): Brush {
-    val hue = (abs(name.hashCode()) % 360).toFloat()
+    val hue = nameHue(name)
     return Brush.linearGradient(
         listOf(
             Color.hsl(hue, 0.55f, 0.30f),
@@ -305,12 +314,14 @@ fun Shelf(
     title: String,
     modifier: Modifier = Modifier,
     onSeeAll: (() -> Unit)? = null,
+    state: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
     val sizes = designSizes()
     Column(modifier = modifier.fillMaxWidth()) {
         ShelfHeader(title, onSeeAll = onSeeAll)
         LazyRow(
+            state = state,
             contentPadding = PaddingValues(horizontal = sizes.gutter, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(sizes.rowGap),
             content = content,
@@ -454,20 +465,60 @@ fun nowFraction(nowNext: NowNext?, now: Instant = Instant.now()): Float? {
     return ((now.epochSecond - p.start.epochSecond).toFloat() / total).coerceIn(0f, 1f)
 }
 
-/** "12 min left" for the airing programme, or null. */
-fun minutesLeft(nowNext: NowNext?, now: Instant = Instant.now()): String? {
-    val stop = nowNext?.now?.stop ?: return null
-    val mins = ((stop.epochSecond - now.epochSecond) / 60).coerceAtLeast(0)
-    return "$mins min left"
+/** "12 min left" (or "1h 50m left") for the airing programme, or null. */
+fun minutesLeft(nowNext: NowNext?, now: Instant = Instant.now()): String? = timeLeftLabel(nowNext?.now?.stop, now)
+
+/**
+ * One line of card text: still, with an ellipsis, until the card is [focused]; then, if
+ * it does not fit, it scrolls by (a marquee) so it can be read whole. Text that fits
+ * never moves.
+ */
+@Composable
+fun CardText(
+    text: String,
+    focused: Boolean,
+    color: Color,
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier,
+    fontWeight: FontWeight? = null,
+) {
+    Text(
+        text,
+        color = color,
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        maxLines = 1,
+        softWrap = false,
+        overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
+        modifier = modifier.then(if (focused) Modifier.cardMarquee() else Modifier),
+    )
+}
+
+/** The focused-card marquee: a short pause, then round and round while focus stays. */
+fun Modifier.cardMarquee(): Modifier =
+    basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 700, repeatDelayMillis = 1500)
+
+/** A name's hue (0..360): the tint its art is drawn in. */
+fun nameHue(name: String): Float = (abs(name.hashCode()) % 360).toFloat()
+
+/** A show tile's art: a dark surface lit from the top-right corner in the channel's hue. */
+private fun Modifier.showTileArt(name: String): Modifier {
+    val tint = Color.hsl(nameHue(name), 0.5f, 0.32f).copy(alpha = 0.8f)
+    return drawBehind {
+        drawRect(Brush.linearGradient(listOf(Tokens.Surface3, Tokens.Surface1), Offset.Zero, Offset(size.width * 0.4f, size.height)))
+        drawRect(Brush.radialGradient(listOf(tint, Color.Transparent), Offset(size.width, 0f), size.width * 0.95f))
+    }
 }
 
 /**
- * A live channel as a 16:9 card: logo on a gradient, LIVE badge, number, its portal,
- * favourite star, a red progress bar, the programme on now, the channel and minutes left, and
- * what's next.
+ * A live channel as a show tile (`.scratch/live-tv-polish`, variant C): 16:9 art in the
+ * channel's tint with what's on now drawn big on it (the channel's name without guide
+ * data), the logo and number in the corner, the favourite star, a thin progress line;
+ * under it the channel's name, the time left and what's next, and its portal. No LIVE
+ * badge: everything here is live. Focused, lines that don't fit scroll by.
  */
 @Composable
-fun LiveChannelCard(
+fun ShowTile(
     channel: Channel,
     nowNext: NowNext?,
     onClick: () -> Unit,
@@ -476,81 +527,92 @@ fun LiveChannelCard(
     current: Boolean = false,
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
+    now: Instant = Instant.now(),
 ) {
     val sizes = designSizes()
+    val tv = isTvDevice()
     val shape = RoundedCornerShape(12.dp)
+    var focused by remember { mutableStateOf(false) }
+    val fraction = nowFraction(nowNext, now)
     Column(modifier = modifier.then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier)) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .focusLift(shape, onFocus = { if (it) onFocused() })
+                .focusLift(shape, onFocus = {
+                    focused = it
+                    if (it) onFocused()
+                })
                 .clip(shape)
-                .background(artBrush(channel.name))
+                .showTileArt(channel.name)
                 .then(if (current) Modifier.border(3.dp, Tokens.Accent, shape) else Modifier)
                 .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
         ) {
-            ChannelLogoTile(channel, maxWidth * 0.3f)
-            LiveBadge(Modifier.align(Alignment.TopStart).padding(8.dp))
-            channel.number?.let {
-                Text(
-                    it,
-                    color = Color.White.copy(alpha = 0.75f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
-                )
+            Row(
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChannelLogoTile(channel, if (tv) 28.dp else 30.dp, shape = RoundedCornerShape(7.dp))
+                channel.number?.let {
+                    Spacer(Modifier.width(7.dp))
+                    Text(it, color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
             }
-            PortalTag(
-                channel.portalName.ifBlank { channel.portal },
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 8.dp, bottom = 8.dp, end = 30.dp),
-                onArt = true,
-            )
             if (channel.favourite) {
                 Icon(
                     Icons.Filled.Star,
                     contentDescription = "Favourite",
                     tint = Tokens.Star,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(15.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(9.dp).size(15.dp),
+                )
+            }
+            ShowHeadline(
+                text = showTileHeadline(channel, nowNext),
+                focused = focused,
+                fontSize = if (tv) 16.sp else 17.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, end = 12.dp, bottom = 17.dp),
+            )
+            if (fraction != null) {
+                ProgressBar(
+                    fraction,
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                    color = Tokens.Text1,
                 )
             }
         }
         Spacer(Modifier.height(8.dp))
-        ProgressBar(nowFraction(nowNext) ?: 0f, color = Tokens.Live)
-        Spacer(Modifier.height(7.dp))
-        Text(
-            nowNext?.now?.title ?: channel.name,
-            color = Tokens.Text1,
-            fontSize = sizes.cardTitle,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            listOfNotNull(
-                if (nowNext?.now != null) channel.name else "No guide data",
-                minutesLeft(nowNext),
-            ).joinToString("  ·  "),
-            color = Tokens.Text3,
-            fontSize = sizes.cardMeta,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        nowNext?.next?.let { next ->
-            Text(
-                "Next ${clock(next.start)} · ${next.title}",
-                color = Tokens.Text3,
-                fontSize = sizes.cardMeta,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
+        CardText(channel.name, focused, Tokens.Text1, sizes.cardTitle, fontWeight = FontWeight.SemiBold)
+        CardText(showTileMeta(nowNext, now), focused, Tokens.Text3, sizes.cardMeta, Modifier.padding(top = 1.dp))
+        PortalTag(portalLabel(channel), Modifier.padding(top = 5.dp))
     }
+}
+
+/**
+ * The show on a tile's art: bold, two lines at most with an ellipsis; focused, a title
+ * that did not fit becomes one scrolling line.
+ */
+@Composable
+private fun ShowHeadline(text: String, focused: Boolean, fontSize: TextUnit, modifier: Modifier = Modifier) {
+    var overflows by remember(text) { mutableStateOf(false) }
+    val scrolling = focused && overflows
+    Text(
+        text,
+        color = Tokens.Text1,
+        fontSize = fontSize,
+        lineHeight = fontSize * 1.1f,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (-0.2).sp,
+        maxLines = if (scrolling) 1 else 2,
+        softWrap = !scrolling,
+        overflow = if (scrolling) TextOverflow.Clip else TextOverflow.Ellipsis,
+        onTextLayout = { if (!scrolling) overflows = it.hasVisualOverflow },
+        modifier = modifier.then(if (scrolling) Modifier.cardMarquee() else Modifier),
+    )
 }
 
 /** A recent channel as a circle with its name, and its portal, under it. */
@@ -631,13 +693,17 @@ fun PosterCard(
 ) {
     val sizes = designSizes()
     val shape = RoundedCornerShape(12.dp)
+    var focused by remember { mutableStateOf(false) }
     Column(modifier = modifier.then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())) {
         Box(
             modifier = Modifier
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .focusLift(shape, onFocus = { if (it) onFocused() })
+                .focusLift(shape, onFocus = {
+                    focused = it
+                    if (it) onFocused()
+                })
                 .clip(shape)
                 .then(
                     if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -664,7 +730,7 @@ fun PosterCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(item.name, color = Tokens.Text1, fontSize = sizes.cardTitle, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        CardText(item.name, focused, Tokens.Text1, sizes.cardTitle, fontWeight = FontWeight.SemiBold)
         if (!facts.isNullOrBlank()) {
             Text(facts, color = Tokens.Text3, fontSize = sizes.cardMeta, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -688,13 +754,17 @@ fun LandscapeCard(
 ) {
     val sizes = designSizes()
     val shape = RoundedCornerShape(12.dp)
+    var focused by remember { mutableStateOf(false) }
     Column(modifier = modifier.width(width)) {
         Box(
             modifier = Modifier
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .focusLift(shape, onFocus = { if (it) onFocused() })
+                .focusLift(shape, onFocus = {
+                    focused = it
+                    if (it) onFocused()
+                })
                 .clip(shape)
                 .then(
                     if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -720,7 +790,7 @@ fun LandscapeCard(
             progress?.let { ProgressBar(it, Modifier.align(Alignment.BottomCenter).padding(10.dp)) }
         }
         Spacer(Modifier.height(8.dp))
-        Text(item.name, color = Tokens.Text1, fontSize = sizes.cardTitle, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        CardText(item.name, focused, Tokens.Text1, sizes.cardTitle, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
             PortalTag(item.portalName.ifBlank { item.portal }, Modifier.padding(end = 6.dp))
             if (subtitle.isNotBlank()) {

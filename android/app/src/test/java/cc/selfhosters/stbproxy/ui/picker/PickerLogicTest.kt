@@ -205,12 +205,13 @@ class PickerLogicTest {
     }
 
     @Test
-    fun `the selected group falls back to the first when the rail loses it`() {
+    fun `the selected group falls back to All when the rail loses it`() {
         val rail = listOf(BlockEntry("News", 1), BlockEntry(OTHER_BLOCK, 1))
-        assertEquals("News", activeGroupIn(rail, "Kids"))
+        assertEquals(ALL_GROUPS, activeGroupIn(rail, "Kids"))
         assertEquals(OTHER_BLOCK, activeGroupIn(rail, OTHER_BLOCK))
-        assertEquals("News", activeGroupIn(rail, null))
-        assertEquals(null, activeGroupIn(emptyList(), "News"))
+        assertEquals(ALL_GROUPS, activeGroupIn(rail, null))
+        assertEquals(ALL_GROUPS, activeGroupIn(rail, ALL_GROUPS))
+        assertEquals(ALL_GROUPS, activeGroupIn(emptyList(), "News"))
     }
 
     @Test
