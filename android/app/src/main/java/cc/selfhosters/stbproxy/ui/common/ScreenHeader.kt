@@ -93,3 +93,31 @@ val MultiviewIcon: ImageVector = ImageVector.Builder(
         close()
     }
 }.build()
+
+/** A TV-set glyph for Live TV (outline screen plus antenna). */
+val LiveTvIcon: ImageVector = ImageVector.Builder(
+    name = "LiveTv",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).path(
+    stroke = SolidColor(Color.Black),
+    strokeLineWidth = 2f,
+    strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+    strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+) {
+    moveTo(5f, 6f)
+    horizontalLineTo(19f)
+    arcToRelative(2.5f, 2.5f, 0f, false, true, 2.5f, 2.5f)
+    verticalLineTo(16.5f)
+    arcToRelative(2.5f, 2.5f, 0f, false, true, -2.5f, 2.5f)
+    horizontalLineTo(5f)
+    arcToRelative(2.5f, 2.5f, 0f, false, true, -2.5f, -2.5f)
+    verticalLineTo(8.5f)
+    arcToRelative(2.5f, 2.5f, 0f, false, true, 2.5f, -2.5f)
+    close()
+    moveTo(8.5f, 2.5f)
+    lineTo(12f, 6f)
+    lineTo(15.5f, 2.5f)
+}.build()

@@ -24,8 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -57,7 +57,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import cc.selfhosters.stbproxy.R
 import cc.selfhosters.stbproxy.ui.common.MultiviewIcon
-import cc.selfhosters.stbproxy.ui.common.TvFocusColor
+import cc.selfhosters.stbproxy.ui.common.LiveTvIcon
+import cc.selfhosters.stbproxy.ui.theme.Tokens
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 /**
  * The app's top-level destinations. Every browse screen shows the
@@ -65,7 +68,8 @@ import cc.selfhosters.stbproxy.ui.common.TvFocusColor
  * Multiview opens full screen (like the player) and Back returns to where you were.
  */
 enum class Destination(val route: String, @StringRes val label: Int, val icon: ImageVector) {
-    CHANNELS(Routes.PICKER, R.string.nav_channels, Icons.AutoMirrored.Filled.List),
+    HOME(Routes.HOME, R.string.nav_home, Icons.Filled.Home),
+    CHANNELS(Routes.PICKER, R.string.nav_channels, LiveTvIcon),
     GUIDE(Routes.GUIDE, R.string.nav_guide, Icons.Filled.DateRange),
     ON_DEMAND(Routes.ON_DEMAND, R.string.nav_on_demand, Icons.Filled.PlayArrow),
     MULTIVIEW(Routes.MULTIVIEW, R.string.nav_multiview, MultiviewIcon),
@@ -78,9 +82,14 @@ enum class Destination(val route: String, @StringRes val label: Int, val icon: I
     }
 }
 
-/** The destinations the nav shows: On Demand only when the lineup offers it (ADR 0004). */
-fun visibleDestinations(onDemand: Boolean): List<Destination> =
-    Destination.entries.filter { it != Destination.ON_DEMAND || onDemand }
+/**
+ * The destinations the nav shows: On Demand only when the lineup offers it (ADR 0004).
+ * The phone bar leaves Multiview out (it opens from Home and the player); the TV rail has it.
+ */
+fun visibleDestinations(onDemand: Boolean, tv: Boolean): List<Destination> =
+    Destination.entries.filter {
+        (it != Destination.ON_DEMAND || onDemand) && (it != Destination.MULTIVIEW || tv)
+    }
 
 /** True when [route] is one of On Demand's screens and On Demand has gone: back to Channels. */
 fun leavesOnDemand(route: String?, onDemand: Boolean): Boolean =
@@ -143,15 +152,10 @@ private fun TvNavRail(
     var expanded by remember { mutableStateOf(false) }
     val width by animateDpAsState(if (expanded) RailExpanded else RailCollapsed, label = "rail")
     val requesters = remember { Destination.entries.associateWith { FocusRequester() } }
-    val colors = MaterialTheme.colorScheme
     val background = if (expanded) {
-        Brush.horizontalGradient(
-            0f to colors.surface,
-            0.75f to colors.surface,
-            1f to colors.surface.copy(alpha = 0.92f),
-        )
+        Brush.horizontalGradient(0f to Tokens.Bg, 0.7f to Tokens.Bg.copy(alpha = 0.97f), 1f to Tokens.Bg.copy(alpha = 0.85f))
     } else {
-        Brush.horizontalGradient(listOf(colors.background, colors.background))
+        Brush.horizontalGradient(0f to Tokens.Bg, 1f to Tokens.Bg.copy(alpha = 0.9f))
     }
 
     Column(
@@ -165,15 +169,8 @@ private fun TvNavRail(
             }
             .focusGroup()
             .padding(horizontal = 14.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_launcher_foreground),
-            contentDescription = null,
-            modifier = Modifier
-                .padding(bottom = 16.dp)
-                .size(48.dp),
-        )
         destinations.forEach { destination ->
             RailItem(
                 destination = destination,
@@ -183,7 +180,6 @@ private fun TvNavRail(
                 onClick = { onSelect(destination) },
             )
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -197,60 +193,73 @@ private fun RailItem(
 ) {
     var focused by remember { mutableStateOf(false) }
     val label = stringResource(destination.label)
-    val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(50)
     val tint = when {
-        focused -> colors.onPrimary
-        selected -> colors.primary
-        else -> colors.onSurfaceVariant
+        focused -> Color.Black
+        selected -> Tokens.Text1
+        else -> Tokens.Text3
     }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
             .clip(shape)
-            .background(
-                when {
-                    focused -> colors.primary
-                    selected -> colors.primary.copy(alpha = 0.16f)
-                    else -> Color.Transparent
-                },
-            )
-            .border(if (focused) 2.dp else 0.dp, if (focused) TvFocusColor else Color.Transparent, shape)
+            .background(if (focused) Tokens.Text1 else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(destination.icon, contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
+        Box(contentAlignment = Alignment.BottomCenter) {
+            Icon(destination.icon, contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
+            if (selected && !focused && !expanded) {
+                Box(
+                    Modifier
+                        .padding(top = 30.dp)
+                        .size(width = 14.dp, height = 3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Tokens.Accent),
+                )
+            }
+        }
         AnimatedVisibility(visible = expanded, enter = fadeIn(), exit = fadeOut()) {
             Text(
                 text = label,
                 color = tint,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(start = 16.dp),
+                modifier = Modifier.padding(start = 18.dp),
             )
         }
     }
 }
 
-/** Phone bottom navigation, shown on the browse screens. */
+/** Phone bottom navigation, shown on the browse screens: frosted, white when selected. */
 @Composable
 fun PhoneNavBar(
     current: Destination?,
     destinations: List<Destination>,
     onSelect: (Destination) -> Unit,
 ) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        destinations.forEach { destination ->
-            NavigationBarItem(
-                selected = destination == current,
-                onClick = { onSelect(destination) },
-                icon = { Icon(destination.icon, contentDescription = null) },
-                label = { Text(stringResource(destination.label), maxLines = 1) },
-            )
+    Column {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Tokens.Line))
+        NavigationBar(containerColor = Tokens.Bg.copy(alpha = 0.96f), tonalElevation = 0.dp) {
+            destinations.forEach { destination ->
+                NavigationBarItem(
+                    selected = destination == current,
+                    onClick = { onSelect(destination) },
+                    icon = { Icon(destination.icon, contentDescription = null) },
+                    label = { Text(stringResource(destination.label), maxLines = 1, fontWeight = FontWeight.SemiBold) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Tokens.Text1,
+                        selectedTextColor = Tokens.Text1,
+                        indicatorColor = Tokens.Glass,
+                        unselectedIconColor = Tokens.Text3,
+                        unselectedTextColor = Tokens.Text3,
+                    ),
+                )
+            }
         }
     }
 }
