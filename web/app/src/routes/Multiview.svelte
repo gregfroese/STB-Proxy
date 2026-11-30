@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
+  import PortalTag from "../components/PortalTag.svelte";
   import { onMount } from "svelte";
   import Logo from "../components/Logo.svelte";
   import MultiviewTile from "../components/MultiviewTile.svelte";
@@ -307,6 +308,7 @@
                 {#each channel.blockFavourites as block (block)}
                   <span class="star"> <Icon name="star" size={11} /> {block}</span>
                 {/each}
+                <PortalTag portal={channel.portal} name={channel.portalName} />
               </div>
             </div>
           </button>

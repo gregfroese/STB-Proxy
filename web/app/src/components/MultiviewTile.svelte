@@ -5,6 +5,7 @@
   import { tileStatus, type MultiviewTile } from "../lib/multiviewLogic";
   import type { PlaybackError } from "../lib/playerLogic";
   import Logo from "./Logo.svelte";
+  import PortalTag from "./PortalTag.svelte";
 
   let {
     tile,
@@ -96,6 +97,7 @@
     <div class="tagbadge">
       <Logo name={tile.channel.name} logo={tile.channel.logo} size={22} />
       {tile.channel.name}
+      <PortalTag portal={tile.channel.portal} name={tile.channel.portalName} />
     </div>
     {#if audio}<div class="audiobadge"><Icon name="volume" size={13} /> AUDIO</div>{/if}
 

@@ -3,6 +3,7 @@
   import Icon from "../components/Icon.svelte";
   import LiveCard from "../components/LiveCard.svelte";
   import Logo from "../components/Logo.svelte";
+  import PortalTag from "../components/PortalTag.svelte";
   import { epg, loadEpg } from "../lib/epg";
   import { formatTime, timeRange } from "../lib/format";
   import { lineup, loadLineup } from "../lib/lineup";
@@ -385,7 +386,10 @@
           <Logo name={channel.name} logo={channel.logo} size={40} />
           <div class="who">
             <b>{channel.name}</b>
-            <span>{channel.number ? `CH ${channel.number} · ` : ""}{scopeLabel}</span>
+            <span
+              >{channel.number ? `CH ${channel.number} · ` : ""}{scopeLabel}
+              <PortalTag portal={channel.portal} name={channel.portalName} /></span
+            >
           </div>
         {:else}
           <div class="who"><b>{$lineup ? "Channel not found" : "Loading…"}</b></div>

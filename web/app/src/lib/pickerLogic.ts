@@ -49,6 +49,21 @@ export function groupRail(mode: GroupMode, blocks: string[], channels: Channel[]
   return mode === "genres" ? genreRail(channels) : blockRail(blocks, channels);
 }
 
+/**
+ * The rail while the viewer keeps to one portal (`channels` already narrowed to it): only
+ * the Blocks or Genres with something from that portal. With every portal (null) it's the
+ * plain rail.
+ */
+export function portalGroupRail(
+  mode: GroupMode,
+  blocks: string[],
+  channels: Channel[],
+  portal: string | null,
+): BlockEntry[] {
+  const rail = groupRail(mode, blocks, channels);
+  return portal == null ? rail : rail.filter((entry) => entry.count > 0);
+}
+
 /** Channels belonging to [group], interpreted by [mode]. */
 export function channelsInGroup(mode: GroupMode, channels: Channel[], group: string): Channel[] {
   if (mode === "blocks") return channelsInBlock(channels, group);

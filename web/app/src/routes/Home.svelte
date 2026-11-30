@@ -9,6 +9,7 @@
   import Icon from "../components/Icon.svelte";
   import LiveCard from "../components/LiveCard.svelte";
   import Logo from "../components/Logo.svelte";
+  import PortalTag from "../components/PortalTag.svelte";
   import OnDemandShelf from "../components/OnDemandShelf.svelte";
   import Shelf from "../components/Shelf.svelte";
   import { clock } from "../lib/clock";
@@ -96,6 +97,7 @@
         <div class="eyebrow">
           <span class="badge-live">LIVE</span>
           <span>On {featured.name}{featured.number ? ` · CH ${featured.number}` : ""}</span>
+          <PortalTag portal={featured.portal} name={featured.portalName} onart />
         </div>
         <h1>{featuredInfo.now.title}</h1>
         <div class="liveprog">

@@ -4,6 +4,7 @@
   import { posterBadges } from "../lib/onDemandLogic";
   import type { OnDemandItem } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import PortalTag from "./PortalTag.svelte";
 
   let { item, onpick }: { item: OnDemandItem; onpick: (item: OnDemandItem) => void } = $props();
 
@@ -31,6 +32,6 @@
     {#if item.year != null}<span>{item.year}</span>{/if}
     {#if item.rating != null}<span class="star"><Icon name="star" size={11} /> {item.rating}</span
       >{/if}
-    <span class="src">{item.portalName}</span>
+    <PortalTag portal={item.portal} name={item.portalName} />
   </div>
 </button>

@@ -18,6 +18,7 @@
   import type { Channel, GuideProgramme } from "../lib/types";
   import Icon from "./Icon.svelte";
   import Logo from "./Logo.svelte";
+  import PortalTag from "./PortalTag.svelte";
 
   let {
     channels,
@@ -142,6 +143,7 @@
           <span class="gchtext">
             {#if channel.number}<span class="n">{channel.number}</span>{/if}
             <span class="nm">{channel.name}</span>
+            <PortalTag portal={channel.portal} name={channel.portalName} />
           </span>
           <span class="gplay"><Icon name="play" size={14} /></span>
         </button>
@@ -189,6 +191,7 @@
     <div class="gpophead">
       <Logo name={open.channel.name} logo={open.channel.logo} size={30} />
       <span>{open.channel.name}{open.channel.number ? ` · CH ${open.channel.number}` : ""}</span>
+      <PortalTag portal={open.channel.portal} name={open.channel.portalName} />
       {#if live}<span class="badge-live">LIVE</span>{/if}
     </div>
     <h3>{p.title}</h3>

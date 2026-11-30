@@ -102,6 +102,8 @@ export interface ItemsQuery {
   q: string;
   /** null = the server's default: Recently added, or best match for a search. */
   sort: OnDemandSort | null;
+  /** Keep to this portal (its id); absent or null = every portal. */
+  portal?: string | null;
 }
 
 /** The browse screen's state: an ItemsQuery, plus whether All shows a grid, not shelves. */
@@ -182,6 +184,7 @@ export function itemsPath(query: ItemsQuery, offset: number, limit = PAGE_SIZE):
   const term = searchTerm(query.q);
   if (term) params.set("q", term);
   if (query.sort) params.set("sort", query.sort);
+  if (query.portal) params.set("portal", query.portal);
   params.set("offset", String(offset));
   params.set("limit", String(limit));
   return `/api/ondemand/items?${params.toString()}`;
@@ -204,9 +207,14 @@ export type Shelf =
 
 /**
  * The shelves on All: Continue watching (only when it has something), Recently added, then
- * one per category in rail order. Each list shelf carries the request for its 20 items.
+ * one per category in rail order. Each list shelf carries the request for its 20 items,
+ * kept to `portal` when the viewer chose one.
  */
-export function allShelves(continueItems: OnDemandItem[], categories: OnDemandCategory[]): Shelf[] {
+export function allShelves(
+  continueItems: OnDemandItem[],
+  categories: OnDemandCategory[],
+  portal: string | null = null,
+): Shelf[] {
   const shelves: Shelf[] = [];
   if (continueItems.length > 0) {
     shelves.push({ key: "continue", title: "Continue watching", kind: "continue" });
@@ -215,7 +223,7 @@ export function allShelves(continueItems: OnDemandItem[], categories: OnDemandCa
     key: "recent",
     title: "Recently added",
     kind: "recent",
-    path: itemsPath({ category: "", q: "", sort: null }, 0, SHELF_SIZE),
+    path: itemsPath({ category: "", q: "", sort: null, portal }, 0, SHELF_SIZE),
   });
   for (const category of categories) {
     shelves.push({
@@ -224,7 +232,7 @@ export function allShelves(continueItems: OnDemandItem[], categories: OnDemandCa
       kind: "category",
       category: category.id,
       count: category.count,
-      path: itemsPath({ category: category.id, q: "", sort: null }, 0, SHELF_SIZE),
+      path: itemsPath({ category: category.id, q: "", sort: null, portal }, 0, SHELF_SIZE),
     });
   }
   return shelves;
