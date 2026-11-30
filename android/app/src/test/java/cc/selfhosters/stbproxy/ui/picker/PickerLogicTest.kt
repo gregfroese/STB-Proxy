@@ -2,6 +2,7 @@ package cc.selfhosters.stbproxy.ui.picker
 
 import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.model.Channel
+import cc.selfhosters.stbproxy.ui.common.PortalOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -148,5 +149,73 @@ class PickerLogicTest {
         assertEquals("Sports", launchGroupFor(GroupMode.GENRES, gSports, "News"))
         assertEquals(OTHER_BLOCK, launchGroupFor(GroupMode.GENRES, gNone, null))
         assertEquals("Sports", launchGroupFor(GroupMode.BLOCKS, multi, "Kids"))
+    }
+
+    // ---- portal filter ----
+
+    private val backupNews = Channel(
+        portal = "2", portalName = "Backup", channelId = "9", name = "Backup News", url = "/play/2/9",
+        genre = "News", blocks = listOf("News"),
+    )
+    private val backupMovie = Channel(
+        portal = "2", portalName = "Backup", channelId = "10", name = "Film Four", url = "/play/2/10",
+        genre = "Movies", blocks = emptyList(),
+    )
+    private val mixed = channels.map { it.copy(portalName = "Main") } + listOf(backupNews, backupMovie)
+
+    @Test
+    fun `the lineup's portals come in lineup order`() {
+        assertEquals(
+            listOf(PortalOption("1", "Main"), PortalOption("2", "Backup")),
+            lineupPortals(mixed),
+        )
+    }
+
+    @Test
+    fun `a portal keeps only its channels, none keeps them all`() {
+        assertEquals(listOf(backupNews, backupMovie), channelsOfPortal(mixed, "2"))
+        assertEquals(mixed, channelsOfPortal(mixed, null))
+    }
+
+    @Test
+    fun `with a portal chosen the block rail drops blocks with nothing from it`() {
+        val blocks = listOf("Entertainment", "Kids", "News", "Sports")
+        val rail = portalGroupRail(GroupMode.BLOCKS, blocks, mixed, "2")
+        assertEquals(listOf(BlockEntry("News", 1), BlockEntry(OTHER_BLOCK, 1)), rail)
+    }
+
+    @Test
+    fun `with all portals the block rail is unchanged`() {
+        val blocks = listOf("Entertainment", "Kids", "News", "Sports", "Empty")
+        assertEquals(blockRail(blocks, mixed), portalGroupRail(GroupMode.BLOCKS, blocks, mixed, null))
+    }
+
+    @Test
+    fun `the genre rail counts only the chosen portal's channels`() {
+        val withGenres = mixed.map { if (it.portal == "1") it.copy(genre = "News") else it }
+        assertEquals(
+            listOf(BlockEntry("Movies", 1), BlockEntry("News", 1)),
+            portalGroupRail(GroupMode.GENRES, emptyList(), withGenres, "2"),
+        )
+    }
+
+    @Test
+    fun `search over the filtered channels finds only that portal's`() {
+        assertEquals(listOf(backupNews), searchChannels(channelsOfPortal(mixed, "2"), "news"))
+    }
+
+    @Test
+    fun `the selected group falls back to the first when the rail loses it`() {
+        val rail = listOf(BlockEntry("News", 1), BlockEntry(OTHER_BLOCK, 1))
+        assertEquals("News", activeGroupIn(rail, "Kids"))
+        assertEquals(OTHER_BLOCK, activeGroupIn(rail, OTHER_BLOCK))
+        assertEquals("News", activeGroupIn(rail, null))
+        assertEquals(null, activeGroupIn(emptyList(), "News"))
+    }
+
+    @Test
+    fun `a channel's portal tag is its portal's name, else its id`() {
+        assertEquals("Backup", portalLabel(backupNews))
+        assertEquals("1", portalLabel(kids))
     }
 }

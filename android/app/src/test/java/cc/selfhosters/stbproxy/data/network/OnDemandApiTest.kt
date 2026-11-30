@@ -89,6 +89,22 @@ class OnDemandApiTest {
     }
 
     @Test
+    fun `a portal filter is sent as portal on categories and items`() = runBlocking {
+        respond(200, """{"categories": [], "portals": []}""")
+        respond(200, """{"items": [], "total": 0}""")
+        respond(200, """{"items": [], "total": 0}""")
+        api().fetchOnDemandCategories(portal = "p 2")
+        api().fetchOnDemandItems(category = "drama", q = null, sort = "added", offset = 0, limit = 40, portal = "p 2")
+        api().fetchOnDemandItems(category = null, q = null, sort = null, offset = 0, limit = 40)
+
+        assertEquals("p 2", server.takeRequest().requestUrl!!.queryParameter("portal"))
+        val items = server.takeRequest().requestUrl!!
+        assertEquals("p 2", items.queryParameter("portal"))
+        assertEquals("drama", items.queryParameter("category"))
+        assertNull(server.takeRequest().requestUrl!!.queryParameter("portal"))
+    }
+
+    @Test
     fun `list items decode with progress, upNext and ids sent as numbers`() = runBlocking {
         respond(
             200,

@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.model.OnDemandPortalStatus
 import cc.selfhosters.stbproxy.di.LocalAppContainer
+import cc.selfhosters.stbproxy.ui.common.PortalTag
 import cc.selfhosters.stbproxy.ui.common.ScreenGutter
 import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.picker.PickerPalette
@@ -108,8 +109,8 @@ internal fun Poster(
 }
 
 /**
- * One title as a list row: a thumbnail, the title, then the facts (or, in Continue
- * watching, what's left), a thin progress line and the Series / ✓ badges.
+ * One title as a list row: a thumbnail, the title, then its portal and the facts (or,
+ * in Continue watching, what's left), a thin progress line and the Series / ✓ badges.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -160,13 +161,15 @@ internal fun TitleRow(
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Label(item.name, Tokens.Text1, 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Label(
-                if (continueRow) continueSubtitle(item) else factsLine(item),
-                Tokens.Text3,
-                11.sp,
-                maxLines = 1,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                PortalTag(portalLabel(item), Modifier.padding(end = 6.dp))
+                Label(
+                    if (continueRow) continueSubtitle(item) else factsLine(item),
+                    Tokens.Text3,
+                    11.sp,
+                    maxLines = 1,
+                )
+            }
             if (fraction != null) {
                 ProgressLine(fraction, palette, Modifier.padding(top = 4.dp))
             }

@@ -78,6 +78,7 @@ import cc.selfhosters.stbproxy.ui.common.VideoSurface
 import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.common.rememberAutoHideControls
 import cc.selfhosters.stbproxy.ui.picker.ChannelPickerOverlay
+import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import cc.selfhosters.stbproxy.ui.player.PlaybackError
 import cc.selfhosters.stbproxy.ui.player.buildStreamPlayer
 import cc.selfhosters.stbproxy.ui.player.classifyPlaybackException
@@ -663,9 +664,10 @@ private fun ChannelTag(channel: Channel) {
             channel.name,
             Color.White,
             11.sp,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f, fill = false),
             maxLines = 1,
         )
+        Label(portalLabel(channel), Color(0xB3FFFFFF), 10.sp, maxLines = 1)
     }
 }
 

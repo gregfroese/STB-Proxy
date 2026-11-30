@@ -31,6 +31,8 @@ import cc.selfhosters.stbproxy.ui.common.ChannelLogoTile
 import cc.selfhosters.stbproxy.ui.common.LiveBadge
 import cc.selfhosters.stbproxy.ui.common.LiveChannelCard
 import cc.selfhosters.stbproxy.ui.common.Pill
+import cc.selfhosters.stbproxy.ui.common.PortalTag
+import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import cc.selfhosters.stbproxy.ui.common.ProgressBar
 import cc.selfhosters.stbproxy.ui.common.clock
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
@@ -40,7 +42,7 @@ import cc.selfhosters.stbproxy.ui.theme.Tokens
 
 /**
  * The player's top bar while its controls show: a gradient over the picture with the
- * channel's logo, LIVE (or BUFFERING / CONNECTING), the channel and scope, what's on
+ * channel's logo, LIVE (or BUFFERING / CONNECTING), its portal, the channel and scope, what's on
  * and how far through it is. [endInset] keeps it clear of the buttons on the right.
  */
 @Composable
@@ -72,6 +74,7 @@ internal fun PlayerInfoBar(
                         playing -> LiveBadge()
                         else -> Pill("CONNECTING")
                     }
+                    PortalTag(portalLabel(channel), onArt = true)
                     Text(
                         listOfNotNull(channel.number?.let { "CH $it" }, channel.name, state.scopeLabel.takeIf { it.isNotBlank() })
                             .joinToString("  ·  "),

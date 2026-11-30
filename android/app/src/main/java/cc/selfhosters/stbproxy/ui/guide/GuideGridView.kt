@@ -59,7 +59,9 @@ import cc.selfhosters.stbproxy.data.model.GuideProgramme
 import cc.selfhosters.stbproxy.ui.common.ChannelLogoTile
 import cc.selfhosters.stbproxy.ui.common.LiveBadge
 import cc.selfhosters.stbproxy.ui.common.PillButton
+import cc.selfhosters.stbproxy.ui.common.PortalTag
 import cc.selfhosters.stbproxy.ui.common.ProgressBar
+import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import cc.selfhosters.stbproxy.ui.common.designSizes
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.theme.Tokens
@@ -233,12 +235,31 @@ private fun GridRow(
                 .padding(start = leading, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ChannelLogoTile(channel, if (isTv) 38.dp else 40.dp)
             if (isTv) {
+                ChannelLogoTile(channel, 38.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    channel.number?.let { Text(it, color = Tokens.Text3, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        channel.number?.let {
+                            Text(it, color = Tokens.Text3, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 6.dp))
+                        }
+                        PortalTag(portalLabel(channel))
+                    }
                     Text(channel.name, color = Tokens.Text1, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                // Phone: just the logo, with the portal under it.
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ChannelLogoTile(channel, 40.dp)
+                    Text(
+                        portalLabel(channel),
+                        color = Tokens.Text3,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
             }
         }
@@ -384,7 +405,7 @@ private fun ProgrammeDetails(
                 ChannelLogoTile(channel, 32.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    listOfNotNull(channel.name, channel.number?.let { "CH $it" }).joinToString(" · "),
+                    listOfNotNull(channel.name, channel.number?.let { "CH $it" }, portalLabel(channel)).joinToString(" · "),
                     color = Tokens.Text2,
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f),

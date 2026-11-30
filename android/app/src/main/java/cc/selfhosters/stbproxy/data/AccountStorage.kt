@@ -37,6 +37,10 @@ interface AccountStorage {
     /** One Account's recently watched channels, as [encodeRecent] writes them. */
     fun readRecentChannels(account: String): String?
     fun writeRecentChannels(account: String, encoded: String?)
+
+    /** The portal a screen's portal filter keeps to (a [PortalScreen]'s key); null for all. */
+    fun readPortalFilter(screen: String): String?
+    fun writePortalFilter(screen: String, portal: String?)
 }
 
 /**
@@ -125,6 +129,16 @@ class AndroidAccountStorage(context: Context) : AccountStorage {
             if (encoded.isNullOrEmpty()) remove(recentKey(account)) else putString(recentKey(account), encoded)
         }.apply()
     }
+
+    override fun readPortalFilter(screen: String): String? = prefs.getString(portalFilterKey(screen), null)
+
+    override fun writePortalFilter(screen: String, portal: String?) {
+        prefs.edit().apply {
+            if (portal.isNullOrEmpty()) remove(portalFilterKey(screen)) else putString(portalFilterKey(screen), portal)
+        }.apply()
+    }
+
+    private fun portalFilterKey(screen: String): String = "portal_filter:$screen"
 
     private fun passwordKey(username: String): String = "password:$username"
 

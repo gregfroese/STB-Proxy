@@ -37,5 +37,12 @@ class FakeAccountStorage(
         if (encoded == null) recent.remove(account) else recent[account] = encoded
     }
 
+    private val portalFilters = mutableMapOf<String, String>()
+
+    override fun readPortalFilter(screen: String): String? = portalFilters[screen]
+    override fun writePortalFilter(screen: String, portal: String?) {
+        if (portal == null) portalFilters.remove(screen) else portalFilters[screen] = portal
+    }
+
     fun passwordCount(): Int = passwords.size
 }

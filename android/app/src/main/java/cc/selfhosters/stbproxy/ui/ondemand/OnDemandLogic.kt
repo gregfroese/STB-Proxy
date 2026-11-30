@@ -6,6 +6,8 @@ import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.model.OnDemandPortalStatus
 import cc.selfhosters.stbproxy.data.model.OnDemandProgress
 import cc.selfhosters.stbproxy.data.network.ApiException
+import cc.selfhosters.stbproxy.ui.common.PortalOption
+import cc.selfhosters.stbproxy.ui.common.distinctPortals
 import kotlin.math.roundToInt
 
 /*
@@ -39,22 +41,38 @@ enum class OnDemandSort(val param: String, val label: String) {
     RATING("rating", "Rating"),
 }
 
-/** What one title list asks `/items` for. */
+/** What one title list asks `/items` for; [portal] keeps it to one portal's titles. */
 data class ListQuery(
     val category: String?,
     val q: String?,
     val sort: OnDemandSort?,
+    val portal: String? = null,
 ) {
     /** The chip shown selected: Recently added while browsing, none for best match. */
     val shownSort: OnDemandSort? get() = sort ?: if (q == null) OnDemandSort.ADDED else null
 }
 
-/** The query for a category, the search box's text and the chosen sort (null = default). */
-fun listQuery(category: String?, search: String, sort: OnDemandSort?): ListQuery = ListQuery(
+/**
+ * The query for a category, the search box's text, the chosen sort (null = default) and
+ * the portal filter's portal (null = all).
+ */
+fun listQuery(category: String?, search: String, sort: OnDemandSort?, portal: String? = null): ListQuery = ListQuery(
     category = category?.takeIf { it != ALL_ID && it != CONTINUE_ID },
     q = search.trim().takeIf { it.length >= MIN_SEARCH_LENGTH },
     sort = sort,
+    portal = portal,
 )
+
+/** The portals with On Demand, in the server's order: what the portal filter offers. */
+fun onDemandPortals(statuses: List<OnDemandPortalStatus>): List<PortalOption> =
+    distinctPortals(statuses.map { it.portal to it.name })
+
+/** The titles from [portal]; all of them when it is null (Continue watching has no `?portal=`). */
+fun itemsOfPortal(items: List<OnDemandItem>, portal: String?): List<OnDemandItem> =
+    if (portal == null) items else items.filter { it.portal == portal }
+
+/** A title's portal name for its tag, falling back to the portal's id. */
+fun portalLabel(item: OnDemandItem): String = item.portalName.ifBlank { item.portal }
 
 /** "Best match first · in Drama" while searching, else null. */
 fun searchHint(query: ListQuery, categoryName: String): String? =
@@ -77,11 +95,10 @@ fun footerText(loaded: Int, total: Int): String = when {
     else -> "$total titles"
 }
 
-/** "1995 · ★ 8.3 · Main". */
+/** "1995 · ★ 8.3" (the portal shows as its own tag beside it). */
 fun factsLine(item: OnDemandItem): String = listOfNotNull(
     item.year?.toString(),
     item.rating?.let { "★ ${ratingText(it)}" },
-    item.portalName.takeIf { it.isNotBlank() },
 ).joinToString(" · ")
 
 /** 8.3 stays 8.3; 7.0 reads 7. */

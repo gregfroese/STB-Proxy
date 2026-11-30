@@ -70,6 +70,8 @@ data class OnDemandPlayerState(
     val seasonNumber: Int? = null,
     /** A Movie's "year · n min". */
     val facts: String? = null,
+    /** The portal the title comes from (its name), once looked up. */
+    val portalName: String? = null,
     val description: String? = null,
     /** A one-off message (the idle restart's 503); [OnDemandPlayerController.toastShown] clears it. */
     val toast: String? = null,
@@ -383,6 +385,7 @@ class OnDemandPlayerController(
                             facts = listOfNotNull(detail.year?.toString(), detail.durationMin?.let { m -> "$m min" })
                                 .joinToString(" · ").ifEmpty { null },
                             description = detail.description,
+                            portalName = detail.portalName.ifBlank { detail.portal },
                         )
                     }
                 }
@@ -402,7 +405,13 @@ class OnDemandPlayerController(
         val seasons = detail.seasons
         val index = seasons.indexOfFirst { it.id == key.seasonId }
         val season = seasons.getOrNull(index)
-        _state.update { it.copy(seasonNumber = season?.number, description = detail.description) }
+        _state.update {
+            it.copy(
+                seasonNumber = season?.number,
+                description = detail.description,
+                portalName = detail.portalName.ifBlank { detail.portal },
+            )
+        }
         if (season == null) return
         val item = OnDemandItem(portal = detail.portal, id = detail.id, kind = OnDemandItem.SERIES, name = detail.name)
         val rows = episodeRows(item, season, episodesOf(key, season), upNext = null)
