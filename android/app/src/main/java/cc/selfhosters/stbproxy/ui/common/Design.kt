@@ -196,10 +196,20 @@ fun ProgressBar(
 fun ShelfHeader(title: String, modifier: Modifier = Modifier, onSeeAll: (() -> Unit)? = null) {
     val sizes = designSizes()
     Row(
-        modifier = modifier.padding(start = sizes.gutter, end = sizes.gutter, bottom = 8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = sizes.gutter, end = sizes.gutter, bottom = 8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        Text(title, fontSize = sizes.shelfTitle, fontWeight = FontWeight.Bold, color = Tokens.Text1, maxLines = 1)
+        Text(
+            title,
+            fontSize = sizes.shelfTitle,
+            fontWeight = FontWeight.Bold,
+            color = Tokens.Text1,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         if (onSeeAll != null && !isTvDevice()) {
             Text(
                 "See all ›",

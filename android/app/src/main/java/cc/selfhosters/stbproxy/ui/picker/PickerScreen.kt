@@ -358,7 +358,7 @@ internal fun PickerList(
     }
     val sizes = designSizes()
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = if (isTv) 200.dp else 260.dp),
+        columns = GridCells.Adaptive(minSize = if (isTv) 200.dp else 160.dp),
         modifier = modifier.focusGroup(),
         contentPadding = PaddingValues(horizontal = sizes.gutter, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),

@@ -1,5 +1,12 @@
 package cc.selfhosters.stbproxy.ui.ondemand
 
+import cc.selfhosters.stbproxy.ui.common.PageHeader
+import cc.selfhosters.stbproxy.ui.common.RoundIconButton
+import cc.selfhosters.stbproxy.ui.common.Shelf
+import cc.selfhosters.stbproxy.ui.common.LandscapeCard
+import cc.selfhosters.stbproxy.ui.common.designSizes
+import cc.selfhosters.stbproxy.ui.common.artBrush
+import androidx.compose.foundation.layout.Spacer
 import cc.selfhosters.stbproxy.ui.theme.Tokens
 import androidx.compose.foundation.layout.size
 import androidx.activity.compose.BackHandler
@@ -423,8 +430,8 @@ private fun PhoneOnDemand(
             .background(palette.background)
             .safeDrawingPadding(),
     ) {
-        ScreenHeader(title = "On Demand", subtitle = state.accountLabel) {
-            HeaderAction(Icons.Filled.Refresh, "Refresh", viewModel::refresh)
+        PageHeader(title = "On Demand", subtitle = state.accountLabel) {
+            RoundIconButton(Icons.Filled.Refresh, "Refresh", viewModel::refresh)
         }
         SearchField(
             query = state.search,
@@ -494,48 +501,45 @@ private fun ContinueStrip(
             onDismiss = { removing = null },
         )
     }
-    Column(modifier = Modifier.padding(vertical = 6.dp)) {
-        Label(
-            "Continue watching",
-            palette.onSurface,
-            15.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = ScreenGutter, vertical = 4.dp),
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = ScreenGutter),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(items, key = ::itemKey) { item ->
-                TitleRow(
-                    item = item,
-                    palette = palette,
-                    continueRow = true,
-                    selected = false,
-                    onClick = { onOpen(item) },
-                    onLongClick = { removing = item },
-                    modifier = Modifier.width(250.dp),
-                )
-            }
+    Shelf("Continue watching", modifier = Modifier.padding(top = 14.dp, bottom = 10.dp)) {
+        items(items, key = ::itemKey) { item ->
+            LandscapeCard(
+                item = item,
+                subtitle = continueSubtitle(item),
+                progress = rowProgress(item),
+                onClick = { onOpen(item) },
+                onLongClick = { removing = item },
+            )
         }
     }
 }
 
 @Composable
 private fun PhoneCategoryRow(entry: CategoryEntry, palette: PickerPalette, onClick: () -> Unit) {
+    val gutter = designSizes().gutter
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = gutter, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Tokens.Surface1)
             .clickable(onClick = onClick)
-            .padding(horizontal = ScreenGutter, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            Modifier
+                .size(width = 6.dp, height = 28.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(artBrush(entry.name)),
+        )
+        Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Label(entry.name, palette.onSurface, 15.sp, maxLines = 2)
-            entry.source?.let { Label(it, palette.muted, 11.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp)) }
+            Label(entry.name, Tokens.Text1, 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+            entry.source?.let { Label(it, Tokens.Text3, 11.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp)) }
         }
-        entry.count?.let { Label(it.toString(), palette.muted, 12.sp, modifier = Modifier.padding(start = 8.dp)) }
-        Label("›", palette.muted, 18.sp, modifier = Modifier.padding(start = 10.dp))
+        entry.count?.let { Label("$it titles", Tokens.Text3, 12.sp, modifier = Modifier.padding(start = 8.dp)) }
+        Label("›", Tokens.Text3, 20.sp, modifier = Modifier.padding(start = 10.dp))
     }
 }
 
