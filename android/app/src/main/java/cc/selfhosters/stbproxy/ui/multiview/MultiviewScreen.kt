@@ -489,13 +489,13 @@ private fun TileCell(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .border(3.dp, Color(0xFFFFD34D), shape)
+                        .border(3.dp, Color(0xFFFFFFFF), shape)
                         .background(Color(0x33000000)),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     Label(
                         "SWAP: tap another Tile",
-                        Color(0xFFFFD34D),
+                        Color(0xFFFFFFFF),
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -891,7 +891,7 @@ private fun Label(
     BasicText(
         text = text,
         modifier = modifier,
-        style = TextStyle(color = color, fontSize = fontSize, fontWeight = font),
+        style = TextStyle(color = color, fontSize = fontSize, fontWeight = font, fontFamily = cc.selfhosters.stbproxy.ui.theme.Inter),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )

@@ -1,5 +1,9 @@
 package cc.selfhosters.stbproxy.ui.picker
 
+import cc.selfhosters.stbproxy.ui.common.AppChip
+import cc.selfhosters.stbproxy.ui.common.designSizes
+import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -151,8 +155,8 @@ internal fun PhoneBlockChips(
         modifier = modifier
             .fillMaxWidth()
             .focusGroup(),
-        contentPadding = PaddingValues(horizontal = ScreenGutter, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        contentPadding = PaddingValues(horizontal = designSizes().gutter, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (searching) {
             item(key = "__results__") {
@@ -189,25 +193,11 @@ private fun PhoneChip(
     palette: PickerPalette,
     onClick: () -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(20.dp)
-    val background = if (selected) palette.accent.copy(alpha = 0.22f) else palette.surfaceVariant
     val alpha = if (dimmed) 0.38f else 1f
-
-    Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(background)
-            .border(1.dp, if (focused) palette.focus else palette.surfaceVariant, shape)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        M3Text(
-            text = label,
-            color = palette.onSurface.copy(alpha = alpha),
-            fontSize = 12.sp,
-            maxLines = 1,
-        )
-    }
+    AppChip(
+        label = label,
+        selected = selected,
+        onClick = { if (enabled) onClick() },
+        modifier = Modifier.graphicsLayer { this.alpha = alpha },
+    )
 }

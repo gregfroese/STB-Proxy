@@ -45,8 +45,30 @@ import cc.selfhosters.stbproxy.data.model.OnDemandDownloadBrief
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.picker.PickerPalette
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import cc.selfhosters.stbproxy.ui.common.Pill
+import cc.selfhosters.stbproxy.ui.common.ProgressBar
+import cc.selfhosters.stbproxy.ui.common.artBrush
+import cc.selfhosters.stbproxy.ui.common.focusLift
+import cc.selfhosters.stbproxy.ui.theme.Tokens
 
-private val WatchedGreen = Color(0xFF6FCF97)
 
 /**
  * Follows the shown title's downloads (every 15 s while one is queued or running) for
@@ -98,15 +120,31 @@ internal fun TitleDetailBody(
     val detail = state.detail?.takeIf { state.key == itemKey(item) }
     val shown = if (state.key == itemKey(item)) state else TitleDetailState(item = item)
     Column(modifier = modifier) {
-        Row {
-            Poster(item.poster, item.name, posterWidth, palette)
-            Spacer(Modifier.width(16.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Poster(
+                item.poster,
+                item.name,
+                posterWidth,
+                palette,
+                modifier = Modifier.shadow(16.dp, RoundedCornerShape(12.dp), clip = false),
+            )
+            Spacer(Modifier.width(20.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Label(item.name, palette.onSurface, 22.sp, fontWeight = FontWeight.Medium)
+                Label(
+                    if (item.isSeries) "SERIES" else "MOVIE",
+                    Tokens.Accent,
+                    11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                Label(item.name, Tokens.Text1, if (tv) 30.sp else 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3)
                 detail?.originalName?.takeIf { it.isNotBlank() && it != item.name }?.let {
-                    Label(it, palette.muted, 12.sp)
+                    Label(it, Tokens.Text3, 12.sp, modifier = Modifier.padding(top = 2.dp))
                 }
-                Label(detailFacts(item, detail), palette.muted, 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Label(detailFacts(item, detail), Tokens.Text2, 13.sp, modifier = Modifier.padding(top = 8.dp))
+                rowProgress(item)?.let {
+                    ProgressBar(it, Modifier.padding(top = 10.dp).width(180.dp))
+                }
             }
         }
 
@@ -123,17 +161,17 @@ internal fun TitleDetailBody(
         }
 
         detail?.description?.takeIf { it.isNotBlank() }?.let {
-            Label(it, palette.onSurface, 13.sp, modifier = Modifier.padding(top = 16.dp))
+            Label(it, Tokens.Text2, 14.sp, modifier = Modifier.padding(top = 18.dp))
         }
         if (!tv) detail?.genres?.let { GenreTags(it, palette, Modifier.padding(top = 10.dp)) }
         detail?.let { credits(it) }?.forEach { (label, value) ->
             Row(modifier = Modifier.padding(top = 6.dp)) {
-                Label(label, palette.muted, 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(70.dp))
-                Label(value, palette.onSurface, 12.sp)
+                Label(label, Tokens.Text3, 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(76.dp))
+                Label(value, Tokens.Text2, 12.sp)
             }
         }
         if (item.portalName.isNotBlank()) {
-            Label("From ${item.portalName}", palette.muted, 11.sp, modifier = Modifier.padding(top = 12.dp))
+            Label("From ${item.portalName}", Tokens.Text3, 11.sp, modifier = Modifier.padding(top = 14.dp))
         }
     }
 }
@@ -142,9 +180,9 @@ internal fun TitleDetailBody(
 internal const val REMOVE_LABEL = "Remove…"
 
 /**
- * The Play buttons. TV: one row (Play, Start over, Mark watched, Download, Cancel
- * download), the Series' note beside them. Phone: a full-width Play/Resume, then Start
- * over and Mark watched, then Download and Cancel download.
+ * The Play buttons: a white Play/Resume pill, then round icon buttons with captions
+ * (Start over, Mark watched, Download / Cancel download, Remove…). TV keeps them on
+ * one row; the phone puts Play full width above them.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -166,21 +204,22 @@ private fun PlayActions(
             palette = palette,
             onClick = { actions.onPlay(buttons.primary.choice) },
             modifier = m.then(if (entry != null) Modifier.focusRequester(entry) else Modifier),
+            icon = Icons.Filled.PlayArrow,
         )
     }
     val secondary = @Composable {
         buttons.startOver?.let {
-            ActionButton(it.label, false, true, false, palette, { actions.onPlay(it.choice) })
+            RoundAction(Icons.Filled.Refresh, it.label, enabled = true, busy = false, onClick = { actions.onPlay(it.choice) })
         }
         buttons.watchedToggle?.let {
-            ActionButton(
-                it,
-                primary = false,
+            val watched = it == watchedToggleText(true)
+            RoundAction(
+                if (watched) Icons.Filled.CheckCircle else Icons.Filled.Check,
+                if (watched) "Watched" else it,
                 enabled = true,
                 busy = false,
-                palette = palette,
                 onClick = actions.onToggleWatched,
-                color = if (it == watchedToggleText(true)) WatchedGreen else null,
+                color = if (watched) Tokens.Ok else null,
             )
         }
     }
@@ -188,7 +227,7 @@ private fun PlayActions(
     var removing by remember { mutableStateOf(false) }
     val remove = @Composable {
         if (removable.isNotEmpty()) {
-            ActionButton(REMOVE_LABEL, false, true, false, palette, { removing = true })
+            RoundAction(Icons.Filled.Delete, "Remove", enabled = true, busy = false, onClick = { removing = true })
         }
     }
     val item = state.item
@@ -205,19 +244,19 @@ private fun PlayActions(
     val downloadFocus = remember { FocusRequester() }
     val downloads = @Composable {
         download?.let {
-            ActionButton(
+            val done = state.detail?.download?.status == OnDemandDownloadBrief.DONE
+            RoundAction(
+                if (done) Icons.Filled.CheckCircle else DownloadIcon,
                 it.label,
-                primary = false,
                 enabled = it.canStart,
                 busy = state.downloadBusy,
-                palette = palette,
                 onClick = actions.onDownload,
                 modifier = Modifier.focusRequester(downloadFocus),
-                color = if (state.detail?.download?.status == OnDemandDownloadBrief.DONE) WatchedGreen else null,
+                color = if (done) Tokens.Ok else null,
             )
         }
         if (download != null && state.canCancelMovieDownload) {
-            ActionButton(CANCEL_DOWNLOAD, false, !state.downloadBusy, false, palette, {
+            RoundAction(Icons.Filled.Close, CANCEL_DOWNLOAD, enabled = !state.downloadBusy, busy = false, onClick = {
                 // TV: Cancel download goes away once it works; keep focus on the Download button.
                 runCatching { downloadFocus.requestFocus() }
                 actions.onCancelDownload()
@@ -225,39 +264,33 @@ private fun PlayActions(
         }
     }
     val note = @Composable { m: Modifier ->
-        buttons.note?.let { Label(it, palette.muted, 12.sp, maxLines = 2, modifier = m) }
+        buttons.note?.let { Label(it, Tokens.Text3, 12.sp, maxLines = 2, modifier = m) }
     }
     if (tv) {
-        FlowRow(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            primary(Modifier)
-            secondary()
-            downloads()
-            remove()
-            note(Modifier)
+        Column(modifier = modifier) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.Top,
+            ) {
+                primary(Modifier.padding(top = 2.dp))
+                secondary()
+                downloads()
+                remove()
+            }
+            note(Modifier.padding(top = 4.dp))
         }
     } else {
-        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             primary(Modifier.fillMaxWidth())
             note(Modifier)
-            if (buttons.startOver != null || buttons.watchedToggle != null || removable.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    secondary()
-                    remove()
-                }
-            }
-            if (download != null) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) { downloads() }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                secondary()
+                downloads()
+                remove()
             }
         }
     }
@@ -273,36 +306,81 @@ private fun ActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     color: Color? = null,
+    icon: ImageVector? = null,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = CircleShape
+    val fg = color ?: if (primary) Color(0xFF0A0A0A) else Tokens.Text1
     Box(
         modifier = modifier
+            .focusLift(shape, scale = 1.05f)
             .clip(shape)
-            .background(if (primary) palette.accent else palette.surfaceVariant)
-            .focusRing(shape)
+            .background(if (primary) Tokens.Text1 else Tokens.GlassStrong)
             // Stays focusable while it can't start yet, so TV focus has somewhere to land.
             .clickable(onClick = { if (enabled && !busy) onClick() })
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .heightIn(min = 46.dp)
+            .padding(horizontal = 24.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (busy) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 2.dp,
-                    color = if (primary) palette.background else palette.onSurface,
-                )
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = fg)
+                Spacer(Modifier.width(10.dp))
+            } else if (icon != null) {
+                Icon(icon, contentDescription = null, tint = fg.copy(alpha = if (enabled) 1f else 0.5f), modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
             }
             Label(
-                label,
-                (color ?: if (primary) palette.background else palette.onSurface)
-                    .copy(alpha = if (enabled) 1f else 0.5f),
-                14.sp,
-                fontWeight = if (primary) FontWeight.Medium else null,
+                // The icon stands in for a leading "▶" in the label.
+                if (icon != null) label.removePrefix("▶").trimStart() else label,
+                fg.copy(alpha = if (enabled) 1f else 0.5f),
+                15.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
         }
+    }
+}
+
+/** A round icon button with its caption underneath (Prime / Netflix style). */
+@Composable
+private fun RoundAction(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    busy: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color? = null,
+) {
+    val tint = (color ?: Tokens.Text1).copy(alpha = if (enabled) 1f else 0.45f)
+    Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = modifier
+                .size(48.dp)
+                .focusLift(CircleShape, scale = 1.1f)
+                .clip(CircleShape)
+                .background(Tokens.GlassStrong)
+                .border(1.dp, Tokens.Line2, CircleShape)
+                // Stays focusable while it can't start yet, so TV focus has somewhere to land.
+                .clickable(onClickLabel = label, onClick = { if (enabled && !busy) onClick() }),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Tokens.Text1)
+            } else {
+                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+            }
+        }
+        Text(
+            label,
+            color = color ?: Tokens.Text2,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 
@@ -323,7 +401,7 @@ internal fun InlineError(text: String, palette: PickerPalette, onRetry: (() -> U
 }
 
 /**
- * Season chips (opening on Up next's Season), "Download Season N" when downloads are
+ * Season tabs (opening on Up next's Season), "Download Season N" when downloads are
  * on, then the chosen Season's Episodes.
  */
 @Composable
@@ -334,32 +412,48 @@ private fun SeasonsAndEpisodes(
     modifier: Modifier = Modifier,
 ) {
     val seasons = state.detail?.seasons.orEmpty()
-    // TV: Down from any chip lands on "Download Season N" (a chip far right has it out of line).
+    // TV: Down from any tab lands on "Download Season N" (a tab far right has it out of line).
     val seasonDownloadFocus = remember { FocusRequester() }
     val hasSeasonDownload = state.seasonDownload != null
     Column(modifier = modifier) {
+        Label("Episodes", Tokens.Text1, 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
         LazyRow(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind { drawRect(Tokens.Line, Offset(0f, size.height - 1f), Size(size.width, 1f)) },
             contentPadding = PaddingValues(vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(seasons, key = { it.id }) { season ->
                 val selected = season.id == state.seasonId
-                val shape = RoundedCornerShape(20.dp)
-                Box(
+                var focused by remember { mutableStateOf(false) }
+                Column(
                     modifier = Modifier
-                        .clip(shape)
-                        .background(if (selected) palette.accent else palette.surfaceVariant)
                         .focusProperties { if (hasSeasonDownload) down = seasonDownloadFocus }
-                        .focusRing(shape)
+                        .onFocusChanged { focused = it.isFocused }
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (focused) Tokens.Text1 else Color.Transparent)
                         .clickable { actions.onSeason(season.id) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Label(
                         season.name?.takeIf { it.isNotBlank() } ?: "Season ${season.number ?: (seasons.indexOf(season) + 1)}",
-                        if (selected) palette.background else palette.onSurface,
-                        12.sp,
+                        when {
+                            focused -> Color(0xFF0A0A0A)
+                            selected -> Tokens.Text1
+                            else -> Tokens.Text3
+                        },
+                        15.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
+                    )
+                    Box(
+                        Modifier
+                            .padding(top = 6.dp)
+                            .size(width = 28.dp, height = 3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (selected) Tokens.Accent else Color.Transparent),
                     )
                 }
             }
@@ -373,9 +467,10 @@ private fun SeasonsAndEpisodes(
                 palette = palette,
                 onClick = actions.onDownloadSeason,
                 modifier = Modifier
-                    .padding(top = 10.dp)
+                    .padding(top = 12.dp)
                     .focusRequester(seasonDownloadFocus),
-                color = if (button.label == SEASON_DOWNLOADED) WatchedGreen else null,
+                color = if (button.label == SEASON_DOWNLOADED) Tokens.Ok else null,
+                icon = if (button.label == SEASON_DOWNLOADED) Icons.Filled.CheckCircle else DownloadIcon,
             )
             state.downloadError?.let { InlineError(it, palette, null, Modifier.padding(top = 10.dp)) }
         }
@@ -389,63 +484,79 @@ private fun SeasonsAndEpisodes(
                     .padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
-            rows.isEmpty() -> Label("No Episodes", palette.muted, 13.sp, modifier = Modifier.padding(top = 10.dp))
+            rows.isEmpty() -> Label("No Episodes", Tokens.Text3, 13.sp, modifier = Modifier.padding(top = 10.dp))
             else -> Column(
                 modifier = Modifier.padding(top = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                rows.forEach { row -> EpisodeRowView(row, palette) { actions.onPlay(row.choice) } }
+                rows.forEach { row -> EpisodeRowView(row, state.item?.name.orEmpty()) { actions.onPlay(row.choice) } }
             }
         }
     }
 }
 
 /**
- * One Episode: number, name, "✓ Watched" / "mm:ss in" and its download status
- * ("Downloading 42%"), a thin bar and the Up next badge.
+ * One Episode: a 16:9 tile with its number (and progress), the name,
+ * "✓ Watched" / "mm:ss in", its download status ("Downloading 42%") and the Up next badge.
  */
 @Composable
-private fun EpisodeRowView(row: EpisodeRow, palette: PickerPalette, onClick: () -> Unit) {
+private fun EpisodeRowView(row: EpisodeRow, seriesName: String, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(if (row.upNext) palette.accent.copy(alpha = 0.14f) else palette.surface)
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) palette.focus else palette.surfaceVariant,
-                shape = shape,
-            )
             .onFocusChanged { focused = it.isFocused }
+            .clip(shape)
+            .background(
+                when {
+                    focused -> Tokens.Surface3
+                    row.upNext -> Tokens.Accent.copy(alpha = 0.10f)
+                    else -> Color.Transparent
+                },
+            )
+            .border(if (focused) 2.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Label(row.number, palette.muted, 14.sp, modifier = Modifier.width(30.dp))
+        Box(
+            modifier = Modifier
+                .size(width = 112.dp, height = 63.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(artBrush(seriesName + row.number)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (focused) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Tokens.Text1, modifier = Modifier.size(28.dp))
+            } else {
+                Label(row.number, Tokens.Text1.copy(alpha = 0.85f), 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
+            row.progress?.let {
+                ProgressBar(
+                    it,
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Label(row.name, palette.onSurface, 14.sp, maxLines = 1)
+            Label(row.name, Tokens.Text1, 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             if (row.status != null || row.download != null) {
-                Row(modifier = Modifier.padding(top = 2.dp)) {
-                    row.status?.let { Label(it, if (row.watched) WatchedGreen else palette.muted, 11.sp, maxLines = 1) }
+                Row(modifier = Modifier.padding(top = 3.dp)) {
+                    row.status?.let { Label(it, if (row.watched) Tokens.Ok else Tokens.Text3, 12.sp, maxLines = 1) }
                     row.download?.let {
-                        Label(if (row.status != null) " · $it" else it, palette.muted, 11.sp, maxLines = 1)
+                        Label(if (row.status != null) " · $it" else it, Tokens.Text3, 12.sp, maxLines = 1)
                     }
                 }
             }
-            row.progress?.let { ProgressLine(it, palette, Modifier.padding(top = 4.dp)) }
         }
         if (row.upNext) {
             Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(palette.accent)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Label("Up next", palette.background, 10.sp, maxLines = 1)
-            }
+            Pill("Up next", background = Tokens.Accent, color = Tokens.AccentInk)
         }
     }
 }
@@ -464,11 +575,11 @@ private fun GenreTags(genres: String, palette: PickerPalette, modifier: Modifier
         tags.forEach {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(palette.surfaceVariant)
-                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                    .clip(CircleShape)
+                    .background(Tokens.Glass)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                Label(it, palette.onSurface, 11.sp, maxLines = 1)
+                Label(it, Tokens.Text2, 11.sp, maxLines = 1)
             }
         }
     }

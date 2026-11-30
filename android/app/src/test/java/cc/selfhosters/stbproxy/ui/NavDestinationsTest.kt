@@ -8,23 +8,39 @@ import org.junit.Test
 class NavDestinationsTest {
 
     @Test
-    fun `On Demand sits between Guide and Multiview when the lineup offers it`() {
+    fun `TV rail has Home first and On Demand between Guide and Multiview when offered`() {
         assertEquals(
             listOf(
+                Destination.HOME,
                 Destination.CHANNELS,
                 Destination.GUIDE,
                 Destination.ON_DEMAND,
                 Destination.MULTIVIEW,
                 Destination.SETTINGS,
             ),
-            visibleDestinations(onDemand = true),
+            visibleDestinations(onDemand = true, tv = true),
+        )
+    }
+
+    @Test
+    fun `phone bar leaves Multiview to Home and the player`() {
+        assertEquals(
+            listOf(
+                Destination.HOME,
+                Destination.CHANNELS,
+                Destination.GUIDE,
+                Destination.ON_DEMAND,
+                Destination.SETTINGS,
+            ),
+            visibleDestinations(onDemand = true, tv = false),
         )
     }
 
     @Test
     fun `On Demand is hidden otherwise`() {
-        assertFalse(Destination.ON_DEMAND in visibleDestinations(onDemand = false))
-        assertEquals(4, visibleDestinations(onDemand = false).size)
+        assertFalse(Destination.ON_DEMAND in visibleDestinations(onDemand = false, tv = true))
+        assertEquals(5, visibleDestinations(onDemand = false, tv = true).size)
+        assertEquals(4, visibleDestinations(onDemand = false, tv = false).size)
     }
 
     @Test
@@ -41,5 +57,10 @@ class NavDestinationsTest {
     fun `a category screen is not a top-level destination, so the bottom bar hides`() {
         assertEquals(Destination.ON_DEMAND, Destination.of(Routes.ON_DEMAND))
         assertEquals(null, Destination.of(Routes.ON_DEMAND_CATEGORY_ROUTE))
+    }
+
+    @Test
+    fun `Home is its own destination`() {
+        assertEquals(Destination.HOME, Destination.of(Routes.HOME))
     }
 }

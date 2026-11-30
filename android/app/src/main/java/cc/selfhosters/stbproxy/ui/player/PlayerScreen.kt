@@ -1,5 +1,11 @@
 package cc.selfhosters.stbproxy.ui.player
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
+import cc.selfhosters.stbproxy.ui.common.focusLift
+import cc.selfhosters.stbproxy.ui.common.isTvDevice
+import cc.selfhosters.stbproxy.ui.theme.Tokens
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -270,19 +276,14 @@ fun PlayerScreen(
                 multiviewFocusRequester = actionFocus,
                 aspect = aspect,
                 onCycleAspect = onCycleAspect,
-                recent = recent,
+                recent = recent.takeUnless { guideVisible },
                 modifier = Modifier.fillMaxSize(),
             )
             if (guideVisible) {
-                GuideOverlay(
+                ChannelStrip(
                     state = state,
                     onSelectChannel = viewModel::selectChannel,
-                    onClose = { guideVisible = false },
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
-                        .width(SidebarWidth)
-                        .padding(top = 56.dp),
+                    modifier = Modifier.align(Alignment.BottomStart),
                 )
             }
         }
@@ -307,19 +308,14 @@ fun PlayerScreen(
                 zapTargetName = zapTargetName,
                 aspect = aspect,
                 onCycleAspect = onCycleAspect,
-                recent = recent,
+                recent = recent.takeUnless { guideVisible },
                 modifier = Modifier.fillMaxSize(),
             )
             if (guideVisible) {
-                GuideOverlay(
+                ChannelStrip(
                     state = state,
                     onSelectChannel = viewModel::selectChannel,
-                    onClose = { guideVisible = false },
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
-                        .width(320.dp)
-                        .padding(top = 56.dp),
+                    modifier = Modifier.align(Alignment.BottomStart),
                 )
             }
         }
@@ -344,52 +340,6 @@ fun PlayerScreen(
             recent = recent,
             modifier = interactions,
         )
-    }
-}
-
-/**
- * The full-screen now/next panel. Dismissed with its ✕ button, or by dragging
- * it off to the right.
- */
-@Composable
-private fun GuideOverlay(
-    state: PlayerUiState,
-    onSelectChannel: (Int) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var offsetX by remember { mutableFloatStateOf(0f) }
-    // A remote lands on the current channel in the list (Up reaches the ✕).
-    Box(
-        modifier = modifier
-            .offset { IntOffset(offsetX.roundToInt(), 0) }
-            .draggable(
-                orientation = Orientation.Horizontal,
-                state = rememberDraggableState { delta ->
-                    offsetX = (offsetX + delta).coerceAtLeast(0f)
-                },
-                onDragStopped = { if (offsetX > 120f) onClose() else offsetX = 0f },
-            ),
-    ) {
-        PlayerSidebar(
-            state = state,
-            isTv = false,
-            onSelectChannel = onSelectChannel,
-            focusCurrent = true,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(8.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xCC000000))
-                .focusRing(RoundedCornerShape(8.dp))
-                .clickable(onClick = onClose)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Text(text = "✕ Close", color = Color.White, fontSize = 12.sp)
-        }
     }
 }
 
@@ -541,7 +491,13 @@ private fun VideoPane(
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.TopStart),
             ) {
-                LiveBadge(playing = playing, buffering = buffering, block = state.scopeLabel)
+                PlayerInfoBar(
+                    state = state,
+                    playing = playing,
+                    buffering = buffering,
+                    compact = compact,
+                    endInset = if (compact) 16.dp else 420.dp,
+                )
             }
         }
 
@@ -552,7 +508,7 @@ private fun VideoPane(
             modifier = Modifier.align(Alignment.TopEnd),
         ) {
             Row(
-                modifier = Modifier.padding(10.dp),
+                modifier = Modifier.padding(if (isTvDevice()) 28.dp else 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // On TV, Left from here reaches the recent-channels strip along the bottom.
@@ -563,7 +519,7 @@ private fun VideoPane(
                     left = if (hasRecent) recent?.focus else null,
                 )
                 OverlayButton("Aspect: ${aspect.label}", onCycleAspect)
-                onToggleGuide?.let { OverlayButton(if (guideVisible) "Hide guide" else "Guide", it) }
+                onToggleGuide?.let { OverlayButton(if (guideVisible) "Hide channels" else "Channels", it) }
                 onToggleFullscreen?.let {
                     OverlayButton(if (immersive) "Exit full" else "Full screen", it)
                 }
@@ -592,15 +548,18 @@ private fun OverlayButton(
     focusRequester: FocusRequester? = null,
     left: FocusRequester? = null,
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+    Box(
         modifier = Modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .then(if (left != null) Modifier.focusProperties { this.left = left } else Modifier)
-            .focusRing(RoundedCornerShape(50)),
+            .focusLift(CircleShape, scale = 1.06f)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f))
+            .border(1.dp, Tokens.Line2, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
-        Text(text = text, fontSize = 12.sp, maxLines = 1, softWrap = false)
+        Text(text = text, color = Tokens.Text1, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -694,7 +653,7 @@ private fun Overlay(bottom: Dp = 0.dp, content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xF20A0E14))
+            .background(Tokens.Bg.copy(alpha = 0.92f))
             .padding(bottom = bottom),
         contentAlignment = Alignment.Center,
     ) {
@@ -705,26 +664,5 @@ private fun Overlay(bottom: Dp = 0.dp, content: @Composable () -> Unit) {
         ) {
             content()
         }
-    }
-}
-
-@Composable
-private fun LiveBadge(playing: Boolean, buffering: Boolean, block: String) {
-    Row(
-        modifier = Modifier
-            .padding(14.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0x88000000))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        val label = when {
-            buffering -> "BUFFERING"
-            playing -> "LIVE"
-            else -> "CONNECTING"
-        }
-        Text(text = label, color = Color.White, fontSize = 11.sp)
-        Text(text = "· $block", color = Color(0xFF9AA7B4), fontSize = 11.sp)
     }
 }

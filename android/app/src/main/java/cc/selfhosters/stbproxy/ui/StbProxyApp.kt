@@ -32,6 +32,7 @@ import cc.selfhosters.stbproxy.di.AppContainer
 import cc.selfhosters.stbproxy.di.LocalAppContainer
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.guide.GuideScreen
+import cc.selfhosters.stbproxy.ui.home.HomeScreen
 import cc.selfhosters.stbproxy.ui.login.LoginScreen
 import cc.selfhosters.stbproxy.ui.multiview.MultiviewScreen
 import cc.selfhosters.stbproxy.data.model.OnDemandKey
@@ -47,6 +48,7 @@ import cc.selfhosters.stbproxy.ui.player.PlayerScreen
 import cc.selfhosters.stbproxy.ui.settings.SettingsScreen
 
 object Routes {
+    const val HOME = "home"
     const val PICKER = "picker"
     const val PLAYER = "player"
     const val MULTIVIEW = "multiview"
@@ -248,11 +250,11 @@ private fun MainNavHost() {
     val availability = container.onDemandAvailability
     val onDemand by availability.enabled.collectAsStateWithLifecycle()
     val notice by availability.notice.collectAsStateWithLifecycle()
-    val destinations = visibleDestinations(onDemand)
+    val destinations = visibleDestinations(onDemand, isTv)
     val context = LocalContext.current
 
-    // Switching top-level screens keeps one copy of each on the stack, with Channels
-    // at the root, so Back from any of them returns to Channels and then exits.
+    // Switching top-level screens keeps one copy of each on the stack, with Home
+    // at the root, so Back from any of them returns to Home and then exits.
     // Multiview is full-screen video like the player, so it stacks on top instead
     // and Back returns to whichever screen opened it.
     fun navigateTo(destination: Destination) {
@@ -275,7 +277,7 @@ private fun MainNavHost() {
     // screens for Channels; a 404 also says why, once.
     LaunchedEffect(onDemand, route) {
         if (leavesOnDemand(route, onDemand)) {
-            navController.navigate(Routes.PICKER) {
+            navController.navigate(Routes.HOME) {
                 popUpTo(navController.graph.findStartDestination().id)
                 launchSingleTop = true
             }
@@ -316,7 +318,18 @@ private fun AppNavHost(
     navController: NavHostController,
     container: AppContainer,
 ) {
-    NavHost(navController = navController, startDestination = Routes.PICKER) {
+    NavHost(navController = navController, startDestination = Routes.HOME) {
+        composable(Routes.HOME) {
+            HomeScreen(
+                onPlayChannel = { channel, block ->
+                    navController.navigate(Routes.player(channel.portal, channel.channelId, block))
+                },
+                onOpenGuide = { navController.navigateTop(Routes.GUIDE) },
+                onOpenLive = { navController.navigateTop(Routes.PICKER) },
+                onOpenTitle = { item -> navController.navigate(Routes.onDemandItem(item.portal, item.id, "Home")) },
+                onOpenOnDemand = { navController.navigateTop(Routes.ON_DEMAND) },
+            )
+        }
         composable(Routes.PICKER) {
             PickerScreen(
                 onChannelClick = { channel, launchBlock ->
@@ -443,5 +456,14 @@ private fun AppNavHost(
         composable(Routes.SETTINGS) {
             SettingsScreen()
         }
+    }
+}
+
+/** Switch to a top-level screen the way the nav does: one copy each, Home at the root. */
+private fun NavHostController.navigateTop(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }

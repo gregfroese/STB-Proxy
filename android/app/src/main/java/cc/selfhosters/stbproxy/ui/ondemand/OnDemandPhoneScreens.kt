@@ -1,5 +1,12 @@
 package cc.selfhosters.stbproxy.ui.ondemand
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.focus.FocusRequester
+import cc.selfhosters.stbproxy.ui.common.designSizes
+import cc.selfhosters.stbproxy.ui.common.isTvDevice
+import cc.selfhosters.stbproxy.ui.theme.Tokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -189,10 +196,23 @@ fun OnDemandItemScreen(
         )
     }
 
+    val tv = isTvDevice()
+    val entry = remember { FocusRequester() }
+    // TV does not auto-focus: land on Play once the title is in.
+    if (tv) {
+        LaunchedEffect(state.buttons != null) {
+            if (state.buttons != null) runCatching { entry.requestFocus() }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.background),
+    ) {
+        state.item?.let { TitleBackdrop(it.poster, it.name, Modifier.fillMaxWidth().height(if (tv) 540.dp else 460.dp)) }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.background)
             .safeDrawingPadding(),
     ) {
         BackLink("‹ Back to $backLabel", palette, onBack)
@@ -203,11 +223,12 @@ fun OnDemandItemScreen(
                 state = state,
                 palette = palette,
                 actions = actions,
-                tv = false,
-                posterWidth = 110.dp,
+                tv = tv,
+                entry = entry,
+                posterWidth = if (tv) 150.dp else 120.dp,
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = ScreenGutter, vertical = 8.dp),
+                    .padding(horizontal = designSizes().gutter, vertical = 8.dp),
             )
             state.loadError != null -> Centered {
                 Label(state.loadError.orEmpty(), MaterialTheme.colorScheme.error, 14.sp)
@@ -216,18 +237,20 @@ fun OnDemandItemScreen(
             else -> Centered { CircularProgressIndicator() }
         }
     }
+    }
 }
 
 @Composable
 private fun BackLink(text: String, palette: PickerPalette, onBack: () -> Unit) {
     Label(
         text,
-        palette.accent,
+        Tokens.Text2,
         14.sp,
+        fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
             .clickable(onClick = onBack)
-            .padding(horizontal = ScreenGutter, vertical = 12.dp),
+            .padding(horizontal = designSizes().gutter, vertical = 14.dp),
     )
 }
 

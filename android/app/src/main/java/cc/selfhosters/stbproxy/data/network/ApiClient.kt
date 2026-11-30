@@ -4,6 +4,7 @@ import cc.selfhosters.stbproxy.data.OnDemandAvailability
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.CompanionRelease
 import cc.selfhosters.stbproxy.data.model.GuideChannelProgrammes
+import cc.selfhosters.stbproxy.data.model.GuideGrid
 import cc.selfhosters.stbproxy.data.model.GuideSearchResult
 import cc.selfhosters.stbproxy.data.model.Lineup
 import cc.selfhosters.stbproxy.data.model.OnDemandCategories
@@ -138,6 +139,20 @@ class ApiClient(
             if (refresh) addQueryParameter("refresh", "1")
         }.build()
         getJson(url.toString(), GuideChannelProgrammes.serializer())
+    }
+
+    /**
+     * The Guide grid: programmes overlapping [from, to) (epoch seconds) for [channels]
+     * (`portal:channelId` keys; all of the lineup when empty). The server clamps the
+     * window to 12 h and answers 400 when [to] is not after [from].
+     */
+    suspend fun fetchGuideGrid(
+        from: Long?,
+        to: Long?,
+        channels: List<String>,
+    ): GuideGrid = withContext(Dispatchers.IO) {
+        val base = requireNotNull(baseUrl) { "baseUrl is not set" }
+        getJson(guideGridUrl(base, from, to, channels), GuideGrid.serializer())
     }
 
     // ---- Companion app updates ----
@@ -453,3 +468,11 @@ class ApiClient(
         private const val DOWNLOAD_BUFFER_BYTES = 64 * 1024
     }
 }
+
+/** The `/api/guide/grid` URL for a window and a set of `portal:channelId` keys. */
+internal fun guideGridUrl(base: String, from: Long?, to: Long?, channels: List<String>): String =
+    "$base/api/guide/grid".toHttpUrl().newBuilder().apply {
+        from?.let { addQueryParameter("from", it.toString()) }
+        to?.let { addQueryParameter("to", it.toString()) }
+        if (channels.isNotEmpty()) addQueryParameter("channels", channels.joinToString(","))
+    }.build().toString()

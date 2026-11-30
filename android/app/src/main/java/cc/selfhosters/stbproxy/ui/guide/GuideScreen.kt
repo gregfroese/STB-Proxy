@@ -51,6 +51,10 @@ import cc.selfhosters.stbproxy.data.model.GuideProgramme
 import cc.selfhosters.stbproxy.di.LocalAppContainer
 import cc.selfhosters.stbproxy.ui.common.HeaderAction
 import cc.selfhosters.stbproxy.ui.common.ScreenGutter
+import cc.selfhosters.stbproxy.ui.common.PageHeader
+import cc.selfhosters.stbproxy.ui.common.AppChip
+import cc.selfhosters.stbproxy.ui.common.designSizes
+import cc.selfhosters.stbproxy.ui.common.RoundIconButton
 import cc.selfhosters.stbproxy.ui.common.ScreenHeader
 import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
@@ -125,8 +129,8 @@ fun GuideScreen(
             .background(palette.background)
             .safeDrawingPadding(),
     ) {
-        ScreenHeader(title = stringResource(R.string.guide_title), subtitle = state.accountLabel) {
-            HeaderAction(Icons.Filled.Refresh, "Reload", viewModel::reload)
+        PageHeader(title = stringResource(R.string.guide_title), subtitle = state.accountLabel) {
+            RoundIconButton(Icons.Filled.Refresh, "Reload", viewModel::reload)
         }
         SearchField(
             query = state.query,
@@ -167,32 +171,6 @@ fun GuideScreen(
 
         if (state.loading) {
             Centered { CircularProgressIndicator() }
-        } else if (isTv) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                TvBlockRail(
-                    rail = rail,
-                    activeBlock = activeBlock,
-                    searching = state.searching,
-                    resultCount = resultChannels.size,
-                    blockCounts = blockCounts,
-                    palette = palette,
-                    onSelect = viewModel::onBlockSelected,
-                )
-                GuideList(
-                    state = state,
-                    isTv = true,
-                    mode = mode,
-                    now = now,
-                    resultChannels = resultChannels,
-                    visibleChannels = visibleChannels,
-                    palette = palette,
-                    onPlayHit = { hit -> playHit(state, hit, resultChannels, onChannelClick) },
-                    onPlayChannel = { channel -> playBrowse(state, activeBlock, channel, visibleChannels, mode, onChannelClick) },
-                    onToggleTimeline = viewModel::toggleTimeline,
-                    onLoadMore = viewModel::onLoadMore,
-                    modifier = Modifier.weight(1f),
-                )
-            }
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
                 PhoneBlockChips(
@@ -204,24 +182,43 @@ fun GuideScreen(
                     palette = palette,
                     onSelect = viewModel::onBlockSelected,
                 )
-                GuideList(
-                    state = state,
-                    isTv = false,
-                    mode = mode,
-                    now = now,
-                    resultChannels = resultChannels,
-                    visibleChannels = visibleChannels,
-                    palette = palette,
-                    onPlayHit = { hit -> playHit(state, hit, resultChannels, onChannelClick) },
-                    onPlayChannel = { channel -> playBrowse(state, activeBlock, channel, visibleChannels, mode, onChannelClick) },
-                    onToggleTimeline = viewModel::toggleTimeline,
-                    onLoadMore = viewModel::onLoadMore,
-                    modifier = Modifier.weight(1f),
-                )
+                if (state.searching) {
+                    GuideList(
+                        state = state,
+                        isTv = isTv,
+                        mode = mode,
+                        now = now,
+                        resultChannels = resultChannels,
+                        visibleChannels = visibleChannels,
+                        palette = palette,
+                        onPlayHit = { hit -> playHit(state, hit, resultChannels, onChannelClick) },
+                        onPlayChannel = { channel -> playBrowse(state, activeBlock, channel, visibleChannels, mode, onChannelClick) },
+                        onToggleTimeline = viewModel::toggleTimeline,
+                        onLoadMore = viewModel::onLoadMore,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    // Browsing is the timeline grid, one Block's channels at a time.
+                    val nowSec = now.epochSecond
+                    val window = gridWindow(nowSec)
+                    LaunchedEffect(visibleChannels, window) { viewModel.loadGrid(visibleChannels, nowSec) }
+                    GuideGrid(
+                        channels = visibleChannels,
+                        window = state.gridWindow,
+                        grid = state.grid,
+                        loading = state.gridLoading,
+                        error = state.gridError,
+                        nowSec = nowSec,
+                        onPlay = { channel -> playBrowse(state, activeBlock, channel, visibleChannels, mode, onChannelClick) },
+                        modifier = Modifier.weight(1f),
+                        autoFocus = false,
+                    )
+                }
             }
         }
     }
 }
+
 
 private fun playHit(
     state: GuideUiState,
@@ -262,7 +259,7 @@ private fun GuideControls(
     onMode: (GuideMode) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenGutter, vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = designSizes().gutter, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -278,7 +275,7 @@ private fun GuideControls(
     }
     if (state.advanced) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenGutter, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = designSizes().gutter, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             GuideMode.entries.forEach { option ->
@@ -292,24 +289,10 @@ private fun GuideControls(
 private fun ToggleChip(
     label: String,
     selected: Boolean,
-    palette: PickerPalette,
+    @Suppress("UNUSED_PARAMETER") palette: PickerPalette,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) palette.accent else palette.surfaceVariant)
-            .focusRing(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        M3Text(
-            text = label,
-            color = if (selected) palette.background else palette.onSurface,
-            fontSize = 12.sp,
-            maxLines = 1,
-        )
-    }
+    AppChip(label = label, selected = selected, onClick = onClick)
 }
 
 @Composable

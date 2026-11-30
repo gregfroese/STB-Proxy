@@ -52,6 +52,11 @@ data class GuideUiState(
     val openKey: String? = null,
     val timelines: Map<String, List<GuideProgramme>> = emptyMap(),
     val timelineLoading: Map<String, Boolean> = emptyMap(),
+    /** The grid's window and its programmes by `portal:channelId` (see [gridKey]). */
+    val gridWindow: GridWindow? = null,
+    val grid: Map<String, List<GuideProgramme>> = emptyMap(),
+    val gridLoading: Boolean = false,
+    val gridError: String? = null,
 ) {
     val searching: Boolean get() = query.isNotBlank()
 }
@@ -143,9 +148,53 @@ class GuideViewModel(
         scheduleSearch(immediate = true)
     }
 
+    private var gridJob: Job? = null
+
+    /**
+     * Loads the grid for [channels] (one Block at a time) for the window around
+     * [nowSec]. Channels already loaded for the same window are not asked for again.
+     */
+    fun loadGrid(channels: List<Channel>, nowSec: Long, force: Boolean = false) {
+        val window = gridWindow(nowSec)
+        val current = _state.value
+        val sameWindow = current.gridWindow == window
+        val keys = channels.map(::gridKey)
+        val missing = if (sameWindow && !force) keys.filterNot { it in current.grid || it in loadedEmpty } else keys
+        if (missing.isEmpty()) return
+        if (!sameWindow || force) loadedEmpty.clear()
+        gridJob?.cancel()
+        _state.update {
+            it.copy(
+                gridWindow = window,
+                grid = if (sameWindow && !force) it.grid else emptyMap(),
+                gridLoading = true,
+                gridError = null,
+            )
+        }
+        gridJob = viewModelScope.launch {
+            try {
+                val result = apiClient.fetchGuideGrid(window.from, window.to, missing)
+                val got = result.channels.associate { gridKey(it.portal, it.channelId) to it.programmes }
+                loadedEmpty.addAll(missing.filterNot { it in got })
+                _state.update { it.copy(grid = it.grid + got, gridLoading = false) }
+            } catch (e: ApiException) {
+                if (e.code == 401) session.reportUnauthorized()
+                _state.update { it.copy(gridLoading = false, gridError = "Couldn't load the guide (HTTP ${e.code})") }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(gridLoading = false, gridError = e.message ?: "Couldn't load the guide") }
+            }
+        }
+    }
+
+    /** Channels the server had nothing for in the current window (so they aren't re-asked). */
+    private val loadedEmpty = mutableSetOf<String>()
+
     /** Re-run the search (or refresh the browse teaser); clears open timelines. */
     fun reload() {
-        _state.update { it.copy(openKey = null, timelines = emptyMap()) }
+        _state.update { it.copy(openKey = null, timelines = emptyMap(), grid = emptyMap(), gridWindow = null) }
+        loadedEmpty.clear()
         if (_state.value.searching) scheduleSearch(immediate = true) else refreshEpg()
     }
 
