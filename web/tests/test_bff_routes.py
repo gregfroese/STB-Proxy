@@ -198,6 +198,8 @@ def _ondemand_upstream(request: httpx.Request) -> httpx.Response:
         return httpx.Response(202, json={"items": [{"id": "d1", "status": "queued", "item": body}]})
     if path == "/api/ondemand/downloads/d1" and request.method == "DELETE":
         return httpx.Response(204)
+    if path == "/api/ondemand/continue/p1/42" and request.method == "DELETE":
+        return httpx.Response(204)
     if path == "/api/ondemand/poster/p1/42":
         return httpx.Response(
             200,
@@ -741,3 +743,13 @@ def test_ondemand_viewer_leaving_closes_the_upstream_segment(client):
     received = asyncio.run(watch_then_leave())
     assert received == [_FIRST_CHUNK]
     assert _endless_segment.closed
+
+
+def test_removing_from_continue_watching_is_mirrored_and_needs_the_csrf_token(client):
+    csrf = _login(client)
+    before = len(_ondemand_seen)
+    assert client.delete("/api/ondemand/continue/p1/42").status_code == 403
+    assert len(_ondemand_seen) == before
+    removed = client.delete("/api/ondemand/continue/p1/42", headers={"X-CSRF-Token": csrf})
+    assert removed.status_code == 204
+    assert (_ondemand_seen[-1].method, _ondemand_seen[-1].url.path) == ("DELETE", "/api/ondemand/continue/p1/42")

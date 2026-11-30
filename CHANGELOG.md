@@ -2,6 +2,16 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.26.0] - 2026-11-29
+
+### Web app
+
+- **Remove a title from Continue watching.** Each card has a ✕ in its corner: shown on hover or keyboard focus, and always on touch screens. A right-click or a long press works too. The card asks to confirm first. A Movie loses its Resume point but stays Watched if it was. A Series loses its Up next, and its Episodes keep their progress. Playing the title again brings it back.
+
+### On Demand
+
+- `DELETE /api/ondemand/continue/<portal>/<id>` takes a title off this Account's Continue watching. The web app's BFF passes it through.
+
 ## [1.25.1] - 2026-11-29
 
 ### On Demand

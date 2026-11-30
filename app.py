@@ -4294,6 +4294,20 @@ def apiOnDemandContinue():
     return flask.jsonify({"items": [onDemandListItem(item, portals) for item in items]})
 
 
+@app.route("/api/ondemand/continue/<portal>/<id>", methods=["DELETE"])
+@feedAuthorise
+@onDemandAuthorise
+def apiOnDemandContinueRemove(portal, id):
+    """Take a Movie or Series off this Account's Continue watching (ADR 0006): a Movie's
+    Resume point goes, Watched stays; a Series' Up next goes. Playing it again brings it
+    back. 204 whether or not it was there."""
+    detail = onDemandDetail(portal, id)
+    if detail is None:
+        return onDemandError(404, "not_found", "That isn't in On Demand")
+    onDemandProgress().dismiss(viewerOnDemand().account["username"], portal, detail["id"])
+    return "", 204
+
+
 # Proxied posters: at most this many portal fetches at once, each with this timeout, and a
 # request that waits longer than ONDEMAND_POSTER_WAIT for its turn gets 504. There is no disk
 # cache; the browser, the BFF and OkHttp keep each poster for ONDEMAND_POSTER_AGE seconds.

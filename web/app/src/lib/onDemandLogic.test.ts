@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import type { OnDemandItem, OnDemandPage, OnDemandPortal, OnDemandUpNext } from "./types";
 import {
+  withoutTitle,
   ON_DEMAND_OFF_NOTICE,
   SEARCH_DEBOUNCE_MS,
   isOnDemandOff,
@@ -431,5 +432,20 @@ describe("categorySource", () => {
     expect(categorySource(category(["Backup"]), 1)).toBeNull();
     expect(categorySource(category(), 2)).toBeNull();
     expect(categorySource(undefined, 2)).toBeNull();
+  });
+});
+
+describe("withoutTitle", () => {
+  it("drops the removed title only, matching portal and id", () => {
+    const items = [
+      { portal: "p1", id: "5" },
+      { portal: "p2", id: "5" },
+      { portal: "p1", id: "6" },
+    ];
+    expect(withoutTitle(items, { portal: "p1", id: "5" })).toEqual([
+      { portal: "p2", id: "5" },
+      { portal: "p1", id: "6" },
+    ]);
+    expect(withoutTitle(items, { portal: "p9", id: "5" })).toEqual(items);
   });
 });

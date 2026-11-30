@@ -407,6 +407,11 @@ async def ondemand_continue(request: Request):
     return await _ondemand_json(request, "GET", _ondemand_path("continue"))
 
 
+@app.delete("/api/ondemand/continue/{portal}/{item_id}")
+async def ondemand_continue_remove(portal: str, item_id: str, request: Request):
+    return await _ondemand_json(request, "DELETE", _ondemand_path("continue", portal, item_id))
+
+
 def _peek_session(request: Request) -> Session:
     """The BFF session, without sliding its idle timer: a playing video alone doesn't keep
     a login alive."""
