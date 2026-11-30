@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -90,7 +91,7 @@ data class DesignSizes(
 
 @Composable
 fun designSizes(): DesignSizes = if (isTvDevice()) {
-    DesignSizes(48.dp, 132.dp, 248.dp, 248.dp, 88.dp, 16.dp, 20.sp, 14.sp, 12.sp)
+    DesignSizes(40.dp, 116.dp, 210.dp, 210.dp, 72.dp, 14.dp, 18.sp, 13.sp, 11.sp)
 } else {
     DesignSizes(16.dp, 112.dp, 236.dp, 236.dp, 68.dp, 10.dp, 17.sp, 14.sp, 12.sp)
 }
@@ -395,8 +396,8 @@ fun LiveChannelCard(
 ) {
     val sizes = designSizes()
     val shape = RoundedCornerShape(12.dp)
-    Column(modifier = modifier.width(width)) {
-        Box(
+    Column(modifier = modifier.then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier)) {
+        BoxWithConstraints(
             modifier = Modifier
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .fillMaxWidth()
@@ -408,7 +409,7 @@ fun LiveChannelCard(
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            ChannelLogoTile(channel, width * 0.3f)
+            ChannelLogoTile(channel, maxWidth * 0.3f)
             LiveBadge(Modifier.align(Alignment.TopStart).padding(8.dp))
             channel.number?.let {
                 Text(

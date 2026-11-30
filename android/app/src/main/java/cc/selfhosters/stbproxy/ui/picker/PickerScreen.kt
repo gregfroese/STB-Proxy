@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -82,7 +81,15 @@ import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.network.NO_CHANNELS_NOTICE
 import cc.selfhosters.stbproxy.data.network.SECURITY_OFF_NOTICE
 import cc.selfhosters.stbproxy.di.LocalAppContainer
-import cc.selfhosters.stbproxy.ui.common.HeaderAction
+import cc.selfhosters.stbproxy.ui.common.AppChip
+import cc.selfhosters.stbproxy.ui.common.LiveChannelCard
+import cc.selfhosters.stbproxy.ui.common.PageHeader
+import cc.selfhosters.stbproxy.ui.common.RoundIconButton
+import cc.selfhosters.stbproxy.ui.common.designSizes
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.ui.unit.Dp
 import cc.selfhosters.stbproxy.ui.common.ScreenGutter
 import cc.selfhosters.stbproxy.ui.common.ScreenHeader
 import cc.selfhosters.stbproxy.ui.common.TvEditable
@@ -162,11 +169,15 @@ fun PickerScreen(
             .background(palette.background)
             .safeDrawingPadding(),
     ) {
-        ScreenHeader(
+        PageHeader(
             title = stringResource(R.string.picker_title),
-            subtitle = state.accountLabel,
+            subtitle = listOfNotNull(
+                state.channels.size.takeIf { it > 0 }?.let { "$it channels" },
+                state.channels.count { it.favourite }.takeIf { it > 0 }?.let { "$it favourites" },
+                state.accountLabel,
+            ).joinToString(" · "),
         ) {
-            HeaderAction(Icons.Filled.Refresh, "Refresh", viewModel::refresh)
+            RoundIconButton(Icons.Filled.Refresh, "Refresh", viewModel::refresh)
         }
         SearchField(
             query = state.query,
@@ -263,8 +274,8 @@ private fun PickerBody(
     onChannelClick: (Channel) -> Unit,
 ) {
     if (isTv) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            if (showRail) TvBlockRail(
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (showRail) PhoneBlockChips(
                 rail = rail,
                 activeBlock = activeBlock,
                 searching = searching,
@@ -345,20 +356,21 @@ internal fun PickerList(
     if (isTv) {
         LaunchedEffect(Unit) { if (autoFocus) runCatching { targetFocus.requestFocus() } }
     }
-    LazyColumn(
+    val sizes = designSizes()
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = if (isTv) 200.dp else 260.dp),
         modifier = modifier.focusGroup(),
-        contentPadding = PaddingValues(horizontal = ScreenGutter, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = sizes.gutter, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isTv) 18.dp else 14.dp),
     ) {
         itemsIndexed(channels, key = { _, channel -> rowKey(channel) }) { index, channel ->
-            ChannelRow(
+            LiveChannelCard(
                 channel = channel,
                 nowNext = channel.epgId?.let { nowNext[it] },
-                activeBlock = activeBlock,
-                mode = mode,
-                searching = searching,
-                palette = palette,
                 onClick = { onChannelClick(channel) },
+                width = Dp.Unspecified,
+                modifier = Modifier.fillMaxWidth(),
                 focusRequester = if (isTv && index == targetIndex) targetFocus else null,
             )
         }
@@ -492,7 +504,7 @@ internal fun SearchField(
     placeholder: String? = null,
     onEditingChange: (Boolean) -> Unit = {},
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(50)
     val isTv = isTvDevice()
     TvEditable(
         modifier = Modifier
@@ -506,7 +518,7 @@ internal fun SearchField(
                 .fillMaxWidth()
                 .clip(shape)
                 .background(palette.surfaceVariant)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -573,36 +585,21 @@ private fun FilterRow(
         // Clear vanishes once pressed: the remote's focus goes back to Recent, not the nav rail.
         val recentChip = remember { FocusRequester() }
         options.forEach { option ->
-            val selected = option == filter
-            Box(
-                modifier = Modifier
-                    .then(if (option == ChannelFilter.RECENT) Modifier.focusRequester(recentChip) else Modifier)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (selected) palette.accent else palette.surfaceVariant)
-                    .focusRing(RoundedCornerShape(20.dp))
-                    .clickable { onFilter(option) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            ) {
-                BasicLabel(
-                    option.label,
-                    if (selected) palette.background else palette.onSurface,
-                    12.sp,
-                )
-            }
+            AppChip(
+                label = option.label,
+                selected = option == filter,
+                onClick = { onFilter(option) },
+                modifier = if (option == ChannelFilter.RECENT) Modifier.focusRequester(recentChip) else Modifier,
+            )
             if (option == ChannelFilter.RECENT && onClearRecent != null) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .border(1.dp, palette.surfaceVariant, RoundedCornerShape(20.dp))
-                        .focusRing(RoundedCornerShape(20.dp))
-                        .clickable {
-                            runCatching { recentChip.requestFocus() }
-                            onClearRecent()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    BasicLabel("✕ Clear", palette.accent, 12.sp)
-                }
+                AppChip(
+                    label = "✕ Clear",
+                    selected = false,
+                    onClick = {
+                        runCatching { recentChip.requestFocus() }
+                        onClearRecent()
+                    },
+                )
             }
         }
     }

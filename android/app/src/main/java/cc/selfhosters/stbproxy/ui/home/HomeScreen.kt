@@ -34,6 +34,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -131,16 +135,22 @@ fun HomeScreen(
 
     val heroFocus = remember { FocusRequester() }
     var seeded by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     if (isTv) {
         LaunchedEffect(featured != null) {
             if (featured != null && !seeded) {
                 runCatching { heroFocus.requestFocus() }
                 seeded = true
+                // Focusing scrolls the button into view; put the whole hero back on screen.
+                delay(300)
+                listState.scrollToItem(0)
             }
         }
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(if (isTv) 18.dp else 22.dp),
@@ -154,6 +164,8 @@ fun HomeScreen(
                     focus = heroFocus,
                     onWatch = { onPlayChannel(featured, homeLaunchBlock(featured)) },
                     onGuide = onOpenGuide,
+                    // Keep the whole hero in view while its buttons have focus.
+                    onFocused = { scope.launch { listState.animateScrollToItem(0) } },
                 )
             } else {
                 Text(
@@ -233,6 +245,7 @@ private fun Hero(
     focus: FocusRequester,
     onWatch: () -> Unit,
     onGuide: () -> Unit,
+    onFocused: () -> Unit,
 ) {
     val isTv = isTvDevice()
     val sizes = designSizes()
@@ -304,7 +317,12 @@ private fun Hero(
                     Text(it, color = Tokens.Text2, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .onFocusChanged { if (it.hasFocus) onFocused() },
+            ) {
                 PillButton(
                     "Watch live",
                     onClick = onWatch,
