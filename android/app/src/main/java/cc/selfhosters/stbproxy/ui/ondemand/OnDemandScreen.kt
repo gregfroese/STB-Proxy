@@ -1,5 +1,7 @@
 package cc.selfhosters.stbproxy.ui.ondemand
 
+import cc.selfhosters.stbproxy.ui.theme.Tokens
+import androidx.compose.foundation.layout.size
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -165,10 +167,10 @@ private fun TvOnDemand(viewModel: OnDemandViewModel) {
         ) {
             Label(
                 "On Demand",
-                palette.onSurface,
-                20.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 20.dp, bottom = 8.dp),
+                Tokens.Text1,
+                26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 12.dp),
             )
             val entries = categoryEntries(state.categories, state.continueItems?.size, state.allCount, state.portals.size)
             LazyColumn(
@@ -327,18 +329,21 @@ private fun PreviewPane(
 ) {
     // A new title starts at the top.
     val scroll = remember(itemKey(item)) { ScrollState(0) }
-    TitleDetailBody(
-        item = item,
-        state = preview,
-        palette = palette,
-        actions = actions,
-        tv = true,
-        entry = entry,
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scroll)
-            .padding(horizontal = 22.dp, vertical = 16.dp),
-    )
+    Box(Modifier.fillMaxSize()) {
+        TitleBackdrop(item.poster, item.name, Modifier.matchParentSize())
+        TitleDetailBody(
+            item = item,
+            state = preview,
+            palette = palette,
+            actions = actions,
+            tv = true,
+            entry = entry,
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scroll)
+                .padding(horizontal = 32.dp, vertical = 28.dp),
+        )
+    }
 }
 
 @Composable
@@ -351,35 +356,51 @@ private fun CategoryRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
+    val ink = Color(0xFF0A0A0A)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(
                 when {
-                    selected -> palette.accent.copy(alpha = 0.18f)
-                    focused -> palette.surfaceVariant
+                    focused -> Tokens.Text1
+                    selected -> Tokens.Surface2
                     else -> Color.Transparent
                 },
             )
-            .border(1.dp, if (focused) palette.focus else Color.Transparent, shape)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            Modifier
+                .padding(end = 10.dp)
+                .size(width = 3.dp, height = 18.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(if (selected && !focused) Tokens.Accent else Color.Transparent),
+        )
         Column(modifier = Modifier.weight(1f)) {
             // Focused, a name too long for the pane scrolls by so it can be read whole.
             Label(
                 entry.name,
-                palette.onSurface,
+                when {
+                    focused -> ink
+                    selected -> Tokens.Text1
+                    else -> Tokens.Text2
+                },
                 14.sp,
+                fontWeight = if (selected || focused) FontWeight.SemiBold else null,
                 maxLines = 1,
                 modifier = if (focused) Modifier.basicMarquee(initialDelayMillis = 600) else Modifier,
             )
-            entry.source?.let { Label(it, palette.muted, 10.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp)) }
+            entry.source?.let {
+                Label(it, if (focused) ink.copy(alpha = 0.6f) else Tokens.Text3, 10.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+            }
         }
-        entry.count?.let { Label(it.toString(), palette.muted, 12.sp, modifier = Modifier.padding(start = 6.dp)) }
+        entry.count?.let {
+            Label(it.toString(), if (focused) ink.copy(alpha = 0.6f) else Tokens.Text3, 12.sp, modifier = Modifier.padding(start = 6.dp))
+        }
     }
 }
 

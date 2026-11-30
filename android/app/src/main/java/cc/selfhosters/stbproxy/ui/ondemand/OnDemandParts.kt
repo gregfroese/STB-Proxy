@@ -1,5 +1,6 @@
 package cc.selfhosters.stbproxy.ui.ondemand
 
+import cc.selfhosters.stbproxy.ui.theme.Tokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -84,7 +85,7 @@ internal fun Poster(
     modifier: Modifier = Modifier,
 ) {
     val url = LocalAppContainer.current.apiClient.onDemandPosterUrl(poster)
-    val shape = RoundedCornerShape(if (width < 60.dp) 4.dp else 8.dp)
+    val shape = RoundedCornerShape(if (width < 60.dp) 6.dp else 12.dp)
     Box(
         modifier = modifier
             .size(width = width, height = width * 1.5f)
@@ -132,10 +133,16 @@ internal fun TitleRow(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) palette.accent.copy(alpha = 0.14f) else palette.surface)
+            .background(
+                when {
+                    focused -> Tokens.Surface3
+                    selected -> Tokens.Surface2
+                    else -> Color.Transparent
+                },
+            )
             .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) palette.focus else palette.surfaceVariant,
+                width = if (focused) 2.dp else 0.dp,
+                color = if (focused) Color.White else Color.Transparent,
                 shape = shape,
             )
             .onFocusChanged {
@@ -149,13 +156,13 @@ internal fun TitleRow(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Poster(item.poster, item.name, 38.dp, palette)
-        Spacer(Modifier.width(10.dp))
+        Poster(item.poster, item.name, 42.dp, palette)
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Label(item.name, palette.onSurface, 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Label(item.name, Tokens.Text1, 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Label(
                 if (continueRow) continueSubtitle(item) else factsLine(item),
-                palette.muted,
+                Tokens.Text3,
                 11.sp,
                 maxLines = 1,
                 modifier = Modifier.padding(top = 2.dp),
