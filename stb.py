@@ -478,13 +478,20 @@ def getEpg(url, mac, token, period, proxy=None):
         pass
 
 
+# Seconds between per-channel EPG requests, so a whole lineup's guide never goes out as
+# one rapid burst a provider might take for abuse (about 25 s more for 100 channels).
+SHORT_EPG_PAUSE = 0.25
+
+
 # Per-channel EPG, for portals whose get_epg_info comes back empty (e.g. very large lineups).
-def getShortEpg(url, mac, token, channelIds, proxy=None):
+def getShortEpg(url, mac, token, channelIds, proxy=None, pause=SHORT_EPG_PAUSE, sleep=time.sleep):
     proxies = {"http": proxy, "https": proxy}
     cookies = deviceCookies(mac)
     headers = deviceHeaders(mac, token)
     epg = {}
-    for channelId in channelIds:
+    for position, channelId in enumerate(channelIds):
+        if position > 0 and pause > 0:
+            sleep(pause)
         try:
             response = s.get(
                 url

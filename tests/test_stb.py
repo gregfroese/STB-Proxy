@@ -51,3 +51,27 @@ class ChannelListCacheTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShortEpgPauseTest(unittest.TestCase):
+    def setUp(self):
+        r = mock.Mock()
+        r.json.return_value = {"js": [{"name": "Show"}]}
+        patcher = mock.patch.object(stb.s, "get", return_value=r)
+        self.get = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.sleep = mock.Mock()
+
+    def test_pauses_between_channels_not_before_the_first(self):
+        epg = stb.getShortEpg(URL, "00:1A:79:00:00:01", "token", ["1", "2", "3"], sleep=self.sleep)
+        self.assertEqual(sorted(epg), ["1", "2", "3"])
+        self.assertEqual(self.get.call_count, 3)
+        self.assertEqual(self.sleep.call_args_list, [mock.call(stb.SHORT_EPG_PAUSE)] * 2)
+
+    def test_one_channel_has_no_pause(self):
+        stb.getShortEpg(URL, "00:1A:79:00:00:01", "token", ["1"], sleep=self.sleep)
+        self.sleep.assert_not_called()
+
+    def test_the_pause_is_a_real_gap(self):
+        self.assertGreater(stb.SHORT_EPG_PAUSE, 0)
+

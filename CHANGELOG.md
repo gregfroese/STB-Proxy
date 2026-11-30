@@ -2,6 +2,12 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.31.1] - 2026-11-30
+
+### Fixed
+
+- **A gentler guide on portals without a bulk guide.** When a portal's bulk guide comes back empty, STB-Proxy asks for each channel's guide one at a time. It now waits a quarter of a second between those requests instead of sending them all back to back, so a whole lineup's guide doesn't hit the portal as one burst. For 100 channels the guide takes about 25 seconds longer to refresh, which happens at most once an hour.
+
 ## [1.31.0] - 2026-11-30
 
 ### Live TV: laid out like On Demand, with show tiles
