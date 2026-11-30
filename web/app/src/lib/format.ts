@@ -1,6 +1,6 @@
 import type { Programme } from "./types";
 
-const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 export function formatTime(date: Date | null): string {
   return date ? TIME.format(date) : "";

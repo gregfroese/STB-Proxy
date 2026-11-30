@@ -2293,6 +2293,79 @@ def apiGuideChannel():
     )
 
 
+GUIDE_GRID_DEFAULT_SPAN = 6 * 3600
+GUIDE_GRID_MAX_SPAN = 12 * 3600
+
+
+def guideGridWindow(fromArg, toArg, now):
+    """The [from, to) window of a grid Guide request, or None when it is empty.
+
+    `from` defaults to half an hour ago, floored to the half hour; `to` to six hours after
+    `from`. A window longer than twelve hours is cut to twelve.
+    """
+    start = int(fromArg) if fromArg else (now - 1800) // 1800 * 1800
+    stop = int(toArg) if toArg else start + GUIDE_GRID_DEFAULT_SPAN
+    stop = min(stop, start + GUIDE_GRID_MAX_SPAN)
+    if stop <= start:
+        return None
+    return start, stop
+
+
+@app.route("/api/guide/grid", methods=["GET"])
+@feedAuthorise
+def apiGuideGrid():
+    """Many Channels' Programmes in one time window, for the viewer clients' grid Guide.
+
+    Scoped to the Account's Lineup like the other viewer Guide routes. `channels` narrows it to
+    `portal:channelId` pairs (a Block's worth); without it every Lineup Channel is included.
+    Channels with nothing in the window are left out.
+    """
+    try:
+        window = guideGridWindow(request.args.get("from"), request.args.get("to"), int(time.time()))
+    except ValueError:
+        return flask.jsonify({"error": "from and to must be epoch seconds"}), 400
+    if window is None:
+        return flask.jsonify({"error": "to must be after from"}), 400
+    start, stop = window
+
+    portals = getPortals()
+    blocks = viewerBlocks()
+    available = {
+        p: set(plexLineup(portals[p], blocks)) - set(portals[p].get("dead channels", [])) for p in portals
+    }
+    wanted = None
+    if request.args.get("channels"):
+        wanted = set()
+        for pair in request.args["channels"].split(","):
+            portal, _, channelId = pair.strip().partition(":")
+            if channelId:
+                wanted.add((portal, channelId))
+
+    cache = loadGuide()
+    byChannel = {}
+    for p in cache["programmes"]:
+        key = (p[4], p[5])
+        if p[1] <= start or p[0] >= stop:
+            continue
+        if wanted is not None and key not in wanted:
+            continue
+        if p[4] not in available or p[5] not in available[p[4]]:
+            continue
+        byChannel.setdefault(key, []).append(p)
+
+    channels = [
+        {
+            "portal": portal,
+            "channelId": channelId,
+            "programmes": [
+                {"start": p[0], "stop": p[1], "title": p[2], "desc": p[3]} for p in sorted(progs)
+            ],
+        }
+        for (portal, channelId), progs in byChannel.items()
+    ]
+    return flask.jsonify({"from": start, "to": stop, "loadedAt": cache["time"], "channels": channels})
+
+
 @app.route("/settings", methods=["GET"])
 @authorise
 def settings():

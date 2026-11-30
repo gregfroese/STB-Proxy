@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../components/Icon.svelte";
   import { ApiError, login } from "../lib/api";
   import { clearLineup } from "../lib/lineup";
   import { navigate } from "../lib/router";
@@ -34,8 +35,9 @@
 <div class="login">
   <form class="card" onsubmit={submit}>
     <div>
-      <h1>STB Proxy</h1>
-      <p class="sub">Sign in with your viewer account.</p>
+      <div class="brandmark"><span class="mark"><Icon name="play" size={17} /></span>STB Proxy</div>
+      <h1>Sign in</h1>
+      <p class="sub">Use your viewer account to watch live TV and On Demand.</p>
     </div>
     {#if shownError}
       <div class="error-banner">{shownError}</div>
@@ -63,6 +65,8 @@
     <button class="btn primary" type="submit" disabled={busy}>
       {busy ? "Signing in…" : "Sign in"}
     </button>
-    <a class="btn" href="/companion.apk">Download the Android app (APK)</a>
+    <a class="btn" href="/companion.apk"
+      ><Icon name="download" size={16} /> Get the Android app (APK)</a
+    >
   </form>
 </div>

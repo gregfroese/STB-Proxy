@@ -1,11 +1,12 @@
-// A minimal history-based router (spec 2.1). Routes: login, picker, player,
-// multiview, guide, settings, ondemand (browse), ondemandTitle (a title's page) and
-// ondemandWatch (the On Demand player).
+// A minimal history-based router (spec 2.1). Routes: login, home (the landing screen),
+// picker (Live TV), player, multiview, guide, settings, ondemand (browse), ondemandTitle
+// (a title's page) and ondemandWatch (the On Demand player).
 
 import { writable } from "svelte/store";
 
 export type RouteName =
   | "login"
+  | "home"
   | "picker"
   | "player"
   | "multiview"
@@ -27,7 +28,8 @@ export function parseRoute(input: string): Route {
   const path = url.pathname;
   let name: RouteName = "notfound";
   if (path === "/login") name = "login";
-  else if (path === "/" || path === "") name = "picker";
+  else if (path === "/" || path === "") name = "home";
+  else if (path === "/live") name = "picker";
   else if (path === "/watch") name = "player";
   else if (path === "/multiview") name = "multiview";
   else if (path === "/guide") name = "guide";

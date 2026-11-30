@@ -1,12 +1,15 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
+  import Icon from "../components/Icon.svelte";
+  import LiveCard from "../components/LiveCard.svelte";
   import Logo from "../components/Logo.svelte";
   import { epg, loadEpg } from "../lib/epg";
-  import { timeRange } from "../lib/format";
+  import { formatTime, timeRange } from "../lib/format";
   import { lineup, loadLineup } from "../lib/lineup";
   import { attachStream, type StreamHandle } from "../lib/stream";
   import { channelKey, effectiveGroupMode, launchGroupFor } from "../lib/pickerLogic";
-  import { groupMode } from "../lib/prefs";
+  import { groupMode, recentChannelKeys } from "../lib/prefs";
+  import { minutesLeftLabel, pushRecent } from "../lib/homeLogic";
   import { createFullscreen, type FullscreenController } from "../lib/fullscreen";
   import {
     epgRefreshAction,
@@ -90,6 +93,41 @@
   $effect(() => {
     if (videoEl) videoEl.muted = muted;
   });
+
+  // The channel joins this device's Recent channels (Home) once it's opened.
+  $effect(() => {
+    const current = channel;
+    if (!current) return;
+    const key = channelKey(current);
+    untrack(() => recentChannelKeys.update((keys) => pushRecent(keys, key)));
+  });
+
+  // The overlay (top bar, programme, controls) shows on any pointer move, tap or key
+  // and hides after a few quiet seconds, unless there's an error or the strip is open.
+  const IDLE_MS = 3500;
+  let uiVisible = $state(true);
+  let stripOpen = $state(false);
+  let idleTimer: number | undefined;
+
+  function poke() {
+    uiVisible = true;
+    window.clearTimeout(idleTimer);
+    idleTimer = window.setTimeout(() => {
+      if (!error && !stripOpen) uiVisible = false;
+    }, IDLE_MS);
+  }
+
+  function back() {
+    if (fullWindow) toggleFullscreen();
+    if (window.history.length > 1) window.history.back();
+    else navigate("/");
+  }
+
+  const minutesLeft = $derived(
+    resolved?.now?.stop
+      ? Math.max(0, Math.ceil((resolved.now.stop.getTime() - now.getTime()) / 60000))
+      : null,
+  );
 
   $effect(() => {
     const el = stageEl;
@@ -182,6 +220,12 @@
 
   function onKey(event: KeyboardEvent) {
     if (event.target instanceof HTMLElement && event.target.matches("input,textarea")) return;
+    poke();
+    if (event.key === "Escape" && stripOpen) {
+      event.preventDefault();
+      stripOpen = false;
+      return;
+    }
     if (event.key === "Escape" && fullWindow) {
       event.preventDefault();
       toggleFullscreen();
@@ -228,7 +272,9 @@
       resumeAfterChange: () => true,
     });
     fullscreen = controller;
+    poke();
     return () => {
+      window.clearTimeout(idleTimer);
       controller.destroy();
       fullscreen = null;
       window.clearInterval(timer);
@@ -237,9 +283,6 @@
     };
   });
 
-  const errorIcon = $derived(
-    error?.kind === "all_tuners_busy" ? "⏳" : error?.kind === "redirect" ? "↪" : "⚠",
-  );
   const errorTitle = $derived(
     error?.kind === "all_tuners_busy"
       ? "All tuners are busy"
@@ -289,116 +332,148 @@
   });
 </script>
 
-<div class="player" class:full={fullWindow}>
-  <div class="split">
-    <div class="stage" bind:this={stageEl}>
-      <video bind:this={videoEl} playsinline></video>
+<div class="player" class:full={fullWindow} class:idle={!uiVisible} class:strip={stripOpen}>
+  <div
+    class="stage"
+    bind:this={stageEl}
+    onpointermove={poke}
+    onpointerdown={poke}
+    role="presentation"
+  >
+    <video bind:this={videoEl} playsinline></video>
 
-      {#if error}
-        <div class="errbox">
-          <div class="inner">
-            <div class="erricon">{errorIcon}</div>
-            <h2>{errorTitle}</h2>
-            <p>{errorBody}</p>
-            {#if error.kind === "redirect" && error.target}
-              <div class="url">{error.target}</div>
+    {#if error}
+      <div class="errbox">
+        <div class="inner">
+          <div class="erricon">
+            <Icon
+              name={error.kind === "all_tuners_busy"
+                ? "history"
+                : error.kind === "redirect"
+                  ? "chevR"
+                  : "info"}
+              size={26}
+            />
+          </div>
+          <h2>{errorTitle}</h2>
+          <p>{errorBody}</p>
+          {#if error.kind === "redirect" && error.target}
+            <div class="url">{error.target}</div>
+          {/if}
+          <div class="btns">
+            {#if error.kind !== "redirect"}
+              <button class="btn primary" onclick={retry}>Retry</button>
             {/if}
-            <div class="btns">
-              {#if error.kind !== "redirect"}
-                <button class="btn primary" onclick={retry}>Retry</button>
-              {/if}
-              {#if error.kind === "all_tuners_busy"}
-                <button class="btn" onclick={waitForTuner}>Wait for a free tuner</button>
-              {/if}
-              {#if error.kind === "unreachable"}
-                <button class="btn" onclick={() => navigate("/settings")}>Open Settings</button>
-              {/if}
-              <button class="btn" onclick={() => zap(1)}>Try next channel ›</button>
-            </div>
+            {#if error.kind === "all_tuners_busy"}
+              <button class="btn" onclick={waitForTuner}>Wait for a free tuner</button>
+            {/if}
+            {#if error.kind === "unreachable"}
+              <button class="btn" onclick={() => navigate("/settings")}>Open Settings</button>
+            {/if}
+            <button class="btn" onclick={() => zap(1)}
+              >Next channel <Icon name="chevR" size={16} /></button
+            >
           </div>
         </div>
-      {:else}
-        <div class="live"><span class="dot"></span>LIVE{channel ? ` · ${scopeLabel}` : ""}</div>
-        <button class="chev l" title="Channel down" onclick={() => zap(-1)}>‹</button>
-        <button class="chev r" title="Channel up" onclick={() => zap(1)}>›</button>
-      {/if}
-
-      <div class="chiprow">
-        <button class="iconbtn" title="Channels" onclick={() => navigate("/")}>☰</button>
-        <button class="iconbtn" title={muted ? "Unmute" : "Mute"} onclick={() => (muted = !muted)}>
-          {muted ? "🔇" : "🔊"}
-        </button>
-        <button
-          class="iconbtn"
-          title={isFullscreen ? "Exit full screen" : "Full screen"}
-          onclick={toggleFullscreen}
-        >
-          {isFullscreen ? "⤢" : "⛶"}
-        </button>
-        <button class="iconbtn" title="Multiview" onclick={() => navigate("/multiview")}>▦</button>
       </div>
-      {#if debug}
-        <div class="debug">{debugText}</div>
+    {/if}
+
+    <div class="pui">
+      <div class="ptop">
+        <button class="iconbtn" title="Back" onclick={back}><Icon name="back" /></button>
+        {#if channel}
+          <Logo name={channel.name} logo={channel.logo} size={40} />
+          <div class="who">
+            <b>{channel.name}</b>
+            <span>{channel.number ? `CH ${channel.number} · ` : ""}{scopeLabel}</span>
+          </div>
+        {:else}
+          <div class="who"><b>{$lineup ? "Channel not found" : "Loading…"}</b></div>
+        {/if}
+      </div>
+
+      <div class="pbottom">
+        <div class="pmeta">
+          <span class="badge-live">LIVE</span>
+          {#if resolved?.now}<span>{timeRange(resolved.now)}</span>{/if}
+        </div>
+        <h2>{resolved?.now?.title ?? channel?.name ?? ""}</h2>
+        {#if resolved?.now}
+          <div class="scrub">
+            <div class="prog live"><i style="width:{Math.round(progress * 100)}%"></i></div>
+            <span>{minutesLeftLabel(minutesLeft)}</span>
+          </div>
+        {/if}
+        <div class="ctrls">
+          <button class="iconbtn" title="Channel down" onclick={() => zap(-1)}
+            ><Icon name="chevD" size={24} /></button
+          >
+          <button class="iconbtn" title="Channel up" onclick={() => zap(1)}
+            ><Icon name="chevU" size={24} /></button
+          >
+          <button
+            class="iconbtn"
+            title={muted ? "Unmute" : "Mute"}
+            onclick={() => (muted = !muted)}
+          >
+            <Icon name={muted ? "mute" : "volume"} size={24} />
+          </button>
+          {#if muted}<span class="tapnote">Tap to unmute</span>{/if}
+          <div class="spacer"></div>
+          <button class="labelbtn" onclick={() => (stripOpen = true)}>
+            <Icon name="list" /><span>Channels</span>
+          </button>
+          <button class="labelbtn" onclick={() => navigate("/guide")}>
+            <Icon name="guide" /><span>Guide</span>
+          </button>
+          <button class="labelbtn" onclick={() => navigate("/multiview")}>
+            <Icon name="grid" /><span>Multiview</span>
+          </button>
+          <button
+            class="iconbtn"
+            title={isFullscreen ? "Exit full screen" : "Full screen"}
+            onclick={toggleFullscreen}
+          >
+            <Icon name={isFullscreen ? "exitFullscreen" : "fullscreen"} size={24} />
+          </button>
+        </div>
+      </div>
+
+      {#if resolved?.next}
+        <div class="pupnext">
+          <span class="lbl">Up next · {formatTime(resolved.next.start)}</span>
+          <b>{resolved.next.title}</b>
+          {#if resolved.next.description}<span class="d">{resolved.next.description}</span>{/if}
+        </div>
       {/if}
     </div>
 
-    <aside class="side">
-      {#if channel}
-        <div class="head">
-          <div class="num">CH {channel.number ?? "—"} · {scopeLabel}</div>
-          <div class="nm">{channel.name}</div>
-        </div>
-        <div class="body">
-          <h3>On now</h3>
-          {#if resolved?.now}
-            <div class="pcard">
-              <div class="pt">{resolved.now.title}</div>
-              <div class="pm">
-                {timeRange(resolved.now)}{resolved.now.description
-                  ? ` · ${resolved.now.description}`
-                  : ""}
-              </div>
-              <div class="bar"><i style="width:{Math.round(progress * 100)}%"></i></div>
-            </div>
-          {:else}
-            <div class="pcard"><div class="pm">No guide data.</div></div>
-          {/if}
+    <div class="zapstrip" aria-hidden={!stripOpen}>
+      <div class="h">
+        <b>{scopeLabel}</b>
+        <span>Channel up and down stay in this list</span>
+        <button class="iconbtn" title="Close" onclick={() => (stripOpen = false)}
+          ><Icon name="x" /></button
+        >
+      </div>
+      <div class="track">
+        {#if stripOpen}
+          {#each zapChannels as item (channelKey(item))}
+            <LiveCard
+              channel={item}
+              current={channel != null && channelKey(item) === channelKey(channel)}
+              onpick={(picked) => {
+                stripOpen = false;
+                goto(picked);
+              }}
+            />
+          {/each}
+        {/if}
+      </div>
+    </div>
 
-          <h3>Up next</h3>
-          {#if resolved?.next}
-            <div class="pcard">
-              <div class="pt">{resolved.next.title}</div>
-              <div class="pm">{timeRange(resolved.next)}</div>
-            </div>
-          {:else}
-            <div class="pcard"><div class="pm">No guide data.</div></div>
-          {/if}
-
-          <h3>{scopeLabel} — channel up/down</h3>
-          <div class="zaplist">
-            {#each zapChannels as item (channelKey(item))}
-              <button
-                class="z {channelKey(item) === channelKey(channel) ? 'on' : ''}"
-                onclick={() => goto(item)}
-              >
-                <Logo name={item.name} logo={item.logo} size={38} />
-                <div class="zn">
-                  {item.name}
-                  <small>
-                    CH {item.number ?? "—"} · {item.epgId
-                      ? ($epg[item.epgId]?.now?.title ?? "")
-                      : ""}
-                  </small>
-                </div>
-              </button>
-            {/each}
-          </div>
-        </div>
-      {:else if $lineup}
-        <div class="body"><div class="notice">Channel not found.</div></div>
-      {:else}
-        <div class="body"><div class="notice">Loading…</div></div>
-      {/if}
-    </aside>
+    {#if debug}
+      <div class="debug">{debugText}</div>
+    {/if}
   </div>
 </div>

@@ -3,6 +3,7 @@
   // and a Resume point. Without a poster (or when it fails to load) the title is drawn.
   import { posterBadges } from "../lib/onDemandLogic";
   import type { OnDemandItem } from "../lib/types";
+  import Icon from "./Icon.svelte";
 
   let { item, onpick }: { item: OnDemandItem; onpick: (item: OnDemandItem) => void } = $props();
 
@@ -12,14 +13,15 @@
 </script>
 
 <button class="pcard" onclick={() => onpick(item)} title={item.name}>
-  <div class="poster {showImage ? '' : 'none'}">
+  <div class="poster" class:none={!showImage}>
     {#if showImage}
       <img src={item.poster} alt="" loading="lazy" onerror={() => (broken = true)} />
     {:else}
       <span class="pname">{item.name}</span>
     {/if}
-    {#if badges.series}<span class="kind">Series</span>{/if}
-    {#if badges.watched}<span class="wmark" title="Watched">✓</span>{/if}
+    {#if badges.series}<span class="pill kind">SERIES</span>{/if}
+    {#if badges.watched}<span class="wmark" title="Watched"><Icon name="check" size={14} /></span
+      >{/if}
     {#if badges.progress != null}
       <span class="prog"><i style="width: {badges.progress * 100}%"></i></span>
     {/if}
@@ -27,7 +29,8 @@
   <div class="ptitle">{item.name}</div>
   <div class="pmeta">
     {#if item.year != null}<span>{item.year}</span>{/if}
-    {#if item.rating != null}<span class="star">★ {item.rating}</span>{/if}
+    {#if item.rating != null}<span class="star"><Icon name="star" size={11} /> {item.rating}</span
+      >{/if}
     <span class="src">{item.portalName}</span>
   </div>
 </button>

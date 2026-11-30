@@ -222,5 +222,51 @@ class ChannelTimelineTest(ViewerGuideTestCase):
         self.assertEqual(self.channelGuide("katie", portal="nope", channelId="1").status_code, 404)
 
 
+class GridTest(ViewerGuideTestCase):
+    def grid(self, username="katie", password="secret", **params):
+        return self.client.get("/api/guide/grid", query_string=params, headers=basic(username, password))
+
+    def channelIds(self, response):
+        return {c["channelId"] for c in response.get_json()["channels"]}
+
+    def test_envelope_and_programme_fields(self):
+        res = self.grid().get_json()
+        self.assertEqual(set(res.keys()), {"from", "to", "loadedAt", "channels"})
+        channel = res["channels"][0]
+        self.assertEqual(set(channel.keys()), {"portal", "channelId", "programmes"})
+        self.assertEqual(set(channel["programmes"][0].keys()), {"start", "stop", "title", "desc"})
+
+    def test_scoped_to_the_accounts_lineup(self):
+        self.assertEqual(self.channelIds(self.grid()), {"1", "2", "3", "4"})
+        self.assertIn("6", self.channelIds(self.grid("mike")))
+
+    def test_dead_channels_are_left_out(self):
+        self.assertNotIn("7", self.channelIds(self.grid("mike")))
+        self.assertNotIn("7", self.channelIds(self.grid("admin", "12345")))
+
+    def test_channels_param_narrows_to_those_pairs(self):
+        response = self.grid(channels="{0}:2,{0}:3,{0}:8".format(PORTAL))
+        self.assertEqual(self.channelIds(response), {"2", "3"})  # 8 is outside katie's lineup
+
+    def test_default_window_is_six_hours_from_the_last_half_hour_but_one(self):
+        res = self.grid().get_json()
+        self.assertEqual(res["to"] - res["from"], 6 * 3600)
+        self.assertEqual(res["from"] % 1800, 0)
+        self.assertLessEqual(res["from"], time.time() - 1800)
+
+    def test_window_is_clamped_to_twelve_hours(self):
+        res = self.grid(**{"from": "1000", "to": "999999"}).get_json()
+        self.assertEqual((res["from"], res["to"]), (1000, 1000 + 12 * 3600))
+
+    def test_programmes_outside_the_window_are_left_out(self):
+        now = int(time.time())
+        res = self.grid(**{"from": str(now + 3600), "to": str(now + 7200)}).get_json()
+        self.assertEqual(res["channels"], [])
+
+    def test_empty_or_bad_window_is_a_400(self):
+        self.assertEqual(self.grid(**{"from": "2000", "to": "1000"}).status_code, 400)
+        self.assertEqual(self.grid(**{"from": "soon"}).status_code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()

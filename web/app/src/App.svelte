@@ -3,6 +3,7 @@
   import { navigate, route } from "./lib/router";
   import { installUnauthorizedHandler, loadSession, session, sessionChecked } from "./lib/session";
   import Login from "./routes/Login.svelte";
+  import Home from "./routes/Home.svelte";
   import Picker from "./routes/Picker.svelte";
   import Player from "./routes/Player.svelte";
   import Multiview from "./routes/Multiview.svelte";
@@ -30,6 +31,8 @@
   <div class="boot">Loading…</div>
 {:else if !authed}
   <Login />
+{:else if $route.name === "picker"}
+  <Picker />
 {:else if $route.name === "settings"}
   <Settings />
 {:else if $route.name === "player"}
@@ -45,5 +48,5 @@
 {:else if $route.name === "ondemandWatch"}
   <OnDemandWatch />
 {:else}
-  <Picker />
+  <Home />
 {/if}

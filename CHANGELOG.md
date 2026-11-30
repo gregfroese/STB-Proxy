@@ -2,6 +2,26 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.28.0] - 2026-11-29
+
+### Web app: a new look
+
+The web app is redesigned along the lines of Plex, Netflix and Prime Video: a dark theme with a cyan accent, the Inter font (served by the app itself), artwork-first cards and pill buttons.
+
+- **Home is the new start page.** A hero shows a programme on now (from a recent or favourite channel) with its progress and **Watch live**. Rows follow: Continue watching, favourites on now, recent channels, recently added On Demand titles, and what's on in each Block (or Genre). Each row has **See all**.
+- **One navigation bar.** Home, Live TV, Guide, On Demand and Multiview sit along the top, with search and Settings on the right. The bar is see-through over a hero and frosted once the page scrolls. Phones get a bottom tab bar instead.
+- **Live TV** shows every channel as a live card: what's on, how far in, minutes left and what's next. Block (or Genre) chips stay pinned at the top. There are All, Favourites and Block faves filters, and the search also matches what's on now.
+- **The Guide is a timeline.** Channels run down the side and half-hour columns along the top. Each programme is a cell sized to its length, and a red line marks now. **Now** scrolls back to the current time. A cell opens the programme's details with **Watch now**, and a channel's logo plays it. Chips pick Favourites or a Block. Programme search and its options are unchanged, under the options button.
+- **The player** shows its controls over the video and hides them after a few seconds. The top has the channel and where you're zapping. The bottom has the programme, its progress and minutes left, channel up and down, mute, **Channels** (a strip of live cards to zap from), Guide, Multiview and full screen. An **Up next** card shows what's on after this programme.
+- **On Demand** opens with a featured new title. Category chips (with search) stay pinned, then come Continue watching, Recently added and each category's row. A category or search shows a poster grid with the sort options.
+- **A title's page** has a blurred poster backdrop, a large Play/Resume button, season tabs and episode rows with their progress, Up next and download buttons.
+- **Settings** is grouped into Account, Channels, On Demand, Apps and About. **Multiview** and its channel picker match the new look. Login shows the new brand mark.
+- Times read without a leading zero (7:45 PM rather than 07:45 PM, depending on the browser's locale).
+
+### Guide
+
+- `GET /api/guide/grid?from=<epoch>&to=<epoch>[&channels=<portal:id>,…]` returns many channels' programmes in one time window (default: from the last half hour, 6 hours; at most 12). Each channel lists the programmes that overlap the window. Channels the account can't see, dead channels and channels with no programmes in the window are left out. The web app's BFF passes it through and caches it like the rest of the guide.
+
 ## [1.27.0] - 2026-11-29
 
 ### Watch history

@@ -7,9 +7,17 @@
   import ContinueCard from "../components/ContinueCard.svelte";
   import OnDemandShelf from "../components/OnDemandShelf.svelte";
   import PosterCard from "../components/PosterCard.svelte";
-  import Rail from "../components/Rail.svelte";
+  import AppShell from "../components/AppShell.svelte";
+  import Icon from "../components/Icon.svelte";
+  import Shelf from "../components/Shelf.svelte";
   import { ApiError } from "../lib/api";
-  import { loadCategories, loadContinue, loadItems, removeFromContinue } from "../lib/onDemand";
+  import {
+    loadCategories,
+    loadContinue,
+    loadDetail,
+    loadItems,
+    removeFromContinue,
+  } from "../lib/onDemand";
   import {
     SEARCH_DEBOUNCE_MS,
     SORTS,
@@ -38,10 +46,7 @@
     type OnDemandSort,
   } from "../lib/onDemandLogic";
   import { navigate, route } from "../lib/router";
-  import { accountLabel, session } from "../lib/session";
-  import type { OnDemandCategories, OnDemandItem } from "../lib/types";
-
-  const tv = document.documentElement.classList.contains("tv");
+  import type { OnDemandCategories, OnDemandDetail, OnDemandItem } from "../lib/types";
 
   const browse = $derived(browseFromQuery($route.query));
   const view = $derived(browseView(browse));
@@ -54,8 +59,10 @@
   let continueItems = $state.raw<OnDemandItem[]>([]);
   /** The All count: the total of an unfiltered listing, once one has loaded. */
   let allTotal = $state<number | null>(null);
-  let mainEl = $state<HTMLElement | null>(null);
-  const scrollRoot = $derived(tv ? null : mainEl);
+  // The page scrolls (not a box inside it), so observers watch the viewport.
+  const scrollRoot = null;
+  let hero = $state.raw<OnDemandDetail | null>(null);
+  let heroBroken = $state(false);
 
   const pageController = new AbortController();
 
@@ -87,9 +94,25 @@
     continueItems = withoutTitle(continueItems, item);
   }
 
+  /** The hero: the newest title with a poster, with its synopsis. */
+  async function fetchHero() {
+    try {
+      const page = await loadItems(
+        itemsPath({ category: "", q: "", sort: null }, 0, 8),
+        pageController.signal,
+      );
+      const pick = page.items.find((item) => item.poster) ?? page.items[0];
+      if (!pick) return;
+      hero = await loadDetail(pick.portal, pick.id, pageController.signal);
+    } catch {
+      hero = null;
+    }
+  }
+
   onMount(() => {
     void fetchCategories();
     void fetchContinue();
+    void fetchHero();
   });
 
   const applySearch = debounce((value: string) => {
@@ -102,7 +125,7 @@
     applySearch.cancel();
     typed = "";
     go({ category: key, q: "", sort: browse.sort, allGrid: false });
-    mainEl?.scrollTo?.({ top: 0 });
+    window.scrollTo({ top: 0 });
   }
 
   function chooseSort(sort: OnDemandSort) {
@@ -121,7 +144,7 @@
   );
 
   const railEntries = $derived([
-    { key: "", label: "All", count: allTotal },
+    { key: "", label: "All", count: allTotal, sub: null as string | null },
     ...(cats?.categories ?? []).map((category) => ({
       key: category.id,
       label: category.name,
@@ -223,27 +246,13 @@
     pageController.abort();
     gridController?.abort();
   });
-
-  const label = $derived(accountLabel($session));
 </script>
 
-<div class="picker odpage">
-  <div class="appbar">
-    <div class="brand">
-      On Demand
-      <small>{label}</small>
-    </div>
-    <div class="spacer"></div>
-    <button class="btn" onclick={() => navigate("/")}>Channels</button>
-    <button class="btn" onclick={() => navigate("/guide")}>Guide</button>
-    <button class="btn" onclick={() => navigate("/multiview")}>Multiview</button>
-    <button class="btn" onclick={() => navigate("/settings")}>Settings</button>
-  </div>
-
-  <div class="search">
-    <span>⌕</span>
+{#snippet searchField()}
+  <label class="searchbox">
+    <Icon name="search" size={18} />
     <input
-      placeholder="Search all titles…"
+      placeholder="Search all titles"
       bind:value={typed}
       oninput={() => applySearch(typed)}
       onkeydown={(event) => {
@@ -253,99 +262,176 @@
         }
       }}
     />
-  </div>
-
-  <div class="chips">
-    {#each SORTS as chip (chip.key)}
+    {#if typed}
       <button
-        class="chip {activeSort(browse.sort, searching) === chip.key ? 'on' : ''}"
-        onclick={() => chooseSort(chip.key)}
+        class="clear"
+        title="Clear"
+        onclick={() => {
+          typed = "";
+          applySearch.cancel();
+          applySearch("");
+        }}><Icon name="x" size={16} /></button
       >
-        {chip.label}
+    {/if}
+  </label>
+{/snippet}
+
+{#snippet categoryChips()}
+  <div class="chipbar">
+    {#each railEntries as entry (entry.key)}
+      <button
+        class="chip"
+        class:on={!searching &&
+          browse.category === entry.key &&
+          (entry.key !== "" || view === "shelves" || browse.allGrid)}
+        title={entry.sub ? `${entry.label} (${entry.sub})` : entry.label}
+        onclick={() =>
+          entry.key === "" && view === "grid" && !searching
+            ? go({ category: "", q: "", sort: null, allGrid: false })
+            : selectCategory(entry.key)}
+      >
+        {entry.label}
+        {#if entry.count != null}<span class="n">{entry.count}</span>{/if}
       </button>
     {/each}
-    {#if searching}
-      <span class="odhint">{searchHint(categoryName, browse.sort)}</span>
-    {/if}
   </div>
+{/snippet}
 
-  {#if pills.length > 0}
-    <div class="odstatus">
-      {#each pills as pill (pill.portal)}
-        <span class="pill {pill.status}">{pill.text}</span>
-      {/each}
-    </div>
-  {/if}
-
-  {#if catsError}
-    <div style="padding: 0 14px 10px">
-      <div class="error-banner noticerow">
-        <span>{catsError}</span>
-        <button class="btn" onclick={() => void fetchCategories()}>Try again</button>
+<AppShell active="ondemand" overlay={view === "shelves" && hero != null}>
+  {#if view === "shelves" && hero}
+    <section class="hero odhero">
+      <div class="bd">
+        {#if hero.poster && !heroBroken}<img
+            src={hero.poster}
+            alt=""
+            onerror={() => (heroBroken = true)}
+          />{/if}
+      </div>
+      {#if hero.poster && !heroBroken}
+        <div class="art"><img class="poster" src={hero.poster} alt="" /></div>
+      {/if}
+      <div class="copy">
+        <div class="eyebrow">New on {hero.portalName}</div>
+        <h1>{hero.name}</h1>
+        <div class="meta">
+          {#if hero.year}<span>{hero.year}</span>{/if}
+          {#if hero.kind === "series"}<span class="pill">SERIES</span>{/if}
+          {#if hero.durationMin}<span
+              >{Math.floor(hero.durationMin / 60)}h {hero.durationMin % 60}m</span
+            >{/if}
+          {#if hero.ageRating}<span class="pill">{hero.ageRating}</span>{/if}
+          {#if hero.rating != null}<span class="star"
+              ><Icon name="star" size={13} /> {hero.rating}</span
+            >{/if}
+        </div>
+        {#if hero.description}<p>{hero.description}</p>{/if}
+        <div class="actions">
+          <button class="btn primary" onclick={() => pick(hero!)}
+            ><Icon name="info" /> More info</button
+          >
+        </div>
+      </div>
+    </section>
+  {:else}
+    <div class="phead">
+      <div>
+        <h1>
+          {searching ? "Search" : (categoryName ?? (browse.allGrid ? "All titles" : "On Demand"))}
+        </h1>
+        {#if searching}
+          <div class="sub">{searchHint(categoryName, browse.sort)}</div>
+        {:else if categorySourceLine}
+          <div class="sub">{categorySourceLine}</div>
+        {/if}
+      </div>
+      <div class="tools">
+        {@render searchField()}
+        {#if view === "grid"}
+          <div class="seg" role="group" aria-label="Sort">
+            {#each SORTS as chip (chip.key)}
+              <button
+                class:on={activeSort(browse.sort, searching) === chip.key}
+                onclick={() => chooseSort(chip.key)}>{chip.label}</button
+              >
+            {/each}
+          </div>
+        {/if}
       </div>
     </div>
   {/if}
 
-  <div class="bwrap">
-    <Rail entries={railEntries} active={browse.category} onselect={selectCategory} />
-    <div class="odmain" bind:this={mainEl}>
-      {#if view === "shelves"}
-        {#if !cats}
-          <div class="empty">{catsError ? "" : "Loading…"}</div>
-        {:else}
-          {#each shelves as shelf (shelf.key)}
-            {#if shelf.kind === "continue"}
-              <section class="odshelf">
-                <div class="rowhead"><h3>{shelf.title}</h3></div>
-                <div class="shelf cw">
-                  {#each continueItems as item (`${item.portal}:${item.id}`)}
-                    <ContinueCard {item} onpick={pick} onremove={removeContinue} />
-                  {/each}
-                </div>
-              </section>
-            {:else if shelf.kind === "recent"}
-              <OnDemandShelf
-                title={shelf.title}
-                path={shelf.path}
-                {scrollRoot}
-                onpick={pick}
-                onseeall={() => go({ category: "", q: "", sort: browse.sort, allGrid: true })}
-                onloaded={(page) => (allTotal = page.total)}
-              />
-            {:else}
-              <OnDemandShelf
-                title={shelf.title}
-                count={shelf.count}
-                path={shelf.path}
-                {scrollRoot}
-                onpick={pick}
-                onseeall={() => selectCategory(shelf.category)}
-              />
-            {/if}
+  <div class="stickybar odbar">
+    {#if view === "shelves" && hero}
+      <div class="odbarsearch">{@render searchField()}</div>
+    {/if}
+    {@render categoryChips()}
+  </div>
+
+  {#if pills.length > 0 || catsError}
+    <div class="banners" style="padding-top:14px">
+      {#if pills.length > 0}
+        <div class="odstatus">
+          {#each pills as pill (pill.portal)}
+            <span class="statuspill {pill.status}">{pill.text}</span>
           {/each}
-        {/if}
-      {:else}
-        {#if categoryName && !searching}
-          <!-- The rail cuts long names short: the open category's name in full. -->
-          <div class="odhead">
-            <h3>{categoryName}</h3>
-            {#if categorySourceLine}<span>{categorySourceLine}</span>{/if}
-          </div>
-        {/if}
-        <div class="pgrid">
-          {#each paging.items as item (`${item.portal}:${item.id}`)}
-            <PosterCard {item} onpick={pick} />
-          {/each}
-          <div class="sentinel" bind:this={sentinelEl}>
-            {#if gridError}
-              <span>{gridError}</span>
-              <button class="btn" onclick={() => void loadMore()}>Try again</button>
-            {:else}
-              {line.text}
-            {/if}
-          </div>
+        </div>
+      {/if}
+      {#if catsError}
+        <div class="error-banner noticerow">
+          <span>{catsError}</span>
+          <button class="btn sm" onclick={() => void fetchCategories()}>Try again</button>
         </div>
       {/if}
     </div>
-  </div>
-</div>
+  {/if}
+
+  {#if view === "shelves"}
+    <div class="rows" style="padding-top:28px">
+      {#if !cats}
+        {#if !catsError}<div class="empty">Loading…</div>{/if}
+      {:else}
+        {#each shelves as shelf (shelf.key)}
+          {#if shelf.kind === "continue"}
+            <Shelf title={shelf.title}>
+              {#each continueItems as item (`${item.portal}:${item.id}`)}
+                <ContinueCard {item} onpick={pick} onremove={removeContinue} />
+              {/each}
+            </Shelf>
+          {:else if shelf.kind === "recent"}
+            <OnDemandShelf
+              title={shelf.title}
+              path={shelf.path}
+              {scrollRoot}
+              onpick={pick}
+              onseeall={() => go({ category: "", q: "", sort: browse.sort, allGrid: true })}
+              onloaded={(page) => (allTotal = page.total)}
+            />
+          {:else}
+            <OnDemandShelf
+              title={shelf.title}
+              count={shelf.count}
+              path={shelf.path}
+              {scrollRoot}
+              onpick={pick}
+              onseeall={() => selectCategory(shelf.category)}
+            />
+          {/if}
+        {/each}
+      {/if}
+    </div>
+  {:else}
+    <div class="postergrid">
+      {#each paging.items as item (`${item.portal}:${item.id}`)}
+        <PosterCard {item} onpick={pick} />
+      {/each}
+      <div class="sentinel" bind:this={sentinelEl}>
+        {#if gridError}
+          <span>{gridError}</span>
+          <button class="btn sm" onclick={() => void loadMore()}>Try again</button>
+        {:else}
+          {line.text}
+        {/if}
+      </div>
+    </div>
+  {/if}
+</AppShell>

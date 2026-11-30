@@ -1,8 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import AppShell from "../components/AppShell.svelte";
+  import GuideGrid from "../components/GuideGrid.svelte";
+  import Icon from "../components/Icon.svelte";
   import Logo from "../components/Logo.svelte";
   import { ApiError } from "../lib/api";
-  import { epg, loadEpg } from "../lib/epg";
+  import { loadEpg } from "../lib/epg";
   import { formatTime } from "../lib/format";
   import { lineup, lineupLoading, loadLineup } from "../lib/lineup";
   import { loadChannelGuide, searchGuide, type GuideSearchParams } from "../lib/guide";
@@ -12,7 +15,6 @@
     GUIDE_LIMIT_DEFAULT,
     GUIDE_LIMIT_MAX,
     GUIDE_MODES,
-    airingChannels,
     filterChannels,
     hitChannels,
     isAiring,
@@ -26,10 +28,12 @@
     effectiveGroupMode,
     groupRail,
     launchGroupFor,
-  } from "../lib/pickerLogic";  import { epgRefreshAction } from "../lib/playerLogic";
+    sortChannels,
+  } from "../lib/pickerLogic";
+  import { epgRefreshAction } from "../lib/playerLogic";
   import { groupMode } from "../lib/prefs";
   import { navigate } from "../lib/router";
-  import { scopeKeys, watchUrl, type ZapScope } from "../lib/zapScope";
+  import { scopeKeys, watchUrl } from "../lib/zapScope";
   import type { Channel, GuideHit, GuideProgramme, GuideSearchResult } from "../lib/types";
 
   let query = $state("");
@@ -87,21 +91,6 @@
   const hits = $derived(result?.results ?? []);
   const resultChannels = $derived(hitChannels(hits, channels));
   const total = $derived(result?.total ?? 0);
-
-  const browseChannels = $derived.by(() => {
-    let list = filterChannels(channels, channelFilter);
-    if (onNow) list = airingChannels(list, $epg, now);
-    return list;
-  });
-  const sections = $derived.by(() =>
-    groupRail(effMode, $lineup?.blocks ?? [], browseChannels)
-      .map((entry) => ({
-        name: entry.name,
-        channels: channelsInGroup(effMode, browseChannels, entry.name),
-      }))
-      .filter((section) => section.channels.length > 0),
-  );
-  const browseOrder = $derived(sections.flatMap((section) => section.channels));
 
   const notice = $derived.by(() => {
     const failed = result?.failed ?? [];
@@ -163,7 +152,41 @@
     limit = nextGuideLimit(limit);
   }
 
+  // ---- the grid (browsing) ----
+  const FAVOURITES = "★ Favourites";
+  let gridGroup = $state<string | null>(null);
+  let gridReload = $state(0);
+  let grid = $state<ReturnType<typeof GuideGrid> | null>(null);
+  const gridGroups = $derived.by(() => {
+    const groups = groupRail(effMode, $lineup?.blocks ?? [], channels).map((entry) => entry.name);
+    return channels.some((channel) => channel.favourite) ? [FAVOURITES, ...groups] : groups;
+  });
+  $effect(() => {
+    if (gridGroups.length === 0) gridGroup = null;
+    else if (gridGroup == null || !gridGroups.includes(gridGroup)) gridGroup = gridGroups[0];
+  });
+  const gridChannels = $derived.by(() => {
+    if (gridGroup == null) return [];
+    const list =
+      gridGroup === FAVOURITES
+        ? channels.filter((channel) => channel.favourite)
+        : channelsInGroup(effMode, channels, gridGroup);
+    return sortChannels(filterChannels(list, channelFilter));
+  });
+
+  function playFromGrid(channel: Channel): void {
+    if (gridGroup === FAVOURITES) {
+      navigate(
+        watchUrl(channel, { kind: "list", keys: scopeKeys(gridChannels), label: "Favourites" }),
+      );
+      return;
+    }
+    const block = gridGroup ?? launchGroupFor(effMode, channel, null);
+    navigate(watchUrl(channel, { kind: "group", block, label: block }));
+  }
+
   function reload(): void {
+    gridReload += 1;
     timelines = {};
     openKey = null;
     if (searching) {
@@ -191,19 +214,6 @@
     } finally {
       timelineLoading = { ...timelineLoading, [key]: false };
     }
-  }
-
-  function groupScopeFor(channel: Channel): ZapScope {
-    const label = launchGroupFor(effMode, channel, null);
-    return { kind: "group", block: label, label };
-  }
-
-  function playBrowse(channel: Channel): void {
-    if (onNow && browseOrder.length > 0) {
-      navigate(watchUrl(channel, { kind: "list", keys: scopeKeys(browseOrder), label: "On now" }));
-      return;
-    }
-    navigate(watchUrl(channel, groupScopeFor(channel)));
   }
 
   function playHit(hit: GuideHit): void {
@@ -237,69 +247,84 @@
   }
 </script>
 
-<div class="guide">
-  <div class="appbar">
-    <button class="btn" onclick={() => navigate("/")}>‹ Channels</button>
-    <div class="brand">
-      Guide
-      <small>{$groupMode === "genres" ? "Genres" : "Blocks"} · next 24h</small>
+<AppShell active="guide" fill={!searching}>
+  <div class="phead">
+    <div>
+      <h1>Guide</h1>
+      <div class="sub">
+        {searching ? "Search results" : `Today · ${$groupMode === "genres" ? "Genres" : "Blocks"}`}
+      </div>
     </div>
-    <div class="spacer"></div>
-    <button class="btn" onclick={reload}>Reload</button>
-    <button class="btn" onclick={() => navigate("/settings")}>Settings</button>
-  </div>
-
-  <div class="ghead">
-    <div class="search">
-      <span>⌕</span>
-      <input
-        placeholder="Search programmes across your lineup…"
-        bind:value={query}
-        onkeydown={(event) => {
-          if (event.key === "Enter") void runSearch();
-        }}
-      />
-    </div>
-    <div class="seg">
-      <button class={onNow ? "" : "on"} onclick={() => (onNow = false)}>All</button>
-      <button class={onNow ? "on" : ""} onclick={() => (onNow = true)}>On now</button>
-    </div>
-    <div class="seg">
-      <button class={$groupMode === "blocks" ? "on" : ""} onclick={() => groupMode.set("blocks")}
-        >Blocks</button
+    <div class="tools">
+      <label class="searchbox">
+        <Icon name="search" size={18} />
+        <input
+          placeholder="Search programmes across your lineup"
+          bind:value={query}
+          onkeydown={(event) => {
+            if (event.key === "Enter") void runSearch();
+          }}
+        />
+        {#if query}
+          <button class="clear" title="Clear" onclick={() => (query = "")}
+            ><Icon name="x" size={16} /></button
+          >
+        {/if}
+      </label>
+      {#if !searching}
+        <button class="btn" onclick={() => grid?.scrollToNow()}>Now</button>
+      {/if}
+      <button class="btn round" title="Reload" onclick={reload}
+        ><Icon name="refresh" size={18} /></button
       >
-      <button class={$groupMode === "genres" ? "on" : ""} onclick={() => groupMode.set("genres")}
-        >Genres</button
+      <button
+        class="btn round"
+        class:on={advanced}
+        title="Search options"
+        onclick={() => (advanced = !advanced)}
       >
+        <Icon name="sliders" size={18} />
+      </button>
     </div>
-    <input class="btn gchan" placeholder="channel…" bind:value={channelFilter} />
-    <button class="btn {advanced ? "on" : ""}" onclick={() => (advanced = !advanced)}>
-      Match
-    </button>
   </div>
 
   {#if advanced}
-    <div class="chips">
-      {#each GUIDE_MODES as option (option)}
-        <button class="chip {mode === option ? 'on' : ''}" onclick={() => (mode = option)}>
-          {option}
-        </button>
-      {/each}
-      <span class="gdimm">How each search term matches programme titles and descriptions.</span>
+    <div class="gopts">
+      <div class="seg" role="group" aria-label="Group channels by">
+        <button class:on={$groupMode === "blocks"} onclick={() => groupMode.set("blocks")}
+          >Blocks</button
+        >
+        <button class:on={$groupMode === "genres"} onclick={() => groupMode.set("genres")}
+          >Genres</button
+        >
+      </div>
+      <div class="seg" role="group" aria-label="Search when">
+        <button class:on={!onNow} onclick={() => (onNow = false)}>Any time</button>
+        <button class:on={onNow} onclick={() => (onNow = true)}>On now</button>
+      </div>
+      <label class="searchbox gchan">
+        <Icon name="tv" size={16} />
+        <input placeholder="Only channels named…" bind:value={channelFilter} />
+      </label>
+      <div class="seg" role="group" aria-label="How search terms match">
+        {#each GUIDE_MODES as option (option)}
+          <button class:on={mode === option} onclick={() => (mode = option)}>{option}</button>
+        {/each}
+      </div>
     </div>
   {/if}
 
-  {#if notice}
-    <div class="gnote">{notice}</div>
-  {/if}
-  {#if error}
-    <div class="gnote bad">{error}</div>
+  {#if notice || error}
+    <div class="banners" style="padding-bottom:12px">
+      {#if notice}<div class="notice">{notice}</div>{/if}
+      {#if error}<div class="error-banner">{error}</div>{/if}
+    </div>
   {/if}
 
   {#if $lineupLoading && !$lineup}
     <div class="empty">Loading channels…</div>
   {:else if searching}
-    <div class="rows">
+    <div class="gresults">
       {#if loading && hits.length === 0}
         <div class="empty">Searching…</div>
       {:else if !error && hits.length === 0}
@@ -308,46 +333,45 @@
         <div class="gcount">{resultCountLabel(hits.length, total)}</div>
         {#each hits as hit (`${hit.portal}:${hit.channelId}:${hit.start}:${hit.title}`)}
           {@const channel = channelForHit(hit)}
-          <div class="rrow">
+          <div class="rrow" class:airing={programmeAiring(hit)}>
             <button class="rmain" onclick={() => playHit(hit)} title="Play">
               <span class="when">
                 <b>{hhmm(hit.start)}</b>
-                {hhmm(hit.stop)}
+                <span>{hhmm(hit.stop)}</span>
               </span>
+              <Logo name={hit.channelName} logo={hit.logo} size={44} />
               <span class="mid">
                 <span class="tt">{hit.title}</span>
                 <span class="cc">
-                  <Logo name={hit.channelName} logo={hit.logo} size={18} />
-                  {hit.channelNumber ? `CH ${hit.channelNumber}` : ""} {hit.channelName}
-                  {#if programmeAiring(hit)}
-                    <span class="now">● ON NOW</span>
-                  {/if}
+                  {hit.channelNumber ? `CH ${hit.channelNumber} · ` : ""}{hit.channelName}
                 </span>
               </span>
+              {#if programmeAiring(hit)}<span class="badge-live">LIVE</span>{/if}
             </button>
             {#if channel}
               <button
-                class="rexp"
-                title="Timeline"
+                class="iconbtn"
+                title={openKey === channelKey(channel) ? "Hide schedule" : "Show schedule"}
                 onclick={() => toggleTimeline(channel)}
               >
-                {openKey === channelKey(channel) ? "⌃" : "⌄"}
+                <Icon name={openKey === channelKey(channel) ? "chevU" : "chevD"} />
               </button>
             {/if}
           </div>
           {#if channel && openKey === channelKey(channel)}
             <div class="tl">
               {#if timelineLoading[channelKey(channel)]}
-                <div class="empty">Loading timeline…</div>
+                <div class="empty">Loading schedule…</div>
               {:else}
                 {#each timelines[channelKey(channel)] ?? [] as programme (`${programme.start}`)}
-                  <div class="tlrow {programmeAiring(programme) ? 'airing' : ''}">
+                  <div class="tlrow" class:airing={programmeAiring(programme)}>
                     <span class="t">{hhmm(programme.start)}</span>
                     <span class="n">{programme.title}</span>
                     {#if programmeAiring(programme)}
-                      <span class="pbar"><i style="width:{Math.round(progressOf(programme) * 100)}%"
-                        ></i></span>
-                      <span class="now">● ON NOW</span>
+                      <span class="prog live"
+                        ><i style="width:{Math.round(progressOf(programme) * 100)}%"></i></span
+                      >
+                      <span class="badge-live">LIVE</span>
                     {/if}
                   </div>
                 {/each}
@@ -358,61 +382,28 @@
         {#if total > hits.length && limit < GUIDE_LIMIT_MAX}
           <button class="btn" onclick={loadMore}>Load more</button>
         {:else if total > hits.length}
-          <div class="gdimm">Refine your search to see fewer results.</div>
+          <div class="gcount">Refine your search to see fewer results.</div>
         {/if}
       {/if}
     </div>
   {:else}
-    <div class="acc">
-      {#if browseChannels.length === 0}
-        <div class="empty">
-          {onNow ? "Nothing is on now." : "No channels here."}
-        </div>
-      {:else}
-        {#each sections as section (section.name)}
-          <div class="gsec">{section.name}</div>
-          {#each section.channels as channel (channelKey(channel))}
-            {@const nowNext = channel.epgId ? ($epg[channel.epgId] ?? null) : null}
-            {@const current = nowNext?.now ?? null}
-            <div class="cch">
-              <div class="chead">
-                <button class="cheadmain" onclick={() => toggleTimeline(channel)}>
-                  <Logo name={channel.name} logo={channel.logo} size={34} />
-                  <span class="who">
-                    <span class="nm">{channel.name}</span>
-                    <span class="nowline">
-                      {channel.number ? `CH ${channel.number} · ` : ""}{current
-                        ? `${current.title} ${formatTime(current.start)}–${formatTime(current.stop)}`
-                        : "No guide data"}
-                    </span>
-                  </span>
-                  <span class="chev">›</span>
-                </button>
-                <button class="btn primary" onclick={() => playBrowse(channel)}>▶</button>
-              </div>
-              {#if openKey === channelKey(channel)}
-                <div class="cbody">
-                  {#if timelineLoading[channelKey(channel)]}
-                    <div class="empty">Loading timeline…</div>
-                  {:else}
-                    <div class="tl">
-                      {#each timelines[channelKey(channel)] ?? [] as programme (`${programme.start}`)}
-                        <div class="tlrow {programmeAiring(programme) ? 'airing' : ''}">
-                          <span class="t">{hhmm(programme.start)}</span>
-                          <span class="n">{programme.title}</span>
-                          {#if programmeAiring(programme)}
-                            <span class="now">● ON NOW</span>
-                          {/if}
-                        </div>
-                      {/each}
-                    </div>
-                  {/if}
-                </div>
-              {/if}
-            </div>
-          {/each}
-        {/each}
-      {/if}
+    <div class="chipbar gchips">
+      {#each gridGroups as group (group)}
+        <button class="chip" class:on={gridGroup === group} onclick={() => (gridGroup = group)}>
+          {#if group === FAVOURITES}<Icon name="star" size={14} />Favourites{:else}{group}{/if}
+        </button>
+      {/each}
     </div>
+    {#if gridChannels.length === 0}
+      <div class="empty">No channels here.</div>
+    {:else}
+      <GuideGrid
+        bind:this={grid}
+        channels={gridChannels}
+        nowSec={now / 1000}
+        reloadKey={gridReload}
+        onplay={playFromGrid}
+      />
+    {/if}
   {/if}
-</div>
+</AppShell>

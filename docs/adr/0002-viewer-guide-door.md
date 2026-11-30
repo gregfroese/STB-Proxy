@@ -1,6 +1,6 @@
 # Viewers reach the Guide through an account-scoped door
 
-The operator Guide lives behind `@authorise` (`/guide/search`, `/channel/guide`) — operator-only and unscoped. Viewer clients (the companion app and the web viewer) now need to browse and search the schedule, so we exposed the Guide to **Accounts** through new routes (`GET /api/guide/search`, `GET /api/guide/channel`) guarded by `@feedAuthorise` and scoped with `viewerBlocks()`, mirroring `/api/lineup`. They reuse the existing `guide.py` engine and the single global `guideCache`, scoping per request through `search()`'s `keep()` seam (hidden-block aware, via `plexLineup(portal, viewerBlocks())`). The operator routes are untouched.
+The operator Guide lives behind `@authorise` (`/guide/search`, `/channel/guide`) — operator-only and unscoped. Viewer clients (the companion app and the web viewer) now need to browse and search the schedule, so we exposed the Guide to **Accounts** through new routes (`GET /api/guide/search`, `GET /api/guide/channel`, and since 1.28.0 `GET /api/guide/grid` for the clients' timeline grid: many Channels' Programmes in one window of at most 12 h) guarded by `@feedAuthorise` and scoped with `viewerBlocks()`, mirroring `/api/lineup`. They reuse the existing `guide.py` engine and the single global `guideCache`, scoping per request through `search()`'s `keep()` seam (hidden-block aware, via `plexLineup(portal, viewerBlocks())`). The operator routes are untouched.
 
 ## Considered options
 

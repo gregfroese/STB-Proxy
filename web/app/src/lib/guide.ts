@@ -3,7 +3,7 @@
 
 import { read } from "./api";
 import type { GuideMode } from "./guideLogic";
-import type { GuideChannelProgrammes, GuideSearchResult } from "./types";
+import type { GuideChannelProgrammes, GuideGrid, GuideSearchResult } from "./types";
 
 export interface GuideSearchParams {
   q: string;
@@ -35,4 +35,15 @@ export async function loadChannelGuide(
   const query = new URLSearchParams({ portal, channelId });
   if (refresh) query.set("refresh", "1");
   return read<GuideChannelProgrammes>(`/api/guide/channel?${query.toString()}`, signal);
+}
+
+/** The grid Guide: one window of programmes for the Channels in `channels` (a batch). */
+export async function loadGuideGrid(
+  from: number,
+  to: number,
+  channels: string,
+  signal?: AbortSignal,
+): Promise<GuideGrid> {
+  const query = new URLSearchParams({ from: String(from), to: String(to), channels });
+  return read<GuideGrid>(`/api/guide/grid?${query.toString()}`, signal);
 }
