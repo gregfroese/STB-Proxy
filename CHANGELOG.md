@@ -2,6 +2,20 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.29.0] - 2026-11-29
+
+### Android app (1.17.0): a new look
+
+The app gets the web app's redesign: a dark theme with a cyan accent, the Inter font, artwork-first cards, pill buttons and a white focus ring on TV.
+
+- **Home is the start screen** on phones and TVs. A hero shows a programme on now with **Watch live** and **Guide**. Rows follow: Continue watching, favourites on now, recent channels, recently added On Demand titles and what's on in each Block (or Genre). Leaving On Demand goes back to Home.
+- **Live TV** (formerly Channels) is a grid of live cards: what's on, its progress, minutes left and what's next. Two columns on phones. Block (or Genre) chips sit on top, on TV too, instead of the side rail.
+- **The Guide is a timeline grid** (from `/api/guide/grid`): channels down the side, half-hour columns and a line at now. A programme opens its details with **Watch now**. Search is unchanged.
+- **On Demand title pages** have a blurred poster backdrop, a large Play/Resume button, round icon buttons, season tabs and episode rows. The TV preview pane matches. Phone On Demand opens on shelves.
+- **The player** shows a top bar with the channel while its controls are up. **Channels** (formerly Guide) opens a strip of live cards along the bottom to zap from; phone portrait keeps its bottom sheet.
+- The phone bottom bar is Home, Live TV, Guide, On Demand and Settings; Multiview is still in the player. Status and navigation bar icons are always light.
+- The app is now version 1.17.0, which **Settings → Update** offers to phones and TVs on 1.16.x.
+
 ## [1.28.0] - 2026-11-29
 
 ### Web app: a new look
