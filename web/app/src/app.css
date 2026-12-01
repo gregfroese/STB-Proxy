@@ -4745,3 +4745,39 @@ a.btn {
     bottom: 120px;
   }
 }
+
+/* ---------- On Demand: HD tag, category chips ---------- */
+
+.hdtag {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--line2);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--t2);
+}
+
+.catchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.catchips .chip {
+  height: 32px;
+}
+
+/* ---------- Guide: paging and freshness ---------- */
+
+.gupdated {
+  color: var(--t3);
+}
+
+.gpop p {
+  max-height: 240px;
+  white-space: pre-line;
+}

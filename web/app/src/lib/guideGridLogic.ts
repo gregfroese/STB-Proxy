@@ -65,3 +65,71 @@ export function nowOffset(nowSec: number, window: GridWindow): number | null {
   if (nowSec < window.from || nowSec >= window.to) return null;
   return (nowSec - window.from) / 60;
 }
+
+/** Paging stops this far ahead (no portal sends a longer guide). */
+export const MAX_AHEAD_SECONDS = 7 * 24 * 3600;
+
+/** A window of `hours` starting at `from`. */
+export function windowFrom(from: number, hours = GRID_HOURS): GridWindow {
+  return { from, to: from + hours * 3600 };
+}
+
+/** The next page: it starts half an hour before this one ends, so a programme that spans
+ * the edge shows on both. null once it would be too far ahead. */
+export function laterWindow(current: GridWindow, nowSec: number): GridWindow | null {
+  const from = current.to - SLOT_SECONDS;
+  return from - nowSec > MAX_AHEAD_SECONDS
+    ? null
+    : windowFrom(from, (current.to - current.from) / 3600);
+}
+
+/** Tonight's page: from 6 PM today (local time), while that's still ahead; else null. */
+export function tonightWindow(nowSec: number, hours = GRID_HOURS): GridWindow | null {
+  const evening = new Date(nowSec * 1000);
+  evening.setHours(18, 0, 0, 0);
+  const from = evening.getTime() / 1000;
+  return nowSec < from ? windowFrom(from, hours) : null;
+}
+
+function startOfDay(sec: number): number {
+  const day = new Date(sec * 1000);
+  day.setHours(0, 0, 0, 0);
+  return day.getTime() / 1000;
+}
+
+const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "long" });
+
+/** What the page shows, for the Guide's sub line: "Today" for the Now page, else
+ * "Tonight from 6:00 PM", "Tomorrow from 5:30 AM" or "Friday from 5:30 AM". */
+export function windowLabel(
+  window: GridWindow | null,
+  nowSec: number,
+  clockTime: (sec: number) => string,
+): string {
+  if (window == null) return "Today";
+  const days = Math.round((startOfDay(window.from) - startOfDay(nowSec)) / 86400);
+  const hour = new Date(window.from * 1000).getHours();
+  const day =
+    days === 0
+      ? hour >= 17
+        ? "Tonight"
+        : "Today"
+      : days === 1
+        ? "Tomorrow"
+        : WEEKDAY.format(new Date(window.from * 1000));
+  return `${day} from ${clockTime(window.from)}`;
+}
+
+/** "Guide updated 12 min ago" from the server's `loadedAt` (epoch seconds), or null. */
+export function guideUpdatedText(
+  loadedAt: number | null | undefined,
+  nowSec: number,
+): string | null {
+  if (loadedAt == null || !Number.isFinite(loadedAt) || loadedAt <= 0) return null;
+  const minutes = Math.max(0, Math.floor((nowSec - loadedAt) / 60));
+  if (minutes < 1) return "Guide updated just now";
+  if (minutes < 60) return `Guide updated ${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `Guide updated ${hours} h ago`;
+  return `Guide updated ${Math.floor(hours / 24)} days ago`;
+}

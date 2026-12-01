@@ -1,7 +1,8 @@
 <script lang="ts">
   // The timeline Guide: channels down the side, half-hour columns along the top, a cell per
-  // programme and a red line at now. Fetches its window from /api/guide/grid in batches
-  // whenever the channel list changes. A cell opens its details; a channel plays.
+  // programme and a red line at now. Fetches its window (from now, or from `start` when the
+  // viewer pages ahead) from /api/guide/grid in batches whenever the channel list or the
+  // window changes. A cell opens its details, in full; a channel plays.
   import { onDestroy } from "svelte";
   import { ApiError } from "../lib/api";
   import { formatTime } from "../lib/format";
@@ -12,6 +13,7 @@
     nowOffset,
     rowCells,
     timeSlots,
+    windowFrom,
     type GridWindow,
   } from "../lib/guideGridLogic";
   import { channelKey } from "../lib/pickerLogic";
@@ -24,13 +26,19 @@
     channels,
     nowSec,
     reloadKey = 0,
+    start = null,
     onplay,
+    onloaded,
   }: {
     channels: Channel[];
     nowSec: number;
     /** Bump to fetch again. */
     reloadKey?: number;
+    /** Where a paged window starts (epoch seconds); null: around now. */
+    start?: number | null;
     onplay: (channel: Channel) => void;
+    /** A window arrived: what it covers and when the server last loaded the guide. */
+    onloaded?: (loaded: { window: GridWindow; loadedAt: number | null }) => void;
   } = $props();
 
   let win = $state<GridWindow>(gridWindow(Date.now() / 1000));
@@ -44,15 +52,16 @@
 
   $effect(() => {
     const key = batchKey;
+    const from = start;
     void reloadKey;
-    void load(key);
+    void load(key, from);
   });
 
-  async function load(key: string) {
+  async function load(key: string, from: number | null = start) {
     controller?.abort();
     const current = new AbortController();
     controller = current;
-    const shown = gridWindow(Date.now() / 1000);
+    const shown = from == null ? gridWindow(Date.now() / 1000) : windowFrom(from);
     loading = true;
     failed = null;
     try {
@@ -68,6 +77,10 @@
       }
       win = shown;
       rows = next;
+      const stamps = pages.map((page) => page.loadedAt).filter((at): at is number => at != null);
+      onloaded?.({ window: shown, loadedAt: stamps.length ? Math.min(...stamps) : null });
+      // A page further on starts at its left edge.
+      if (from != null) scroller?.scrollTo({ left: 0 });
     } catch (error) {
       if (current.signal.aborted) return;
       failed = error instanceof ApiError ? error.message : "Couldn't load the guide.";
@@ -131,7 +144,7 @@
     {#if failed}
       <div class="gnote bad">
         {failed}
-        <button class="btn sm" onclick={() => void load(batchKey)}>Try again</button>
+        <button class="btn sm" onclick={() => void load(batchKey, start)}>Try again</button>
       </div>
     {/if}
 

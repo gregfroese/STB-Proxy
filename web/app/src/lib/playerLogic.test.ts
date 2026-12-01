@@ -322,6 +322,8 @@ describe("live player keys", () => {
     expect(liveKey("g", false)).toEqual({ type: "guide" });
     expect(liveKey("l", false)).toEqual({ type: "previous" });
     expect(liveKey("?", false)).toEqual({ type: "help" });
+    expect(liveKey("i", false)).toEqual({ type: "info" });
+    expect(liveKey("Info", false)).toEqual({ type: "info" });
     expect(liveKey("+", false)).toEqual({ type: "volume", by: 0.1 });
     expect(liveKey("-", false)).toEqual({ type: "volume", by: -0.1 });
     expect(liveKey("x", false)).toBeNull();

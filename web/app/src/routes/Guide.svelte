@@ -31,6 +31,15 @@
     sortChannels,
   } from "../lib/pickerLogic";
   import { epgRefreshAction } from "../lib/playerLogic";
+  import {
+    gridWindow,
+    guideUpdatedText,
+    laterWindow,
+    tonightWindow,
+    windowFrom,
+    windowLabel,
+    type GridWindow,
+  } from "../lib/guideGridLogic";
   import { groupMode } from "../lib/prefs";
   import { navigate } from "../lib/router";
   import { scopeKeys, watchUrl } from "../lib/zapScope";
@@ -157,6 +166,38 @@
   let gridGroup = $state<string | null>(null);
   let gridReload = $state(0);
   let grid = $state<ReturnType<typeof GuideGrid> | null>(null);
+  /** Where a paged window starts (Later, Tonight); null: around now. */
+  let gridStart = $state<number | null>(null);
+  let gridLoadedAt = $state<number | null>(null);
+  /** Now was pressed on a page further on: scroll to now once the window is back. */
+  let scrollNowOnLoad = false;
+
+  const tonight = $derived(tonightWindow(now / 1000));
+  const shownWindow = $derived<GridWindow | null>(gridStart == null ? null : windowFrom(gridStart));
+  const later = $derived(laterWindow(shownWindow ?? gridWindow(now / 1000), now / 1000));
+  const updated = $derived(
+    guideUpdatedText(searching ? (result?.loadedAt ?? null) : gridLoadedAt, now / 1000),
+  );
+
+  function pageTo(window: GridWindow | null) {
+    if (window == null) {
+      if (gridStart == null) grid?.scrollToNow();
+      else {
+        scrollNowOnLoad = true;
+        gridStart = null;
+      }
+      return;
+    }
+    gridStart = window.from;
+  }
+
+  function gridLoaded(loaded: { window: GridWindow; loadedAt: number | null }) {
+    gridLoadedAt = loaded.loadedAt;
+    if (scrollNowOnLoad && gridStart == null) {
+      scrollNowOnLoad = false;
+      void Promise.resolve().then(() => grid?.scrollToNow());
+    }
+  }
   const gridGroups = $derived.by(() => {
     const groups = groupRail(effMode, $lineup?.blocks ?? [], channels).map((entry) => entry.name);
     return channels.some((channel) => channel.favourite) ? [FAVOURITES, ...groups] : groups;
@@ -252,7 +293,10 @@
     <div>
       <h1>Guide</h1>
       <div class="sub">
-        {searching ? "Search results" : `Today · ${$groupMode === "genres" ? "Genres" : "Blocks"}`}
+        {searching
+          ? "Search results"
+          : `${windowLabel(shownWindow, now / 1000, hhmm)} · ${$groupMode === "genres" ? "Genres" : "Blocks"}`}
+        {#if updated}<span class="gupdated"> · {updated}</span>{/if}
       </div>
     </div>
     <div class="tools">
@@ -272,7 +316,17 @@
         {/if}
       </label>
       {#if !searching}
-        <button class="btn" onclick={() => grid?.scrollToNow()}>Now</button>
+        <div class="seg gpage" role="group" aria-label="Show the Guide from">
+          <button class:on={gridStart == null} onclick={() => pageTo(null)}>Now</button>
+          {#if tonight}
+            <button class:on={gridStart === tonight.from} onclick={() => pageTo(tonight)}
+              >Tonight</button
+            >
+          {/if}
+          {#if later}
+            <button onclick={() => pageTo(later)} title="The next 12 hours">Later ›</button>
+          {/if}
+        </div>
       {/if}
       <button class="btn round" title="Reload" onclick={reload}
         ><Icon name="refresh" size={18} /></button
@@ -402,7 +456,9 @@
         channels={gridChannels}
         nowSec={now / 1000}
         reloadKey={gridReload}
+        start={gridStart}
         onplay={playFromGrid}
+        onloaded={gridLoaded}
       />
     {/if}
   {/if}

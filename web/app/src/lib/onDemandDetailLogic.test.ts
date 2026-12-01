@@ -29,6 +29,10 @@ import {
   seriesPlay,
   watchFromQuery,
   watchPath,
+  categoryChips,
+  ratingText,
+  seasonTabLabel,
+  shortCount,
 } from "./onDemandDetailLogic";
 
 function progress(extra: Partial<OnDemandProgress> = {}): OnDemandProgress {
@@ -508,5 +512,50 @@ describe("seasonMark", () => {
     expect(marked.progress?.watched).toBe(true);
     expect(marked.progress?.updatedAt).toBe(50);
     expect(withMark(marked, false, 60).progress).toBeNull();
+  });
+});
+
+describe("seasonTabLabel", () => {
+  it("adds the Episode count when the portal says", () => {
+    expect(seasonTabLabel({ id: "2", number: 2, name: null, episodeCount: 10 })).toBe(
+      "Season 2 · 10",
+    );
+    expect(seasonTabLabel({ id: "2", number: 2, name: "Part Two", episodeCount: 1 })).toBe(
+      "Part Two · 1",
+    );
+    expect(seasonTabLabel({ id: "2", number: 2, name: null, episodeCount: null })).toBe("Season 2");
+    expect(seasonTabLabel({ id: "2", number: 2, name: null, episodeCount: 0 })).toBe("Season 2");
+  });
+});
+
+describe("ratingText / shortCount", () => {
+  it("puts the vote count beside the rating", () => {
+    expect(ratingText(7.5, 12_345)).toBe("7.5 · 12k votes");
+    expect(ratingText(7.5, 1)).toBe("7.5 · 1 vote");
+    expect(ratingText(7.5, null)).toBe("7.5");
+    expect(ratingText(7.5, 0)).toBe("7.5");
+    expect(ratingText(null, 99)).toBeNull();
+  });
+
+  it("shortens big counts without rounding up", () => {
+    expect(shortCount(999)).toBe("999");
+    expect(shortCount(1_250)).toBe("1.2k");
+    expect(shortCount(9_999)).toBe("9.9k");
+    expect(shortCount(12_999)).toBe("12k");
+    expect(shortCount(2_345_678)).toBe("2.3M");
+  });
+});
+
+describe("categoryChips", () => {
+  it("names the title's categories, leaving out ones the list doesn't have", () => {
+    const categories = [
+      { id: "m1", name: "Action", count: 3 },
+      { id: "m2", name: "Kids", count: 9 },
+    ];
+    expect(categoryChips(["m2", "gone", "m1"], categories)).toEqual([
+      { id: "m2", name: "Kids" },
+      { id: "m1", name: "Action" },
+    ]);
+    expect(categoryChips([], categories)).toEqual([]);
   });
 });
