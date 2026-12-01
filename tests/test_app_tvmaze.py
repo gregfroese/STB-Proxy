@@ -82,9 +82,28 @@ class TvMazeGuideTestCase(unittest.TestCase):
         self.assertEqual((hit["season"], hit["number"], hit["isNew"]), (24, 7, True))
         self.assertEqual(hit["channelName"], "One")
 
+    def test_plain_xmltv_for_plex_and_jellyfin_carries_no_tvmaze_details(self):
+        self.client.get("/api/guide/grid")  # the guide (and TVmaze) are loaded on first use
+        self.assertTrue(self.grid()[("1", "NCIS")]["isNew"])  # there is a match
+        plain = self.client.get("/xmltv").get_data()
+        self.app.getSettings()["tvmaze"] = "false"
+        self.assertEqual(plain, self.client.get("/xmltv").get_data())
+        for tag in (b"<sub-title", b"<episode-num", b"<new", b"<icon src=\"https://static.tvmaze"):
+            self.assertNotIn(tag, plain)
+
+    def test_apps_opt_in_with_the_same_login_and_scope(self):
+        self.client.get("/api/guide/grid")
+        with_details = self.client.get("/xmltv", query_string={"episodes": "1"}).get_data(as_text=True)
+        plain = self.client.get("/xmltv").get_data(as_text=True)
+        channels = lambda body: sorted(c.get("id") for c in ET.fromstring(body).iter("channel"))
+        self.assertEqual(channels(with_details), channels(plain))
+        self.assertIn("<new />", with_details)
+        self.app.getSettings()["enable security"] = "true"
+        self.assertEqual(self.client.get("/xmltv", query_string={"episodes": "1"}).status_code, 401)
+
     def test_now_next_xmltv_uses_xmltv_elements(self):
         self.client.get("/api/guide/grid")  # the guide (and TVmaze) are loaded on first use
-        root = ET.fromstring(self.client.get("/xmltv").get_data(as_text=True))
+        root = ET.fromstring(self.client.get("/xmltv?episodes=1").get_data(as_text=True))
         ncis = next(p for p in root.iter("programme") if p.findtext("title") == "NCIS")
         self.assertEqual(
             [child.tag for child in ncis], ["title", "sub-title", "desc", "icon", "episode-num", "episode-num", "new"]

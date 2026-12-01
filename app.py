@@ -2606,9 +2606,12 @@ def playlist():
 @app.route("/xmltv", methods=["GET"])
 @feedAuthorise
 def xmltv():
+    # Plex, Jellyfin and other players get the portal's guide as it is. The apps ask for
+    # ?episodes=1 to have TVmaze's episode details added (ADR 0009); same login, same scope.
+    episodes = episodeData() if request.args.get("episodes") == "1" else {}
     # The bulk EPG takes a few hundred MB to parse: never build this and the guide at once.
     with guideLock:
-        return buildXmltv()
+        return buildXmltv(episodes)
 
 
 def xmltvEpisode(programmeEle, episode):
@@ -2627,11 +2630,13 @@ def xmltvEpisode(programmeEle, episode):
         ET.SubElement(programmeEle, "new")
 
 
-def buildXmltv():
+def buildXmltv(episodes=None):
+    """The XMLTV guide for this request's lineup. `episodes` ({(portal, channelId, start):
+    fields}, see episodeData) adds TVmaze's details; without it the guide is the portal's."""
+    episodes = episodes or {}
     channels = ET.Element("tv")
     programmes = ET.Element("tv")
     portals = getPortals()
-    episodes = episodeData()
     for portal in portals:
         if portals[portal]["enabled"] == "true":
             enabledChannels = plexLineup(portals[portal], viewerBlocks())
