@@ -91,4 +91,5 @@ class ViewerPreferences(
 enum class PortalScreen(val key: String) {
     LIVE("live"),
     ON_DEMAND("ondemand"),
+    GUIDE("guide"),
 }

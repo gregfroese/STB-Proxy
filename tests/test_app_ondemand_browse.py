@@ -428,5 +428,29 @@ class AllTest(BrowseTestCase):
         self.assertEqual(self.names(), ["Both", "Elsewhere"])
 
 
+class KindTest(BrowseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.fill("p1", [movie(1, "A film", "2026-10-03 00:00:00"),
+                         movie(2, "A show", "2026-10-02 00:00:00", is_series="1")])
+        self.fill("p2", [movie(1, "Another show", "2026-10-01 00:00:00", is_series="1")])
+
+    def test_kind_keeps_to_movies_or_series_and_counts_them(self):
+        self.assertEqual(self.names("?kind=movie"), ["A film"])
+        body = self.items("?kind=series")
+        self.assertEqual(body["total"], 2)
+        self.assertEqual([i["name"] for i in body["items"]], ["A show", "Another show"])
+
+    def test_kind_combines_with_portal_category_and_search(self):
+        self.assertEqual(self.names("?kind=series&portal=p2"), ["Another show"])
+        self.assertEqual(self.names("?kind=series&category=action"), ["A show", "Another show"])
+        self.assertEqual(self.names("?kind=movie&q=film"), ["A film"])
+        self.assertEqual(self.names("?kind=movie&q=show"), [])
+
+    def test_an_empty_kind_lists_both_and_an_unknown_one_is_a_bad_request(self):
+        self.assertEqual(self.items("?kind=")["total"], 3)
+        self.assertEqual(self.items("?kind=episode", status=400)["code"], "bad_request")
+
+
 if __name__ == "__main__":
     unittest.main()

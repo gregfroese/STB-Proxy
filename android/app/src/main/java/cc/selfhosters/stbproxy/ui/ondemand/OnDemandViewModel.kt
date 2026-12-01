@@ -32,6 +32,8 @@ import kotlinx.coroutines.launch
 /** The browse screen's state, apart from the title list (see [OnDemandViewModel.list]). */
 data class OnDemandUiState(
     val loading: Boolean = true,
+    /** A phone's pull-to-refresh is running. */
+    val refreshing: Boolean = false,
     val error: String? = null,
     val categories: List<OnDemandCategory> = emptyList(),
     val portals: List<OnDemandPortalStatus> = emptyList(),
@@ -77,6 +79,8 @@ data class OnDemandUiState(
 
     fun categoryName(id: String = selected): String = when (id) {
         ALL_ID -> "All"
+        MOVIES_ID -> "Movies"
+        SERIES_ID -> "Series"
         CONTINUE_ID -> "Continue watching"
         else -> categories.firstOrNull { it.id == id }?.name ?: id
     }
@@ -224,27 +228,55 @@ class OnDemandViewModel(
         loadShelf(OnDemandShelf(RECENT_SHELF, "", ShelfKind.RECENT))
     }
 
-    /** See all: a category's titles ([category]), or every title (null), in the grid. */
-    fun openGrid(category: String?, sort: OnDemandSort? = null) {
-        _state.update { it.copy(selected = category ?: ALL_ID, allGrid = category == null, sort = sort, search = "") }
+    /**
+     * See all: a category's titles ([category]: its tab), or every title (null), in the
+     * grid, in the Filter's sort.
+     */
+    fun openGrid(category: String?) {
+        _state.update { it.copy(selected = category ?: ALL_ID, allGrid = category == null, search = "") }
         restartList()
     }
 
-    /** Back from the grid (a See all or a search) to the hero and shelves. */
+    /** Back from the grid (a tab, a See all) to the hero and shelves. */
     fun closeGrid() {
-        _state.update { it.copy(selected = ALL_ID, allGrid = false, sort = null, search = "") }
+        _state.update { it.copy(selected = ALL_ID, allGrid = false, search = "") }
         restartList()
     }
 
-    /** A Home "See all" for new titles. */
+    /** A Home "See all" (new titles, Movies, Series), or a title page's category. */
     fun apply(request: OnDemandRequest) = when (request) {
-        OnDemandRequest.RecentlyAdded -> openGrid(null, OnDemandSort.ADDED)
+        OnDemandRequest.RecentlyAdded -> openGrid(null)
+        OnDemandRequest.Movies -> openGrid(MOVIES_ID)
+        OnDemandRequest.Series -> openGrid(SERIES_ID)
         is OnDemandRequest.Category -> openGrid(request.id)
+    }
+
+    /** When the overview was last fetched (ms since boot of this VM's clock), for [refreshIfStale]. */
+    private var overviewAt = 0L
+
+    /**
+     * Coming back to On Demand (or to the app) after a while: categories, Continue watching
+     * and the shelves again, as a refresh button used to.
+     */
+    fun refreshIfStale(maxAgeMs: Long = STALE_MS) {
+        if (!overview || System.currentTimeMillis() - overviewAt < maxAgeMs) return
+        refresh()
+    }
+
+    /** A phone's pull-to-refresh: everything again; [OnDemandUiState.refreshing] while it runs. */
+    fun pullRefresh() {
+        _state.update { it.copy(refreshing = true) }
+        refresh()
+        viewModelScope.launch {
+            overviewJob?.join()
+            _state.update { it.copy(refreshing = false) }
+        }
     }
 
     private var overviewJob: Job? = null
 
     private fun refreshOverview() {
+        overviewAt = System.currentTimeMillis()
         _state.update { it.copy(loading = true, error = null) }
         overviewJob?.cancel()
         overviewJob = viewModelScope.launch {
@@ -298,9 +330,11 @@ class OnDemandViewModel(
         }
     }
 
+    /** A tab: All (the shelves), Movies, Series or a category; the Filter's sort stays. */
     fun onSelect(id: String) {
-        if (id == _state.value.selected) return
-        _state.update { it.copy(selected = id, sort = null) }
+        val now = _state.value
+        if (id == now.selected && !now.allGrid) return
+        _state.update { it.copy(selected = id, allGrid = false, search = "") }
         restartList()
     }
 
@@ -346,8 +380,8 @@ class OnDemandViewModel(
     }
 
     private fun newPager(query: ListQuery): TitlePager = TitlePager({ offset, limit ->
-        api.fetchOnDemandItems(query.category, query.q, query.sort?.param, offset, limit, query.portal).also { page ->
-            if (offset == 0 && query.category == null && query.q == null) {
+        api.fetchOnDemandItems(query.category, query.q, query.sort?.param, offset, limit, query.portal, query.kind).also { page ->
+            if (offset == 0 && query.category == null && query.q == null && query.kind == null) {
                 _state.update { it.copy(allCount = page.total) }
             }
         }
@@ -373,6 +407,9 @@ class OnDemandViewModel(
     }
 
     companion object {
+        /** On Demand's overview is fetched again on coming back after this long. */
+        const val STALE_MS = 15 * 60_000L
+
         fun factory(
             api: ApiClient,
             session: SessionController,

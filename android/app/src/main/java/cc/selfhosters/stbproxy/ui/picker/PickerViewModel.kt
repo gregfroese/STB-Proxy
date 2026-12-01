@@ -39,16 +39,21 @@ import kotlinx.coroutines.launch
  */
 data class PickerUiState(
     val loading: Boolean = false,
+    /** A phone's pull-to-refresh is running (the list stays on screen meanwhile). */
+    val refreshing: Boolean = false,
     val blocks: List<String> = emptyList(),
     val channels: List<Channel> = emptyList(),
     val nowNext: Map<String, NowNext> = emptyMap(),
     /** The guide has been fetched (or failed) once: until then there is no hero to pick. */
     val epgLoaded: Boolean = false,
-    val query: String = "",
-    /** The chip selected: a Block or Genre, or [ALL_GROUPS] (the hero and a row per group). */
+    /**
+     * The tab selected: [ALL_GROUPS] (the hero and a row per group), [FAVOURITES_TAB],
+     * [RECENT_TAB], or a Block or Genre.
+     */
     val activeBlock: String = ALL_GROUPS,
     val groupMode: GroupMode = GroupMode.BLOCKS,
-    val filter: ChannelFilter = ChannelFilter.ALL,
+    /** The Filter's "Show: Block favourites" (else All channels). */
+    val blockFavouritesOnly: Boolean = false,
     /** The portal filter's saved choice (null = all); see [effectivePortal] for the one in force. */
     val portalPref: String? = null,
     val error: String? = null,
@@ -98,7 +103,7 @@ class PickerViewModel(
             viewerPreferences.groupMode.collect { mode ->
                 _state.update { state ->
                     val rail = groupRail(effectiveGroupMode(mode, state.blocks), state.blocks, state.channels)
-                    state.copy(groupMode = mode, activeBlock = activeGroupIn(rail, state.activeBlock))
+                    state.copy(groupMode = mode, activeBlock = activeTabIn(rail, state.activeBlock))
                 }
             }
         }
@@ -125,7 +130,24 @@ class PickerViewModel(
      */
     fun refresh(quiet: Boolean = false) {
         if (!quiet) _state.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch { load(quiet) }
+    }
+
+    /** A phone's pull-to-refresh: the channel list and guide again, the screen kept meanwhile. */
+    fun pullRefresh() {
+        if (_state.value.refreshing) return
+        _state.update { it.copy(refreshing = true) }
         viewModelScope.launch {
+            try {
+                load(quiet = true)
+            } finally {
+                _state.update { it.copy(refreshing = false) }
+            }
+        }
+    }
+
+    private suspend fun load(quiet: Boolean) {
+        run {
             try {
                 val lineup = apiClient.fetchLineup()
                 lineupFetchedAt = clock()
@@ -140,7 +162,7 @@ class PickerViewModel(
                         error = null,
                         accountLabel = lineup.account ?: OPERATOR_LABEL,
                         credentialsUnverified = lineup.account == null && session.hasCredentials(),
-                        activeBlock = activeGroupIn(rail, it.activeBlock),
+                        activeBlock = activeTabIn(rail, it.activeBlock),
                         failedPortals = lineup.failedPortals,
                     )
                 }
@@ -190,13 +212,9 @@ class PickerViewModel(
         }
     }
 
-    fun onQueryChange(query: String) {
-        _state.update { it.copy(query = query) }
-    }
-
-    /** Block navigation is suspended while searching (spec 2.5). */
-    fun onBlockSelected(block: String) {
-        _state.update { if (it.query.isBlank()) it.copy(activeBlock = block) else it }
+    /** A tab: All, Favourites, Recent, or one Block or Genre. */
+    fun onTabSelected(tab: String) {
+        _state.update { it.copy(activeBlock = tab) }
     }
 
     /** Group by Blocks or Genres: the same device-wide choice as in Settings. */
@@ -204,32 +222,28 @@ class PickerViewModel(
         viewerPreferences.setGroupMode(mode)
     }
 
-    /** Show all channels, only overall favourites, or only block favourites. */
-    fun onFilterChange(filter: ChannelFilter) {
-        _state.update { it.copy(filter = filter) }
+    /** The Filter's Show: every channel, or only those that are a favourite in some Block. */
+    fun onBlockFavouritesOnly(only: Boolean) {
+        _state.update { it.copy(blockFavouritesOnly = only) }
     }
 
     /**
-     * A Home "See all": the Favourites filter, or one Block's grid (grouping by Blocks,
-     * since that's what Home's rows are).
+     * A Home "See all": the Favourites tab, or one Block's (grouping by Blocks, since
+     * that's what Home's rows are).
      */
     fun open(request: LiveRequest) {
         when (request) {
-            LiveRequest.Favourites -> _state.update {
-                it.copy(query = "", filter = ChannelFilter.FAVOURITES, activeBlock = ALL_GROUPS)
-            }
+            LiveRequest.Favourites -> _state.update { it.copy(activeBlock = FAVOURITES_TAB) }
             is LiveRequest.Block -> {
                 if (viewerPreferences.groupMode.value != GroupMode.BLOCKS) viewerPreferences.setGroupMode(GroupMode.BLOCKS)
-                _state.update {
-                    it.copy(query = "", filter = ChannelFilter.ALL, groupMode = GroupMode.BLOCKS, activeBlock = request.name)
-                }
+                _state.update { it.copy(groupMode = GroupMode.BLOCKS, activeBlock = request.name) }
             }
         }
     }
 
-    /** Back from a group's grid (or Recent's) to the All view's rows. */
+    /** Back from another tab to All's rows. */
     fun backToShelves() {
-        _state.update { it.copy(activeBlock = ALL_GROUPS, filter = if (it.filter == ChannelFilter.RECENT) ChannelFilter.ALL else it.filter) }
+        _state.update { it.copy(activeBlock = ALL_GROUPS) }
     }
 
     companion object {

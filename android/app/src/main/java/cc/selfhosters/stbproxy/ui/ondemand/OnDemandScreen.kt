@@ -3,9 +3,7 @@ package cc.selfhosters.stbproxy.ui.ondemand
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,10 +22,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -47,29 +42,39 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.di.LocalAppContainer
 import cc.selfhosters.stbproxy.ui.LocalNavRail
 import cc.selfhosters.stbproxy.ui.LocalOpenDownloads
-import cc.selfhosters.stbproxy.ui.common.AppChip
+import cc.selfhosters.stbproxy.ui.common.ALL_PORTALS_LABEL
+import cc.selfhosters.stbproxy.ui.common.BrowseHeader
+import cc.selfhosters.stbproxy.ui.common.BrowseMetaLine
+import cc.selfhosters.stbproxy.ui.common.BrowseRefresh
 import cc.selfhosters.stbproxy.ui.common.BrowseRequests
+import cc.selfhosters.stbproxy.ui.common.BrowseTabRow
+import cc.selfhosters.stbproxy.ui.common.FilterOption
+import cc.selfhosters.stbproxy.ui.common.FilterPanel
+import cc.selfhosters.stbproxy.ui.common.FilterSection
 import cc.selfhosters.stbproxy.ui.common.LandscapeCard
-import cc.selfhosters.stbproxy.ui.common.PageHeader
+import cc.selfhosters.stbproxy.ui.common.MetaTextButton
 import cc.selfhosters.stbproxy.ui.common.PillButton
-import cc.selfhosters.stbproxy.ui.common.PortalFilterChips
 import cc.selfhosters.stbproxy.ui.common.PosterCard
-import cc.selfhosters.stbproxy.ui.common.RoundIconButton
 import cc.selfhosters.stbproxy.ui.common.Shelf
 import cc.selfhosters.stbproxy.ui.common.designSizes
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
+import cc.selfhosters.stbproxy.ui.common.onDemandFiltersChanged
 import cc.selfhosters.stbproxy.ui.common.posterArtHeight
+import cc.selfhosters.stbproxy.ui.common.rememberBrowseFocus
 import cc.selfhosters.stbproxy.ui.common.rememberRemovalFocus
-import cc.selfhosters.stbproxy.ui.picker.SearchField
+import cc.selfhosters.stbproxy.ui.common.showPortalFilter
+import cc.selfhosters.stbproxy.ui.common.tabStrip
 import cc.selfhosters.stbproxy.ui.picker.bleed
 import cc.selfhosters.stbproxy.ui.picker.pickerPalette
 import cc.selfhosters.stbproxy.ui.theme.Tokens
@@ -78,17 +83,17 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
- * The On Demand destination, laid out like Home (the web's On Demand page): a hero for
- * the newest title, search and the portal filter, then shelves — Continue watching (one
- * tap plays; a long press offers Details and Remove…), Recently added and one per
- * category, each with See all. A search, or See all on TV, swaps the shelves for a
- * poster grid with the sort chips (Back returns to the shelf it came from); on a phone
- * See all pushes the category screen ([onOpenCategory]). A title opens its page
- * ([onOpenItem]); [onPlay] opens the player with a session Play started.
+ * The On Demand destination (`.scratch/ui-filters-prototype`, variant A): the title with
+ * the Filter (sort, portal), one row of tabs — All, Movies, Series, then each category
+ * (past eight, behind More) — and the titles. All is laid out like Home: a hero for the
+ * newest title, then shelves — Continue watching (one tap plays; a long press offers
+ * Details and Remove…), Recently added and one per category, each with See all, which
+ * selects its tab. Any other tab is a poster grid. A title opens its page
+ * ([onOpenItem]); [onPlay] opens the player with a session Play started. Search is its
+ * own screen; on a phone Downloads opens from the line under the tabs.
  */
 @Composable
 fun OnDemandScreen(
-    onOpenCategory: (id: String, name: String, portal: String?) -> Unit,
     onOpenItem: (item: OnDemandItem, backLabel: String) -> Unit,
     onPlay: (OnDemandPlayStart) -> Unit,
     viewModel: OnDemandViewModel = viewModel(
@@ -108,18 +113,12 @@ fun OnDemandScreen(
     LaunchedEffect(viewModel) {
         viewModel.quick.errors.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
-    // A Home "See all" for new titles opens the grid.
-    val request by BrowseRequests.onDemand.collectAsState()
-    LaunchedEffect(request) {
-        request?.let {
-            viewModel.focusMemory.gridFrom = null
-            viewModel.focusMemory.shelf = FocusMemory.GRID
-            viewModel.focusMemory.item = null
-            viewModel.apply(it)
-            BrowseRequests.onDemand.value = null
-        }
+    // Coming back after a while (the screen, or the app): the overview again.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.refreshIfStale() }
     }
-    OnDemandBrowse(viewModel, onOpenCategory, onOpenItem)
+    OnDemandBrowse(viewModel, onOpenItem)
 }
 
 /** Where TV focus goes back to (the title page and back, the grid and back). */
@@ -128,7 +127,7 @@ class FocusMemory {
     var shelf: String? = null
     var item: String? = null
 
-    /** The shelf whose See all opened the grid (null: a search, or the hero). */
+    /** The shelf whose See all opened the grid (null: a tab, or the hero). */
     var gridFrom: String? = null
 
     companion object {
@@ -139,10 +138,12 @@ class FocusMemory {
     }
 }
 
+/** Which sheet / panel On Demand has open. */
+private enum class OnDemandPanel { FILTER, MORE }
+
 @Composable
 private fun OnDemandBrowse(
     viewModel: OnDemandViewModel,
-    onOpenCategory: (id: String, name: String, portal: String?) -> Unit,
     onOpenItem: (item: OnDemandItem, backLabel: String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -155,40 +156,54 @@ private fun OnDemandBrowse(
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val memory = viewModel.focusMemory
+    val browseFocus = rememberBrowseFocus()
 
     val shelvesView = state.showingShelves
     val hero = state.hero.takeIf { shelvesView }
     val shelves = state.shelves
     val continueItems = state.shownContinue.orEmpty()
-    val headerItems = if (hero != null) 2 else 1
+    val headerItems = if (hero != null) 1 else 0
 
     val heroFocus = remember { FocusRequester() }
-    // Phone: the hero arrives after the rows (it waits for Recently added), and the grid
-    // keeps its first item in place, so it would land above the top: bring it into view.
-    LaunchedEffect(hero != null) {
-        if (!tv && hero != null && gridState.firstVisibleItemIndex == 1 && gridState.firstVisibleItemScrollOffset == 0) {
-            gridState.scrollToItem(0)
+    // Phone: the hero and Continue watching arrive after the rows (the hero waits for
+    // Recently added), and the grid keeps its first item in place, so they would land
+    // above the top: until the viewer scrolls, keep the top in view.
+    var userScrolled by remember { mutableStateOf(false) }
+    LaunchedEffect(gridState) {
+        gridState.interactionSource.interactions.collect {
+            if (it is androidx.compose.foundation.interaction.DragInteraction.Start) userScrolled = true
         }
     }
+    LaunchedEffect(hero != null, continueItems.isNotEmpty(), shelvesView) {
+        if (!tv && shelvesView && !userScrolled) gridState.scrollToItem(0)
+    }
     val restoreFocus = remember { FocusRequester() }
-    var searchEditing by remember { mutableStateOf(false) }
     var contentFocused by remember { mutableStateOf(false) }
     var seeded by remember { mutableStateOf(false) }
-    var gridSeeded by remember { mutableStateOf(false) }
+    // TV: a grid a See all (or Home) opened takes focus onto its first title once it is in.
+    var focusGridNext by remember { mutableStateOf(false) }
 
-    // TV: the search box stays while the cards below are swapped, so focus waits there
-    // (a focused card that vanishes would drop focus onto the nav rail, which keeps it).
-    // The focused card stays composed while scrolled off, so: scroll the box in, focus it, then swap.
-    val searchFocus = remember { FocusRequester() }
-    var searchParked by remember { mutableStateOf(false) }
+    // A Home "See all" (new titles, Movies, Series) or a title page's category opens its grid.
+    val request by BrowseRequests.onDemand.collectAsState()
+    LaunchedEffect(request) {
+        request?.let {
+            memory.gridFrom = null
+            memory.shelf = FocusMemory.GRID
+            memory.item = null
+            seeded = true
+            focusGridNext = true
+            viewModel.apply(it)
+            gridState.scrollToItem(0)
+            BrowseRequests.onDemand.value = null
+        }
+    }
+
+    // TV: the content swaps (shelves for a grid, or back) while focus waits on the tabs:
+    // a focused card that vanished would drop focus onto the nav rail, which keeps it.
     fun parkFocusThen(swap: () -> Unit) {
         if (!tv) return swap()
         scope.launch {
-            gridState.scrollToItem(headerItems - 1)
-            for (attempt in 0 until 10) {
-                if (runCatching { searchFocus.requestFocus() }.isSuccess && searchParked) break
-                delay(16)
-            }
+            browseFocus.focusTabs()
             swap()
         }
     }
@@ -200,14 +215,36 @@ private fun OnDemandBrowse(
             // The grid's first card is the one to focus (set before it composes).
             memory.shelf = FocusMemory.GRID
             memory.item = null
-            gridSeeded = false
-            parkFocusThen { viewModel.openGrid(shelf.category) }
+            parkFocusThen {
+                focusGridNext = true
+                viewModel.openGrid(shelf.category)
+            }
         } else {
-            onOpenCategory(shelf.category ?: ALL_ID, shelf.category?.let { shelf.title } ?: "All titles", state.portal)
+            viewModel.openGrid(shelf.category)
+            scope.launch { gridState.scrollToItem(0) }
         }
     }
+    fun selectTab(id: String) {
+        if (id == ALL_ID) {
+            memory.gridFrom = null
+            viewModel.closeGrid()
+        } else {
+            viewModel.onSelect(id)
+        }
+        if (!tv) scope.launch { gridState.scrollToItem(0) }
+    }
     fun closeGrid() {
-        // Back onto the See all card that opened the grid (a search: the hero).
+        if (tv && browseFocus.tabsFocused) {
+            // Back on the tabs: All's shelves, focus staying on the tabs (onto All).
+            memory.gridFrom = null
+            viewModel.closeGrid()
+            scope.launch {
+                delay(50)
+                browseFocus.focusTabs()
+            }
+            return
+        }
+        // Back onto the See all card that opened the grid (from a tab: the hero).
         memory.shelf = memory.gridFrom
         memory.item = FocusMemory.SEE_ALL
         memory.gridFrom = null
@@ -217,9 +254,11 @@ private fun OnDemandBrowse(
         }
     }
 
-    // Back: from the grid (a See all, a search) to the shelves; on TV, from the shelves to the nav rail.
+    // Back: from a grid (a tab, a See all) to the shelves; on TV, from the shelves to the nav rail.
     BackHandler(enabled = state.browse && !shelvesView) { closeGrid() }
-    BackHandler(enabled = tv && shelvesView && contentFocused && rail != null) { runCatching { rail?.requestFocus() } }
+    BackHandler(enabled = tv && shelvesView && (contentFocused || browseFocus.tabsFocused) && rail != null) {
+        runCatching { rail?.requestFocus() }
+    }
 
     // A Continue watching card's long press: Details, or "Remove…" (focus then moves to a neighbour, or the hero).
     var menuFor by remember { mutableStateOf<OnDemandItem?>(null) }
@@ -239,8 +278,7 @@ private fun OnDemandBrowse(
     suspend fun focusIn(target: FocusRequester): Boolean {
         repeat(20) {
             runCatching { target.requestFocus() }
-            // Focus parked in the search box doesn't count: it has to reach the card.
-            if (contentFocused && !searchParked) return true
+            if (contentFocused) return true
             delay(50)
         }
         return false
@@ -248,8 +286,8 @@ private fun OnDemandBrowse(
 
     if (tv) {
         // Entry, Back from a title page or from the grid: the card last focused (its shelf
-        // scrolled in first), else the hero.
-        val restoreShelf = memory.shelf
+        // scrolled in first), else the hero; entering on a grid tab, its first title.
+        val restoreShelf = memory.shelf ?: FocusMemory.GRID.takeIf { !shelvesView }
         val ready = when (restoreShelf) {
             null -> hero != null
             FocusMemory.GRID -> !shelvesView && list.items.isNotEmpty()
@@ -257,7 +295,7 @@ private fun OnDemandBrowse(
             else -> state.shelfItems[restoreShelf]?.items != null
         }
         LaunchedEffect(ready, shelvesView) {
-            if (seeded || !ready || searchEditing) return@LaunchedEffect
+            if (seeded || !ready) return@LaunchedEffect
             seeded = true
             if (restoreShelf == null || (restoreShelf != FocusMemory.GRID && !shelvesView)) {
                 if (hero == null) return@LaunchedEffect
@@ -267,7 +305,6 @@ private fun OnDemandBrowse(
                 return@LaunchedEffect
             }
             if (restoreShelf == FocusMemory.GRID) {
-                gridSeeded = true
                 val index = list.items.indexOfFirst { itemKey(it) == memory.item }.coerceAtLeast(0)
                 if (!focusIn(restoreFocus)) {
                     gridState.scrollToItem(headerItems + index)
@@ -282,14 +319,14 @@ private fun OnDemandBrowse(
             if (!focusIn(restoreFocus) && hero != null) focusIn(heroFocus)
         }
         // The grid a See all opened: focus its first title once it is in.
-        LaunchedEffect(shelvesView, list.items.isNotEmpty()) {
-            if (shelvesView || gridSeeded || searchEditing || list.items.isEmpty()) return@LaunchedEffect
-            gridSeeded = true
+        LaunchedEffect(shelvesView, list.items.isNotEmpty(), focusGridNext) {
+            if (shelvesView || !focusGridNext || list.items.isEmpty()) return@LaunchedEffect
+            focusGridNext = false
             delay(50)
             focusIn(restoreFocus)
         }
     }
-    // Phone: the grid pages on as its end scrolls into view.
+    // The grid pages on as its end scrolls into view.
     LaunchedEffect(gridState) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
@@ -305,225 +342,183 @@ private fun OnDemandBrowse(
         memory.item = key
     }
 
-    Box(
+    // The Filter (sort, portal) and More (the categories past the eighth).
+    var panel by remember { mutableStateOf<OnDemandPanel?>(null) }
+    fun closePanel() {
+        val was = panel
+        panel = null
+        if (tv) scope.launch { if (was == OnDemandPanel.FILTER) browseFocus.focusFilter() else browseFocus.focusTabs() }
+    }
+    val selectedTab = if (state.allGrid) ALL_ID else state.selected
+    val strip = tabStrip(onDemandFixedTabs(), onDemandCategoryTabs(state.categories), selectedTab)
+    val sort = state.sort ?: OnDemandSort.ADDED
+    when (panel) {
+        OnDemandPanel.FILTER -> FilterPanel(
+            title = "Filter",
+            sections = listOfNotNull(
+                FilterSection(
+                    "Sort by",
+                    OnDemandSort.entries.map { FilterOption(it.name, it.label) },
+                    sort.name,
+                    { viewModel.onSortChange(OnDemandSort.valueOf(it)) },
+                    list = true,
+                ),
+                FilterSection(
+                    "Portal",
+                    listOf(FilterOption("", ALL_PORTALS_LABEL)) + state.portalOptions.map { FilterOption(it.id, it.name) },
+                    state.portal.orEmpty(),
+                    { viewModel.onPortalChange(it.ifEmpty { null }) },
+                ).takeIf { showPortalFilter(state.portalOptions) },
+            ),
+            onDismiss = ::closePanel,
+        )
+        OnDemandPanel.MORE -> FilterPanel(
+            title = "Categories",
+            sections = listOf(
+                FilterSection(null, strip.more.map { FilterOption(it.key, it.label, it.count) }, selectedTab, { selectTab(it) }, list = true),
+            ),
+            onDismiss = ::closePanel,
+            closeOnSelect = true,
+        )
+        null -> Unit
+    }
+
+    // "312 titles" under All; a grid's "48 titles · Recently added".
+    val meta = if (shelvesView) onDemandMeta(state.allCount, null) else onDemandMeta(list.total, sort)
+    // Phone: Downloads (when offered) opens from the line under the tabs; the TV rail has it.
+    val openDownloads = LocalOpenDownloads.current
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
             .safeDrawingPadding(),
     ) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Adaptive(if (tv) 124.dp else 104.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .onFocusChanged { contentFocused = it.hasFocus }
-                .focusGroup(),
-            contentPadding = PaddingValues(start = sizes.gutter, end = sizes.gutter, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(if (shelvesView) 0.dp else 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp),
-        ) {
-            if (hero != null) {
-                item(key = "__hero__", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.bleed(sizes.gutter)) {
-                        OnDemandHero(
-                            item = hero,
-                            state = heroState,
-                            focus = heroFocus,
-                            onPlay = {
-                                val loaded = heroState.key == itemKey(hero)
-                                val choice = if (loaded) heroState.buttons?.primary?.choice else quickPlayChoice(hero)
-                                if (choice != null) viewModel.detail.play(choice) else open(hero)
-                            },
-                            onDetails = { open(hero) },
-                            onFocused = {
-                                memory.shelf = null
-                                scope.launch {
-                                    delay(250)
-                                    gridState.animateScrollToItem(0)
-                                }
-                            },
-                        )
-                    }
-                }
+        BrowseHeader(
+            title = "On Demand",
+            meta = meta,
+            filterChanged = onDemandFiltersChanged(sort == OnDemandSort.ADDED, state.portal),
+            onFilter = { panel = OnDemandPanel.FILTER },
+            focus = browseFocus,
+        )
+        BrowseTabRow(
+            strip = strip,
+            selected = selectedTab,
+            onSelect = ::selectTab,
+            onMore = { panel = OnDemandPanel.MORE },
+            focus = browseFocus,
+            modifier = Modifier.padding(top = if (tv) 10.dp else 2.dp, bottom = if (tv) 8.dp else 0.dp),
+        )
+        if (!tv) {
+            BrowseMetaLine(meta) {
+                openDownloads?.let { MetaTextButton("Downloads", it, icon = DownloadIcon) }
             }
-            item(key = "__tools__", span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.bleed(sizes.gutter)) {
-                    BrowseTools(
-                        state = state,
-                        list = list,
-                        withHero = hero != null,
-                        onSearch = viewModel::onSearchChange,
-                        onSearchEditing = { searchEditing = it },
-                        onSort = viewModel::onSortChange,
-                        onPortal = viewModel::onPortalChange,
-                        onRefresh = viewModel::refresh,
-                        onBack = ::closeGrid,
-                        searchFocus = searchFocus,
-                        onSearchFocused = { searchParked = it },
-                    )
-                }
+        }
+        StatusPills(state.portals, palette, Modifier.padding(top = 2.dp))
+        state.error?.let { error ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = sizes.gutter, vertical = 6.dp),
+            ) {
+                Label(error, MaterialTheme.colorScheme.error, 13.sp, modifier = Modifier.weight(1f, fill = false))
+                PillButton("Try again", onClick = viewModel::refresh, modifier = Modifier.padding(start = 12.dp))
             }
-            if (shelvesView) {
-                shelves.forEach { shelf ->
-                    item(key = "shelf:${shelf.key}", span = { GridItemSpan(maxLineSpan) }) {
+        }
+        BrowseRefresh(refreshing = state.refreshing, onRefresh = viewModel::pullRefresh) {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Adaptive(if (tv) 124.dp else 104.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onFocusChanged { contentFocused = it.hasFocus }
+                    .focusGroup(),
+                contentPadding = PaddingValues(start = sizes.gutter, end = sizes.gutter, top = if (shelvesView) 0.dp else 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(if (shelvesView) 0.dp else 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp),
+            ) {
+                if (hero != null) {
+                    item(key = "__hero__", span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.bleed(sizes.gutter)) {
-                            when (shelf.kind) {
-                                ShelfKind.CONTINUE -> Shelf("Continue watching", Modifier.padding(top = 18.dp)) {
-                                    rowItemsIndexed(continueItems, key = { _, it -> itemKey(it) }) { i, item ->
-                                        val key = itemKey(item)
-                                        LandscapeCard(
-                                            item = item,
-                                            subtitle = continueSubtitle(item),
-                                            progress = rowProgress(item),
-                                            // One tap plays from where you are; the page is in the long press.
-                                            onClick = { if (!viewModel.quick.play(item)) open(item) },
-                                            onLongClick = { menuFor = item },
-                                            onFocused = { noteFocus(shelf.key, key) },
-                                            modifier = Modifier.focusRequester(removal.requesterFor(key)),
-                                            focusRequester = if (restores(shelf.key, key, i)) restoreFocus else null,
-                                        )
+                            OnDemandHero(
+                                item = hero,
+                                state = heroState,
+                                focus = heroFocus,
+                                onPlay = {
+                                    val loaded = heroState.key == itemKey(hero)
+                                    val choice = if (loaded) heroState.buttons?.primary?.choice else quickPlayChoice(hero)
+                                    if (choice != null) viewModel.detail.play(choice) else open(hero)
+                                },
+                                onDetails = { open(hero) },
+                                onFocused = {
+                                    memory.shelf = null
+                                    scope.launch {
+                                        delay(250)
+                                        gridState.animateScrollToItem(0)
                                     }
-                                }
-                                else -> TitleShelf(
-                                    shelf = shelf,
-                                    load = state.shelfItems[shelf.key],
-                                    onLoad = { viewModel.loadShelf(shelf) },
-                                    onRetry = { viewModel.retryShelf(shelf) },
-                                    onSeeAll = { seeAll(shelf) },
-                                    onOpen = ::open,
-                                    restoreItem = memory.item.takeIf { tv && memory.shelf == shelf.key },
-                                    restoreFocus = restoreFocus,
-                                    onFocused = { noteFocus(shelf.key, it) },
-                                )
-                            }
+                                },
+                            )
                         }
                     }
                 }
-            } else {
-                titleGrid(
-                    list = list,
-                    emptyText = emptyListText(state.query, state.categoryName()),
-                    onRetry = viewModel::retryList,
-                    card = { index, item ->
-                        val key = itemKey(item)
-                        PosterCard(
-                            item = item,
-                            onClick = { open(item) },
-                            width = null,
-                            progress = rowProgress(item),
-                            facts = factsLine(item),
-                            focusRequester = if (restores(FocusMemory.GRID, key, index)) restoreFocus else null,
-                            onFocused = {
-                                noteFocus(FocusMemory.GRID, key)
-                                viewModel.onRowFocus(index)
-                            },
-                        )
-                    },
-                )
+                if (shelvesView) {
+                    shelves.forEach { shelf ->
+                        item(key = "shelf:${shelf.key}", span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.bleed(sizes.gutter)) {
+                                when (shelf.kind) {
+                                    ShelfKind.CONTINUE -> Shelf("Continue watching", Modifier.padding(top = 18.dp)) {
+                                        rowItemsIndexed(continueItems, key = { _, it -> itemKey(it) }) { i, item ->
+                                            val key = itemKey(item)
+                                            LandscapeCard(
+                                                item = item,
+                                                subtitle = continueSubtitle(item),
+                                                progress = rowProgress(item),
+                                                // One tap plays from where you are; the page is in the long press.
+                                                onClick = { if (!viewModel.quick.play(item)) open(item) },
+                                                onLongClick = { menuFor = item },
+                                                onFocused = { noteFocus(shelf.key, key) },
+                                                modifier = Modifier.focusRequester(removal.requesterFor(key)),
+                                                focusRequester = if (restores(shelf.key, key, i)) restoreFocus else null,
+                                            )
+                                        }
+                                    }
+                                    else -> TitleShelf(
+                                        shelf = shelf,
+                                        load = state.shelfItems[shelf.key],
+                                        onLoad = { viewModel.loadShelf(shelf) },
+                                        onRetry = { viewModel.retryShelf(shelf) },
+                                        onSeeAll = { seeAll(shelf) },
+                                        onOpen = ::open,
+                                        restoreItem = memory.item.takeIf { tv && memory.shelf == shelf.key },
+                                        restoreFocus = restoreFocus,
+                                        onFocused = { noteFocus(shelf.key, it) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    titleGrid(
+                        list = list,
+                        emptyText = emptyListText(state.query, state.categoryName()),
+                        onRetry = viewModel::retryList,
+                        card = { index, item ->
+                            val key = itemKey(item)
+                            PosterCard(
+                                item = item,
+                                onClick = { open(item) },
+                                width = null,
+                                progress = rowProgress(item),
+                                facts = factsLine(item),
+                                focusRequester = if (restores(FocusMemory.GRID, key, index)) restoreFocus else null,
+                                onFocused = {
+                                    noteFocus(FocusMemory.GRID, key)
+                                    viewModel.onRowFocus(index)
+                                },
+                            )
+                        },
+                    )
+                }
             }
-        }
-    }
-}
-
-/**
- * Above the shelves or the grid. The grid gets a heading ("Search", "All titles" or the
- * category, with ‹ back to the shelves on a phone) and the sort chips; the shelves under
- * the hero just the search box and Refresh. Then the portal filter, indexing pills and
- * a failed load's Try again.
- */
-@Composable
-private fun BrowseTools(
-    state: OnDemandUiState,
-    list: TitleListState,
-    withHero: Boolean,
-    onSearch: (String) -> Unit,
-    onSearchEditing: (Boolean) -> Unit,
-    onSort: (OnDemandSort) -> Unit,
-    onPortal: (String?) -> Unit,
-    onRefresh: () -> Unit,
-    onBack: () -> Unit,
-    searchFocus: FocusRequester,
-    onSearchFocused: (Boolean) -> Unit,
-) {
-    val tv = isTvDevice()
-    val sizes = designSizes()
-    val palette = pickerPalette()
-    val shelvesView = state.showingShelves
-    // Phone: Downloads (when offered) is opened from here; the TV rail has it.
-    val openDownloads = LocalOpenDownloads.current
-    if (!shelvesView) {
-        if (!tv) {
-            Label(
-                "‹ On Demand",
-                Tokens.Text2,
-                14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clickable(onClick = onBack)
-                    .padding(start = sizes.gutter, end = sizes.gutter, top = 12.dp),
-            )
-        }
-        val category = state.categories.firstOrNull { it.id == state.selected }
-        PageHeader(
-            title = state.gridTitle,
-            subtitle = listOfNotNull(
-                category?.let { categorySource(it, state.shownPortalCount) },
-                list.total?.let { if (it == 1) "1 title" else "$it titles" },
-            ).joinToString(" · ").ifEmpty { null },
-        ) { RoundIconButton(Icons.Filled.Refresh, "Refresh", onRefresh) }
-    } else if (!withHero) {
-        PageHeader(title = "On Demand", subtitle = state.accountLabel) {
-            openDownloads?.let { AppChip("Downloads", selected = false, onClick = it, leading = DownloadIcon) }
-            RoundIconButton(Icons.Filled.Refresh, "Refresh", onRefresh)
-        }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (withHero) 6.dp else 0.dp)) {
-        Box(Modifier.weight(1f).onFocusChanged { onSearchFocused(it.hasFocus) }) {
-            SearchField(
-                query = state.search,
-                onQueryChange = onSearch,
-                palette = palette,
-                placeholder = if (shelvesView || state.selected == ALL_ID) "Search all titles…" else "Search ${state.categoryName()}…",
-                onEditingChange = onSearchEditing,
-                focusRequester = searchFocus,
-            )
-        }
-        if (withHero) {
-            openDownloads?.let { AppChip("Downloads", selected = false, onClick = it, leading = DownloadIcon, modifier = Modifier.padding(end = 8.dp)) }
-            RoundIconButton(Icons.Filled.Refresh, "Refresh", onRefresh, modifier = Modifier.padding(end = sizes.gutter))
-        }
-    }
-    PortalFilterChips(
-        portals = state.portalOptions,
-        selected = state.portal,
-        onSelect = onPortal,
-        modifier = Modifier.padding(vertical = 4.dp),
-        contentPadding = PaddingValues(horizontal = sizes.gutter),
-    )
-    if (!shelvesView) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = sizes.gutter, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OnDemandSort.entries.forEach { option ->
-                AppChip(label = option.label, selected = option == state.query.shownSort, onClick = { onSort(option) })
-            }
-        }
-        searchHint(state.query, state.categoryName())?.let {
-            Label(it, palette.muted, 12.sp, modifier = Modifier.padding(horizontal = sizes.gutter, vertical = 2.dp))
-        }
-    }
-    StatusPills(state.portals, palette, Modifier.padding(top = 4.dp))
-    state.error?.let { error ->
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = sizes.gutter, vertical = 6.dp),
-        ) {
-            Label(error, MaterialTheme.colorScheme.error, 13.sp, modifier = Modifier.weight(1f, fill = false))
-            PillButton("Try again", onClick = onRefresh, modifier = Modifier.padding(start = 12.dp))
         }
     }
 }

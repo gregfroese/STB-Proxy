@@ -28,6 +28,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import cc.selfhosters.stbproxy.ui.theme.Tokens
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,7 +62,10 @@ import cc.selfhosters.stbproxy.ui.common.isTvDevice
  * Adding an account reuses the same *Connect* probe as the login form.
  */
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(
+    /** Phone: "‹ Home" back to where Home's gear opened this (null on TV, whose rail has it). */
+    onBack: (() -> Unit)? = null,
+) {
     val container = LocalAppContainer.current
     val viewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
@@ -129,6 +136,17 @@ fun SettingsScreen() {
             .fillMaxSize()
             .safeDrawingPadding(),
     ) {
+        if (onBack != null) {
+            Text(
+                "‹ Home",
+                color = Tokens.Text2,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clickable(onClick = onBack)
+                    .padding(horizontal = ScreenGutter, vertical = 14.dp),
+            )
+        }
         ScreenHeader(
             title = "Settings",
             subtitle = "STB Proxy ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",

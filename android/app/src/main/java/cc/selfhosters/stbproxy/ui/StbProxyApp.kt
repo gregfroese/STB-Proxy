@@ -46,8 +46,8 @@ import cc.selfhosters.stbproxy.ui.login.OfflineScreen
 import cc.selfhosters.stbproxy.ui.multiview.MultiviewScreen
 import cc.selfhosters.stbproxy.data.model.OnDemandKey
 import cc.selfhosters.stbproxy.data.model.OnDemandPlayback
-import cc.selfhosters.stbproxy.ui.ondemand.OnDemandCategoryScreen
 import cc.selfhosters.stbproxy.ui.ondemand.OnDemandItemScreen
+import cc.selfhosters.stbproxy.ui.search.SearchScreen
 import cc.selfhosters.stbproxy.ui.ondemand.OnDemandPlayStart
 import cc.selfhosters.stbproxy.ui.ondemand.OnDemandPlayerScreen
 import cc.selfhosters.stbproxy.ui.ondemand.OnDemandScreen
@@ -64,6 +64,7 @@ object Routes {
     const val GUIDE = "guide"
     const val SETTINGS = "settings"
     const val ON_DEMAND = "ondemand"
+    const val SEARCH = "search"
 
     /** This login's server downloads: under On Demand, so it goes when On Demand does. */
     const val DOWNLOADS = "$ON_DEMAND/downloads"
@@ -75,24 +76,14 @@ object Routes {
     const val ARG_LABEL = "label"
     const val ARG_KEYS = "keys"
     const val ARG_TOKEN = "token"
-    const val ARG_CATEGORY = "category"
-    const val ARG_NAME = "name"
     const val ARG_ID = "id"
     const val ARG_BACK = "back"
 
     /** Live TV's portal filter, carried to the player so its zap list keeps to it. */
     const val ARG_ZAP_PORTAL = "zapPortal"
 
-    /** Phone: one On Demand category's titles (of one portal, when the filter keeps to one). */
-    const val ON_DEMAND_CATEGORY_ROUTE =
-        "$ON_DEMAND/category?$ARG_CATEGORY={$ARG_CATEGORY}&$ARG_NAME={$ARG_NAME}&$ARG_PORTAL={$ARG_PORTAL}"
-
     /** Phone: one title's detail page. */
     const val ON_DEMAND_ITEM_ROUTE = "$ON_DEMAND/item?$ARG_PORTAL={$ARG_PORTAL}&$ARG_ID={$ARG_ID}&$ARG_BACK={$ARG_BACK}"
-
-    fun onDemandCategory(category: String, name: String, portal: String? = null): String =
-        "$ON_DEMAND/category?$ARG_CATEGORY=${Uri.encode(category)}&$ARG_NAME=${Uri.encode(name)}" +
-            "&$ARG_PORTAL=${Uri.encode(portal.orEmpty())}"
 
     fun onDemandItem(portal: String, id: String, backLabel: String): String =
         "$ON_DEMAND/item?$ARG_PORTAL=${Uri.encode(portal)}&$ARG_ID=${Uri.encode(id)}&$ARG_BACK=${Uri.encode(backLabel)}"
@@ -282,8 +273,10 @@ private fun MainNavHost() {
     val route = backStackEntry?.destination?.route
     val current = Destination.of(route)
     // Multiview and the player are full-screen video; every other screen gets the nav
-    // (but a phone's Downloads, pushed from On Demand, has its own "‹ Back").
-    val showNav = current != null && current != Destination.MULTIVIEW && (isTv || current != Destination.DOWNLOADS)
+    // (but a phone's Downloads, pushed from On Demand, and Settings, pushed from Home's
+    // gear, have their own "‹ Back").
+    val showNav = current != null && current != Destination.MULTIVIEW &&
+        (isTv || (current != Destination.DOWNLOADS && current != Destination.SETTINGS))
     val availability = container.onDemandAvailability
     val onDemand by availability.enabled.collectAsStateWithLifecycle()
     val notice by availability.notice.collectAsStateWithLifecycle()
@@ -310,7 +303,9 @@ private fun MainNavHost() {
         // function, whose `current` is the screen it was first drawn on (Channels), so a
         // tap on Channels from any other screen looked like a tap on the current one.
         if (destination == Destination.of(navController.currentBackStackEntry?.destination?.route)) return
-        if (destination == Destination.MULTIVIEW || destination == Destination.DOWNLOADS) {
+        if (destination == Destination.MULTIVIEW || destination == Destination.DOWNLOADS ||
+            (!isTv && destination == Destination.SETTINGS)
+        ) {
             navController.navigate(destination.route) { launchSingleTop = true }
             return
         }
@@ -386,6 +381,28 @@ private fun AppNavHost(
                 onOpenTitle = { item -> navController.navigate(Routes.onDemandItem(item.portal, item.id, "Home")) },
                 onOpenOnDemand = { navController.navigateTop(Routes.ON_DEMAND) },
                 onPlayTitle = { navController.navigate(Routes.onDemandPlayer(it)) },
+                // Phone: Settings is Home's gear; TV's rail has it.
+                onOpenSettings = if (isTvDevice()) null else {
+                    { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
+                },
+            )
+        } }
+        composable(Routes.SEARCH) { TunerAware {
+            SearchScreen(
+                onPlay = { channel, scope ->
+                    val route = when (scope) {
+                        is ZapScope.Group -> Routes.player(channel.portal, channel.channelId, scope.block, scope.portal)
+                        is ZapScope.Channels -> Routes.playerList(
+                            channel.portal,
+                            channel.channelId,
+                            scope.keys,
+                            scope.label,
+                            container.zapScopeStore,
+                        )
+                    }
+                    navController.navigate(route)
+                },
+                onOpenTitle = { item -> navController.navigate(Routes.onDemandItem(item.portal, item.id, "Search")) },
             )
         } }
         composable(Routes.PICKER) { TunerAware {
@@ -475,9 +492,6 @@ private fun AppNavHost(
         }
         composable(Routes.ON_DEMAND) {
             OnDemandScreen(
-                onOpenCategory = { id, name, portal ->
-                    navController.navigate(Routes.onDemandCategory(id, name, portal))
-                },
                 onOpenItem = { item, back -> navController.navigate(Routes.onDemandItem(item.portal, item.id, back)) },
                 onPlay = { navController.navigate(Routes.onDemandPlayer(it)) },
             )
@@ -492,23 +506,6 @@ private fun AppNavHost(
             OnDemandPlayerScreen(
                 start = Routes.onDemandPlayStartOf { args?.getString(it).orEmpty() },
                 onBack = { navController.popBackStack() },
-            )
-        }
-        composable(
-            route = Routes.ON_DEMAND_CATEGORY_ROUTE,
-            arguments = listOf(
-                navArgument(Routes.ARG_CATEGORY) { type = NavType.StringType; defaultValue = "" },
-                navArgument(Routes.ARG_NAME) { type = NavType.StringType; defaultValue = "" },
-                navArgument(Routes.ARG_PORTAL) { type = NavType.StringType; defaultValue = "" },
-            ),
-        ) { entry ->
-            val name = entry.arguments?.getString(Routes.ARG_NAME).orEmpty()
-            OnDemandCategoryScreen(
-                category = entry.arguments?.getString(Routes.ARG_CATEGORY).orEmpty(),
-                name = name,
-                portal = entry.arguments?.getString(Routes.ARG_PORTAL)?.takeIf { it.isNotEmpty() },
-                onBack = { navController.popBackStack() },
-                onOpenItem = { item, back -> navController.navigate(Routes.onDemandItem(item.portal, item.id, back)) },
             )
         }
         composable(
@@ -527,17 +524,13 @@ private fun AppNavHost(
                 backLabel = args?.getString(Routes.ARG_BACK).orEmpty(),
                 onBack = { navController.popBackStack() },
                 onPlay = { navController.navigate(Routes.onDemandPlayer(it)) },
-                onOpenCategory = { id, name ->
-                    if (tv) {
-                        // TV: On Demand's own grid shows the category (back under this page, or as a tab).
-                        BrowseRequests.onDemand.value = OnDemandRequest.Category(id)
-                        if (!navController.popBackStack(Routes.ON_DEMAND, inclusive = false)) {
-                            // Opened from elsewhere (Home): leave this page first, so no tab keeps it.
-                            navController.popBackStack()
-                            navController.navigateTop(Routes.ON_DEMAND)
-                        }
-                    } else {
-                        navController.navigate(Routes.onDemandCategory(id, name))
+                onOpenCategory = { id, _ ->
+                    // On Demand's tab for the category (back under this page, or switched to).
+                    BrowseRequests.onDemand.value = OnDemandRequest.Category(id)
+                    if (!navController.popBackStack(Routes.ON_DEMAND, inclusive = false)) {
+                        // Opened from elsewhere (Home, Search): leave this page first, so no tab keeps it.
+                        navController.popBackStack()
+                        navController.navigateTop(Routes.ON_DEMAND)
                     }
                 },
             )
@@ -569,7 +562,7 @@ private fun AppNavHost(
             )
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen()
+            SettingsScreen(onBack = if (isTvDevice()) null else ({ navController.popBackStack() }))
         }
     }
 }
