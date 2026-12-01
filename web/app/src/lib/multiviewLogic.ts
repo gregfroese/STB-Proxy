@@ -80,6 +80,74 @@ export function effectiveAudioSlot(
   return requested != null && nonEmpty.includes(requested) ? requested : nonEmpty[0];
 }
 
+/** What's kept of a grid between visits: each slot's `portal:channelId` (or null). */
+export interface MultiviewSnapshot {
+  keys: (string | null)[];
+  layout: MultiviewLayout;
+  audio: number | null;
+}
+
+const LAYOUT_KEYS = new Set<string>(LAYOUTS.map((option) => option.key));
+
+export function multiviewSnapshot(
+  tiles: MultiviewTile[],
+  layout: MultiviewLayout,
+  audio: number | null,
+): MultiviewSnapshot {
+  return {
+    keys: tiles.map((tile) =>
+      tile.channel ? `${tile.channel.portal}:${tile.channel.channelId}` : null,
+    ),
+    layout,
+    audio,
+  };
+}
+
+/** A saved snapshot, or null when `raw` isn't one (old, hand-edited or corrupt). */
+export function parseSnapshot(raw: unknown): MultiviewSnapshot | null {
+  if (typeof raw !== "object" || raw == null) return null;
+  const value = raw as { keys?: unknown; layout?: unknown; audio?: unknown };
+  if (!Array.isArray(value.keys) || typeof value.layout !== "string") return null;
+  if (!LAYOUT_KEYS.has(value.layout)) return null;
+  const keys = value.keys
+    .slice(0, MULTIVIEW_SLOTS)
+    .map((key) => (typeof key === "string" && key ? key : null));
+  const audio =
+    typeof value.audio === "number" && Number.isInteger(value.audio) ? value.audio : null;
+  return { keys, layout: value.layout as MultiviewLayout, audio };
+}
+
+/** The tiles a snapshot names, skipping channels no longer in the lineup. */
+export function restoreTiles(snapshot: MultiviewSnapshot, channels: Channel[]): MultiviewTile[] {
+  const byKey = new Map(
+    channels.map((channel) => [`${channel.portal}:${channel.channelId}`, channel]),
+  );
+  return emptyTiles().map((tile) => {
+    const key = snapshot.keys[tile.slot];
+    return { ...tile, channel: key ? (byKey.get(key) ?? null) : null };
+  });
+}
+
+/**
+ * Brings `channel` (the one the player was showing) into the grid: the tile that already
+ * has it, else tile 1 when it's empty, else the first empty tile on show, else tile 1.
+ * Returns the new tiles and the slot it's in, for the sound to follow.
+ */
+export function seedTile(
+  tiles: MultiviewTile[],
+  layout: MultiviewLayout,
+  channel: Channel,
+): { tiles: MultiviewTile[]; slot: number } {
+  const same = (other: Channel | null) =>
+    other != null && other.portal === channel.portal && other.channelId === channel.channelId;
+  const existing = tiles.find((tile) => same(tile.channel));
+  if (existing) return { tiles, slot: existing.slot };
+  const shown = visibleTiles(tiles, layout);
+  const slot =
+    shown[0]?.channel == null ? 0 : (shown.find((tile) => tile.channel == null)?.slot ?? 0);
+  return { tiles: assignChannel(tiles, slot, channel), slot };
+}
+
 export type TileStatus =
   | { kind: "empty" }
   | { kind: "live" }

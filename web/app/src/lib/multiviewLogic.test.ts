@@ -4,7 +4,11 @@ import {
   assignChannel,
   effectiveAudioSlot,
   emptyTiles,
+  multiviewSnapshot,
+  parseSnapshot,
   removeTile,
+  restoreTiles,
+  seedTile,
   swapTiles,
   tileStatus,
   visibleCount,
@@ -148,5 +152,72 @@ describe("layouts", () => {
     expect(visibleTiles(tiles, "1x2")).toHaveLength(2);
     expect(visibleTiles(tiles, "2x2")).toHaveLength(4);
     expect(visibleTiles(tiles, "3x3")).toHaveLength(9);
+  });
+});
+
+describe("saving the grid", () => {
+  it("round-trips tiles, layout and audio through a snapshot", () => {
+    const tiles = assignChannel(assignChannel(emptyTiles(), 0, a), 2, c);
+    const snapshot = multiviewSnapshot(tiles, "2x2", 2);
+    expect(snapshot.keys.slice(0, 3)).toEqual(["1:1", null, "1:3"]);
+    const parsed = parseSnapshot(JSON.parse(JSON.stringify(snapshot)));
+    expect(parsed).toEqual(snapshot);
+    const restored = restoreTiles(parsed!, [a, b, c]);
+    expect(restored[0].channel).toBe(a);
+    expect(restored[1].channel).toBeNull();
+    expect(restored[2].channel).toBe(c);
+    expect(restored).toHaveLength(9);
+  });
+
+  it("drops channels the lineup no longer has", () => {
+    const snapshot = multiviewSnapshot(assignChannel(emptyTiles(), 0, a), "big", 0);
+    expect(restoreTiles(snapshot, [b])[0].channel).toBeNull();
+  });
+
+  it("rejects something that isn't a snapshot", () => {
+    expect(parseSnapshot(null)).toBeNull();
+    expect(parseSnapshot("2x2")).toBeNull();
+    expect(parseSnapshot({ keys: [], layout: "4x4" })).toBeNull();
+    expect(parseSnapshot({ keys: "1:1", layout: "2x2" })).toBeNull();
+  });
+
+  it("cleans odd values inside a snapshot", () => {
+    const parsed = parseSnapshot({
+      keys: [1, "", "1:2", ...Array<null>(20).fill(null)],
+      layout: "3x3",
+      audio: 1.5,
+    });
+    expect(parsed?.keys.slice(0, 3)).toEqual([null, null, "1:2"]);
+    expect(parsed?.keys).toHaveLength(9);
+    expect(parsed?.audio).toBeNull();
+  });
+});
+
+describe("seeding from the player", () => {
+  it("puts the channel in tile 1 of an empty grid", () => {
+    const seeded = seedTile(emptyTiles(), "2x2", a);
+    expect(seeded.slot).toBe(0);
+    expect(seeded.tiles[0].channel).toBe(a);
+  });
+
+  it("keeps the tile that already has it", () => {
+    const tiles = assignChannel(assignChannel(emptyTiles(), 0, b), 3, a);
+    const seeded = seedTile(tiles, "2x2", a);
+    expect(seeded.slot).toBe(3);
+    expect(seeded.tiles).toBe(tiles);
+  });
+
+  it("uses the first empty tile on show", () => {
+    const tiles = assignChannel(assignChannel(emptyTiles(), 0, b), 1, c);
+    const seeded = seedTile(tiles, "2x2", a);
+    expect(seeded.slot).toBe(2);
+    expect(seeded.tiles[0].channel).toBe(b);
+  });
+
+  it("replaces tile 1 when every tile on show is taken", () => {
+    const tiles = assignChannel(assignChannel(emptyTiles(), 0, b), 1, c);
+    const seeded = seedTile(tiles, "2x1", a);
+    expect(seeded.slot).toBe(0);
+    expect(seeded.tiles[0].channel).toBe(a);
   });
 });

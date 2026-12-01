@@ -4170,3 +4170,185 @@ a.btn {
     max-width: none;
   }
 }
+
+/* ============================================================
+   Volume, tuning, channel-number entry and the shortcut sheet
+   ============================================================ */
+.volctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.volctl input[type="range"] {
+  width: 92px;
+  height: 4px;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--t1) 0 var(--v, 100%),
+    rgba(255, 255, 255, 0.25) var(--v, 100%) 100%
+  );
+  cursor: pointer;
+  margin-right: 6px;
+}
+
+.volctl input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--t1);
+}
+
+.volctl input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--t1);
+}
+
+.odp-btnrow .volctl .iconbtn {
+  width: 40px;
+  height: 40px;
+}
+
+@media (max-width: 720px) {
+  .volctl input[type="range"] {
+    display: none; /* phones use their own volume buttons */
+  }
+}
+
+.tuning {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  color: var(--t2);
+  font-size: 15px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tuning .spinner {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.18);
+  border-top-color: var(--t1);
+  animation: odp-spin 0.9s linear infinite;
+}
+
+.chanentry {
+  position: absolute;
+  top: 28px;
+  right: 32px;
+  padding: 10px 18px;
+  border-radius: var(--r);
+  background: rgba(10, 10, 14, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  z-index: 4;
+}
+
+.chanentry .caret {
+  animation: livepulse 1s steps(2) infinite;
+}
+
+.keyhelp {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100% - 32px));
+  padding: 18px 20px 20px;
+  border-radius: var(--r-lg);
+  background: rgba(20, 20, 26, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--line2);
+  z-index: 5;
+}
+
+.keyhelp .h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.keyhelp dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 18px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.keyhelp dt {
+  font-weight: 700;
+  color: var(--t1);
+  white-space: nowrap;
+}
+
+.keyhelp dd {
+  margin: 0;
+  color: var(--t2);
+}
+
+@media (hover: none) {
+  .ctrls .kbdhelp {
+    display: none; /* no keyboard on a touch screen */
+  }
+}
+
+/* Continue watching: ⓘ opens the title's page (the card itself plays on). */
+.cwinfo {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.2s;
+  z-index: 2;
+}
+
+.cwwrap:hover .cwinfo,
+.cwinfo:focus-visible {
+  opacity: 1;
+}
+
+.cwinfo:hover {
+  background: rgba(0, 0, 0, 0.85);
+}
+
+@media (hover: none) {
+  .cwinfo {
+    opacity: 1;
+  }
+}
+
+/* An Episode's Watched toggle. */
+.btn.epw {
+  color: var(--t3);
+}
+
+.btn.epw.on {
+  color: var(--ok);
+}

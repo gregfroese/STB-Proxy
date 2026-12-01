@@ -41,6 +41,10 @@ interface AccountStorage {
     /** The portal a screen's portal filter keeps to (a [PortalScreen]'s key); null for all. */
     fun readPortalFilter(screen: String): String?
     fun writePortalFilter(screen: String, portal: String?)
+
+    /** One Account's last Multiview grid, as `encodeGrid` writes it. */
+    fun readMultiviewGrid(account: String): String? = null
+    fun writeMultiviewGrid(account: String, encoded: String?) {}
 }
 
 /**
@@ -137,6 +141,16 @@ class AndroidAccountStorage(context: Context) : AccountStorage {
             if (portal.isNullOrEmpty()) remove(portalFilterKey(screen)) else putString(portalFilterKey(screen), portal)
         }.apply()
     }
+
+    override fun readMultiviewGrid(account: String): String? = prefs.getString(multiviewKey(account), null)
+
+    override fun writeMultiviewGrid(account: String, encoded: String?) {
+        prefs.edit().apply {
+            if (encoded.isNullOrEmpty()) remove(multiviewKey(account)) else putString(multiviewKey(account), encoded)
+        }.apply()
+    }
+
+    private fun multiviewKey(account: String): String = "multiview_grid:$account"
 
     private fun portalFilterKey(screen: String): String = "portal_filter:$screen"
 

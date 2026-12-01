@@ -4,10 +4,12 @@
 //   2. HLS (ffmpeg -c copy) via hls.js when the TS remux drops frames;
 //   3. HLS (ffmpeg re-encode) when the stream's bitstream is malformed and the
 //      hardware decoder still rejects it.
+// hls.js loads only when a stream needs the fallback. A stream that freezes or drops
+// after playing is restarted once, quietly, before the viewer sees an error.
 
 import { attachPlayer, liveTsSupported, type PlayerHandle } from "./mpegts";
-import { attachHls, hlsSupported, type HlsHandle } from "./hls";
-import type { PlaybackError } from "./playerLogic";
+import type { HlsHandle } from "./hls";
+import { shouldQuietRestart, type PlaybackError } from "./playerLogic";
 
 export type StreamMode = "ts" | "hls-copy" | "hls-transcode";
 
@@ -46,6 +48,10 @@ interface AttachOptions {
   muted: boolean;
   onError: (error: PlaybackError) => void;
   onPlaying?: () => void;
+  /** A frozen or dropped stream is being restarted quietly (show "Tuning…" again). */
+  onReconnecting?: () => void;
+  /** The browser refused to start it with sound, so it plays muted. */
+  onMutedAutoplay?: () => void;
 }
 
 /**
@@ -79,6 +85,9 @@ export function attachStream(options: AttachOptions): StreamHandle | null {
   let lastFrames = 0;
   let lastDropped = 0;
   let lastProgressAt = Date.now();
+  let lastRestartAt: number | null = null;
+  /** Bumped on every (re)start, so a late hls.js import can't attach to an old one. */
+  let attempt = 0;
 
   const onPlaying = () => {
     played = true;
@@ -104,32 +113,61 @@ export function attachStream(options: AttachOptions): StreamHandle | null {
     }
   };
 
-  const startHls = (variant: "copy" | "transcode") => {
-    if (hlsVariant) {
-      stopHlsSession(hlsVariant);
-      hlsVariant = null;
-    }
-    stage = variant === "copy" ? "hls-copy" : "hls-transcode";
-    played = false;
+  const teardown = () => {
     ts?.destroy();
     ts = null;
     hls?.destroy();
     hls = null;
-    resetMedia();
-    if (!hlsSupported()) {
-      options.onError({ kind: "unreachable" });
-      return;
+    if (hlsVariant) {
+      stopHlsSession(hlsVariant);
+      hlsVariant = null;
     }
+  };
+
+  const startTs = (): boolean => {
+    if (!liveTsSupported()) return false;
+    stage = "ts";
+    played = false;
     resetBaseline();
-    hlsVariant = variant;
-    hls = attachHls({
-      url: hlsUrlFor(options.portal, options.channelId, variant, session),
+    ts = attachPlayer({
+      url: options.tsUrl,
       media: options.media,
       muted: options.muted,
-      onError: onHlsError,
+      onError: onTsError,
       onPlaying,
+      onMutedAutoplay: options.onMutedAutoplay,
     });
-    if (hls == null) options.onError({ kind: "unreachable" });
+    return ts != null;
+  };
+
+  const startHls = (variant: "copy" | "transcode") => {
+    teardown();
+    stage = variant === "copy" ? "hls-copy" : "hls-transcode";
+    played = false;
+    resetMedia();
+    resetBaseline();
+    const mine = ++attempt;
+    void import("./hls")
+      .then(({ attachHls, hlsSupported }) => {
+        if (destroyed || mine !== attempt) return;
+        if (!hlsSupported()) {
+          options.onError({ kind: "unreachable" });
+          return;
+        }
+        hlsVariant = variant;
+        hls = attachHls({
+          url: hlsUrlFor(options.portal, options.channelId, variant, session),
+          media: options.media,
+          muted: options.muted,
+          onError: onHlsError,
+          onPlaying,
+          onMutedAutoplay: options.onMutedAutoplay,
+        });
+        if (hls == null) options.onError({ kind: "unreachable" });
+      })
+      .catch(() => {
+        if (!destroyed && mine === attempt) options.onError({ kind: "unreachable" });
+      });
   };
 
   // Tell the BFF to end this HLS session (kill its ffmpeg) so the tuner frees at once.
@@ -151,42 +189,64 @@ export function attachStream(options: AttachOptions): StreamHandle | null {
     startHls(target === "hls-copy" ? "copy" : "transcode");
   };
 
+  /**
+   * A stream that had been playing froze or dropped (`error`, or a freeze when null):
+   * restart it at the same rung once, quietly; otherwise the viewer gets the error.
+   */
+  const playingStreamFailed = (error: PlaybackError | null) => {
+    if (destroyed) return;
+    const now = Date.now();
+    if (!shouldQuietRestart(error, lastRestartAt, now)) {
+      finished = true;
+      options.onError(error ?? { kind: "unreachable" });
+      return;
+    }
+    lastRestartAt = now;
+    finished = false;
+    options.onReconnecting?.();
+    if (stage === "ts") {
+      attempt += 1;
+      teardown();
+      resetMedia();
+      if (!startTs()) startHls("copy");
+    } else {
+      startHls(stage === "hls-copy" ? "copy" : "transcode");
+    }
+  };
+
   const onTsError = (error: PlaybackError) => {
-    // A busy tuner is not a remux problem: surface it rather than fall back. And once
-    // playback has started, an error means the stream ended (e.g. the operator stopped
-    // it) — surface it, don't silently reconnect via the next rung.
+    // A busy tuner is not a remux problem: surface it rather than fall back.
     if (error.kind === "all_tuners_busy" && !played) {
       void withRefusalReason(options.portal, options.channelId).then((message) => {
         if (!destroyed) options.onError(message ? { kind: "all_tuners_busy", message } : error);
       });
       return;
     }
-    if (error.kind === "all_tuners_busy" || played) {
+    if (error.kind === "all_tuners_busy") {
       options.onError(error);
+      return;
+    }
+    if (played) {
+      playingStreamFailed(error);
       return;
     }
     escalate("hls-copy");
   };
 
   const onHlsError = (error: PlaybackError) => {
-    if (error.kind === "all_tuners_busy" || played) {
+    if (error.kind === "all_tuners_busy") {
       options.onError(error);
+      return;
+    }
+    if (played) {
+      playingStreamFailed(error);
       return;
     }
     if (stage === "hls-copy") escalate("hls-transcode");
     else options.onError(error);
   };
 
-  if (liveTsSupported()) {
-    ts = attachPlayer({
-      url: options.tsUrl,
-      media: options.media,
-      muted: options.muted,
-      onError: onTsError,
-      onPlaying,
-    });
-  }
-  if (ts == null) startHls("copy");
+  if (!startTs()) startHls("copy");
 
   const watchdog = window.setInterval(() => {
     if (destroyed || finished) return;
@@ -199,12 +259,10 @@ export function attachStream(options: AttachOptions): StreamHandle | null {
     lastFrames = frames;
     lastDropped = quality.droppedVideoFrames;
 
-    // The stream ended (e.g. the operator stopped it): it had been playing, isn't
-    // paused, and no frames have arrived for a while. Surface it rather than sit on
-    // a frozen frame.
+    // It had been playing, isn't paused, and no frames have arrived for a while: the
+    // stream froze or ended (e.g. the operator stopped it).
     if (played && !options.media.paused && Date.now() - lastProgressAt > 6000) {
-      finished = true;
-      options.onError({ kind: "unreachable" });
+      playingStreamFailed(null);
       return;
     }
 
@@ -221,12 +279,7 @@ export function attachStream(options: AttachOptions): StreamHandle | null {
     destroy() {
       destroyed = true;
       window.clearInterval(watchdog);
-      ts?.destroy();
-      hls?.destroy();
-      if (hlsVariant) {
-        stopHlsSession(hlsVariant);
-        hlsVariant = null;
-      }
+      teardown();
     },
     stats() {
       return ts ? ts.stats() : { speedKBps: 0 };

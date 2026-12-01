@@ -50,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -58,7 +60,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -127,9 +128,11 @@ fun Modifier.focusLift(
             focused = it.isFocused
             onFocus(it.isFocused)
         }
-        .graphicsLayer {
-            scaleX = s
-            scaleY = s
+        // Scale the drawing only. A graphicsLayer scale would also scale the bounds the
+        // card asks its rows to scroll into view, and those grow while the lift animates:
+        // a TV row then settled a few pixels off on each move, so it jittered up and down.
+        .drawWithContent {
+            scale(s) { this@drawWithContent.drawContent() }
         }
         .then(if (focused) Modifier.shadow(18.dp, shape, clip = false) else Modifier)
         .border(if (focused) ring else 0.dp, if (focused) Color.White else Color.Transparent, shape)
@@ -308,26 +311,70 @@ fun ShelfHeader(title: String, modifier: Modifier = Modifier, onSeeAll: (() -> U
     }
 }
 
-/** A titled horizontal shelf of cards. */
+/**
+ * A titled horizontal shelf of cards. A phone shows [onSeeAll] as "See all ›" in the
+ * header; a TV (where the header can't take focus) as a last card [seeAllHeight] tall,
+ * the height of the row's artwork.
+ */
 @Composable
 fun Shelf(
     title: String,
     modifier: Modifier = Modifier,
     onSeeAll: (() -> Unit)? = null,
     state: LazyListState = rememberLazyListState(),
+    seeAllHeight: Dp? = null,
+    /** Lets the screen put TV focus back on the See all card. */
+    seeAllFocus: FocusRequester? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val sizes = designSizes()
+    val seeAllCard = onSeeAll.takeIf { isTvDevice() && seeAllHeight != null }
     Column(modifier = modifier.fillMaxWidth()) {
         ShelfHeader(title, onSeeAll = onSeeAll)
         LazyRow(
             state = state,
             contentPadding = PaddingValues(horizontal = sizes.gutter, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(sizes.rowGap),
-            content = content,
-        )
+        ) {
+            content()
+            if (seeAllCard != null && seeAllHeight != null) {
+                item(key = "__see_all__") {
+                    SeeAllCard(
+                        seeAllCard,
+                        seeAllHeight,
+                        if (seeAllFocus != null) Modifier.focusRequester(seeAllFocus) else Modifier,
+                    )
+                }
+            }
+        }
     }
 }
+
+/** A TV shelf's last card: "See all ›", opening everything the row is a taste of. */
+@Composable
+fun SeeAllCard(onClick: () -> Unit, height: Dp, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier
+            .width(maxOf(height * 0.75f, 120.dp))
+            .height(height)
+            .focusLift(shape)
+            .clip(shape)
+            .background(Tokens.Surface2)
+            .clickable(onClickLabel = "See all", onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("See all ›", color = Tokens.Text1, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** The height of a [PosterCard]'s artwork, for its shelf's [SeeAllCard]. */
+@Composable
+fun posterArtHeight(): Dp = designSizes().posterWidth * 1.5f
+
+/** The height of a [ShowTile]'s artwork, for its shelf's [SeeAllCard]. */
+@Composable
+fun showTileArtHeight(): Dp = designSizes().liveWidth * 9f / 16f
 
 /** A filter/category chip: grey, white when selected. */
 @Composable
@@ -748,8 +795,9 @@ fun PosterCard(
         }
         Spacer(Modifier.height(8.dp))
         CardText(item.name, focused, Tokens.Text1, sizes.cardTitle, fontWeight = FontWeight.SemiBold)
-        if (!facts.isNullOrBlank()) {
-            Text(facts, color = Tokens.Text3, fontSize = sizes.cardMeta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (facts != null) {
+            // Kept even when blank (no year or rating), so every card in a row lines up.
+            Text(facts.ifBlank { " " }, color = Tokens.Text3, fontSize = sizes.cardMeta, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         PortalTag(item.portalName.ifBlank { item.portal }, Modifier.padding(top = 4.dp))
     }

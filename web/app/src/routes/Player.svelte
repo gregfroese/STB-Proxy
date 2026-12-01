@@ -1,23 +1,30 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import Icon from "../components/Icon.svelte";
   import LiveCard from "../components/LiveCard.svelte";
   import Logo from "../components/Logo.svelte";
   import PortalTag from "../components/PortalTag.svelte";
+  import VolumeControl from "../components/VolumeControl.svelte";
+  import { clampVolume, stepVolume, toggleMute as toggledSound } from "../lib/soundLogic";
   import { epg, loadEpg } from "../lib/epg";
   import { formatTime, timeRange } from "../lib/format";
   import { lineup, loadLineup } from "../lib/lineup";
   import { attachStream, type StreamHandle } from "../lib/stream";
   import { channelKey, effectiveGroupMode, launchGroupFor } from "../lib/pickerLogic";
-  import { groupMode, recentChannelKeys } from "../lib/prefs";
+  import { groupMode, recentChannelKeys, sound } from "../lib/prefs";
   import { minutesLeftLabel, pushRecent } from "../lib/homeLogic";
   import { createFullscreen, type FullscreenController } from "../lib/fullscreen";
   import {
+    CHANNEL_ENTRY_MS,
+    LIVE_SHORTCUTS,
+    channelByNumber,
     epgRefreshAction,
+    liveKey,
     programmeProgress,
     RECENT_AFTER_MS,
     sentence,
     tunerWaitDelay,
+    typeDigit,
     resolveNowNext,
     scopeZapList,
     zapIndex,
@@ -31,7 +38,21 @@
   let stageEl: HTMLDivElement | undefined = $state();
   let handle: StreamHandle | null = null;
   let error = $state<PlaybackError | null>(null);
-  let muted = $state(true);
+  // The browser wouldn't start it with sound: muted until the viewer taps or unmutes.
+  // (The remembered sound, $sound, stays as the viewer left it.)
+  let autoMuted = $state(false);
+  const muted = $derived($sound.muted || autoMuted);
+  // Between attaching a stream (or quietly restarting one) and its first frames.
+  let tuning = $state(false);
+  // The channel watched before this one (L / Backspace, the ↺ button).
+  let previousKey = $state<string | null>(null);
+  let lastKey: string | null = null;
+  // Typing a channel number: the digits so far, and a note when none matches.
+  let entry = $state("");
+  let entryTimer: number | undefined;
+  let entryNote = $state<string | null>(null);
+  let entryNoteTimer: number | undefined;
+  let helpOpen = $state(false);
   let retryKey = $state(0);
   // "Wait for a free tuner": the channel being waited for and since when.
   let waiting = $state<{ key: string; since: number } | null>(null);
@@ -86,6 +107,8 @@
     const media = videoEl;
     const startMuted = untrack(() => muted);
     media.muted = startMuted;
+    media.volume = untrack(() => $sound.volume);
+    tuning = true;
     handle = attachStream({
       tsUrl: current.url,
       portal: current.portal,
@@ -94,14 +117,18 @@
       muted: startMuted,
       onError: (playbackError) => {
         error = playbackError;
+        tuning = false;
         if (playbackError.kind === "all_tuners_busy") untrack(() => scheduleWaitRetry());
         else untrack(stopWaiting);
       },
       onPlaying: () => {
         error = null;
+        tuning = false;
         playingKey = key;
         untrack(stopWaiting);
       },
+      onReconnecting: () => (tuning = true),
+      onMutedAutoplay: () => (autoMuted = true),
     });
     return () => {
       handle?.destroy();
@@ -110,8 +137,40 @@
   });
 
   $effect(() => {
-    if (videoEl) videoEl.muted = muted;
+    if (!videoEl) return;
+    videoEl.muted = muted;
+    videoEl.volume = $sound.volume;
   });
+
+  // Remember the channel before this one, for "previous channel".
+  $effect(() => {
+    const key = channel ? channelKey(channel) : null;
+    if (!key || key === lastKey) return;
+    if (lastKey) previousKey = lastKey;
+    lastKey = key;
+  });
+
+  function toggleMute() {
+    if (autoMuted) {
+      autoMuted = false;
+      sound.update((value) => toggledSound({ ...value, muted: true }));
+      return;
+    }
+    sound.update(toggledSound);
+  }
+
+  function unmute() {
+    autoMuted = false;
+    sound.update((value) => toggledSound({ ...value, muted: true }));
+  }
+
+  function setVolume(volume: number, by?: number) {
+    // Turning it up, or dragging the slider above nothing, is asking for sound.
+    if (by != null ? by > 0 : volume > 0) autoMuted = false;
+    sound.update((value) =>
+      by != null ? stepVolume(value, by) : { muted: volume === 0, volume: clampVolume(volume) },
+    );
+  }
 
   // The channel joins this device's Recent channels (Home) once it has played for a few
   // seconds; channels zapped past on the way don't count.
@@ -185,8 +244,8 @@
       const dx = event.clientX - startX;
       if (Math.abs(dy) >= SWIPE_MIN && Math.abs(dy) > Math.abs(dx)) {
         zap(dy < 0 ? 1 : -1);
-      } else if (!moved) {
-        muted = false;
+      } else if (!moved && autoMuted) {
+        unmute();
       }
       moved = false;
     };
@@ -262,9 +321,58 @@
     fullscreen?.toggle();
   }
 
+  function gotoPrevious() {
+    const target = previousKey ? channels.find((item) => channelKey(item) === previousKey) : null;
+    if (target) goto(target);
+  }
+
+  /** Tunes to a channel by number: within this list if it's there, else its own group. */
+  function tuneNumber(number: string) {
+    entry = "";
+    window.clearTimeout(entryTimer);
+    const target = channelByNumber(number, zapChannels, channels);
+    if (!target) {
+      entryNote = `No channel ${number}`;
+      window.clearTimeout(entryNoteTimer);
+      entryNoteTimer = window.setTimeout(() => (entryNote = null), 2000);
+      return;
+    }
+    if (zapChannels.some((item) => channelKey(item) === channelKey(target))) {
+      goto(target);
+      return;
+    }
+    const block = launchGroupFor(mode, target, null);
+    navigate(watchUrl(target, { kind: "group", block, label: block }));
+  }
+
+  function typeNumber(digit: string) {
+    entry = typeDigit(entry, digit);
+    entryNote = null;
+    window.clearTimeout(entryTimer);
+    const typed = entry;
+    entryTimer = window.setTimeout(() => tuneNumber(typed), CHANNEL_ENTRY_MS);
+  }
+
+  async function openStrip() {
+    stripOpen = true;
+    await tick();
+    // Start at the playing channel, not the top of a long list.
+    const current = stageEl?.querySelector<HTMLElement>(".zapstrip .livecard.current");
+    current?.scrollIntoView({ block: "nearest", inline: "center" });
+    current?.focus({ preventScroll: true });
+  }
+
   function onKey(event: KeyboardEvent) {
     if (event.target instanceof HTMLElement && event.target.matches("input,textarea")) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     poke();
+    if (event.key === "Escape" && (helpOpen || entry)) {
+      event.preventDefault();
+      helpOpen = false;
+      entry = "";
+      window.clearTimeout(entryTimer);
+      return;
+    }
     if (event.key === "Escape" && stripOpen) {
       event.preventDefault();
       stripOpen = false;
@@ -275,12 +383,54 @@
       toggleFullscreen();
       return;
     }
-    if (event.key === "ArrowUp" || event.key === "PageUp") {
-      event.preventDefault();
-      zap(1);
-    } else if (event.key === "ArrowDown" || event.key === "PageDown") {
-      event.preventDefault();
-      zap(-1);
+    // In the open strip, the arrows and Enter move between and pick its cards.
+    if (stripOpen && ["ArrowUp", "ArrowDown", "Enter", " "].includes(event.key)) return;
+    // Enter on a focused button presses it, unless a number is being typed.
+    const onButton = event.target instanceof HTMLElement && event.target.closest("button") != null;
+    if (event.key === "Enter" && onButton && !entry) return;
+    const action = liveKey(event.key, entry !== "");
+    if (!action) return;
+    event.preventDefault();
+    switch (action.type) {
+      case "zap":
+        zap(action.by);
+        break;
+      case "digit":
+        typeNumber(action.digit);
+        break;
+      case "enter":
+        tuneNumber(entry);
+        break;
+      case "erase":
+        entry = entry.slice(0, -1);
+        window.clearTimeout(entryTimer);
+        if (entry) {
+          const typed = entry;
+          entryTimer = window.setTimeout(() => tuneNumber(typed), CHANNEL_ENTRY_MS);
+        }
+        break;
+      case "previous":
+        gotoPrevious();
+        break;
+      case "mute":
+        toggleMute();
+        break;
+      case "volume":
+        setVolume($sound.volume + action.by, action.by);
+        break;
+      case "fullscreen":
+        toggleFullscreen();
+        break;
+      case "channels":
+        if (stripOpen) stripOpen = false;
+        else void openStrip();
+        break;
+      case "guide":
+        navigate("/guide");
+        break;
+      case "help":
+        helpOpen = !helpOpen;
+        break;
     }
   }
 
@@ -320,6 +470,8 @@
     return () => {
       window.clearTimeout(idleTimer);
       window.clearTimeout(waitTimer);
+      window.clearTimeout(entryTimer);
+      window.clearTimeout(entryNoteTimer);
       controller.destroy();
       fullscreen = null;
       window.clearInterval(timer);
@@ -393,6 +545,36 @@
     role="presentation"
   >
     <video bind:this={videoEl} playsinline></video>
+
+    {#if tuning && !error && channel}
+      <div class="tuning" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Tuning {channel.name}…</span>
+      </div>
+    {/if}
+
+    {#if entry || entryNote}
+      <div class="chanentry" role="status" aria-live="polite">
+        {#if entry}CH {entry}<span class="caret">_</span>{:else}{entryNote}{/if}
+      </div>
+    {/if}
+
+    {#if helpOpen}
+      <div class="keyhelp" role="dialog" aria-label="Keyboard shortcuts">
+        <div class="h">
+          <b>Keyboard shortcuts</b>
+          <button class="iconbtn" title="Close" onclick={() => (helpOpen = false)}
+            ><Icon name="x" /></button
+          >
+        </div>
+        <dl>
+          {#each LIVE_SHORTCUTS as shortcut (shortcut.keys)}
+            <dt>{shortcut.keys}</dt>
+            <dd>{shortcut.does}</dd>
+          {/each}
+        </dl>
+      </div>
+    {/if}
 
     {#if error}
       <div class="errbox">
@@ -468,24 +650,41 @@
           <button class="iconbtn" title="Channel up" onclick={() => zap(1)}
             ><Icon name="chevU" size={24} /></button
           >
-          <button
-            class="iconbtn"
-            title={muted ? "Unmute" : "Mute"}
-            onclick={() => (muted = !muted)}
-          >
-            <Icon name={muted ? "mute" : "volume"} size={24} />
-          </button>
-          {#if muted}<span class="tapnote">Tap to unmute</span>{/if}
+          {#if previousKey}
+            <button class="iconbtn" title="Previous channel (L)" onclick={gotoPrevious}
+              ><Icon name="history" size={22} /></button
+            >
+          {/if}
+          <VolumeControl
+            {muted}
+            volume={$sound.volume}
+            ontoggle={toggleMute}
+            onvolume={setVolume}
+          />
+          {#if autoMuted}<span class="tapnote">Tap to unmute</span>{/if}
           <div class="spacer"></div>
-          <button class="labelbtn" onclick={() => (stripOpen = true)}>
+          <button class="labelbtn" onclick={() => void openStrip()}>
             <Icon name="list" /><span>Channels</span>
           </button>
           <button class="labelbtn" onclick={() => navigate("/guide")}>
             <Icon name="guide" /><span>Guide</span>
           </button>
-          <button class="labelbtn" onclick={() => navigate("/multiview")}>
+          <button
+            class="labelbtn"
+            onclick={() =>
+              navigate(
+                channel
+                  ? `/multiview?add=${encodeURIComponent(channelKey(channel))}`
+                  : "/multiview",
+              )}
+          >
             <Icon name="grid" /><span>Multiview</span>
           </button>
+          <button
+            class="iconbtn kbdhelp"
+            title="Keyboard shortcuts (?)"
+            onclick={() => (helpOpen = !helpOpen)}><Icon name="info" size={20} /></button
+          >
           <button
             class="iconbtn"
             title={isFullscreen ? "Exit full screen" : "Full screen"}

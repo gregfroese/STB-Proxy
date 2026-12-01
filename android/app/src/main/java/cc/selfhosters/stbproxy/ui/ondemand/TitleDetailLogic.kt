@@ -4,6 +4,7 @@ import cc.selfhosters.stbproxy.data.model.OnDemandDetail
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.model.OnDemandKey
 import cc.selfhosters.stbproxy.data.model.OnDemandEpisode
+import cc.selfhosters.stbproxy.data.model.OnDemandProgress
 import cc.selfhosters.stbproxy.data.model.OnDemandSeason
 import cc.selfhosters.stbproxy.data.model.OnDemandUpNext
 import cc.selfhosters.stbproxy.data.network.ApiException
@@ -221,3 +222,24 @@ fun removeErrorText(error: Exception): String = actionErrorText(error, "remove t
 
 /** The Mark watched toggle: "✓ Watched" once Watched, else "Mark watched". */
 fun watchedToggleText(watched: Boolean): String = if (watched) "✓ Watched" else "Mark watched"
+
+/**
+ * [episodes] with the ones in [ids] marked [watched] (or cleared): what a Mark watched
+ * shows at once, before the refetch brings the server's state.
+ */
+fun markEpisodes(episodes: List<OnDemandEpisode>, ids: Set<String>, watched: Boolean): List<OnDemandEpisode> =
+    episodes.map { episode ->
+        if (episode.id !in ids) episode
+        else episode.copy(progress = if (watched) (episode.progress ?: OnDemandProgress()).copy(watched = true) else null)
+    }
+
+/** An Episode's mark: "Mark unwatched" once it's watched, else "Mark watched". */
+fun episodeMarkLabel(watched: Boolean): String = if (watched) "Mark unwatched" else "Mark watched"
+
+/** The Season's mark: "Mark Season unwatched" once every Episode is, else "Mark Season watched". */
+fun seasonMarkLabel(allWatched: Boolean): String =
+    if (allWatched) "Mark Season unwatched" else "Mark Season watched"
+
+/** Whether the Season action clears instead of marks: every Episode is already watched. */
+fun seasonAllWatched(episodes: List<OnDemandEpisode>?): Boolean =
+    !episodes.isNullOrEmpty() && episodes.all { it.progress?.watched == true }

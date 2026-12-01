@@ -1,30 +1,48 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
   import { navigate, route } from "./lib/router";
   import { installUnauthorizedHandler, loadSession, session, sessionChecked } from "./lib/session";
   import { startFreshness } from "./lib/freshness";
   import { forgetRecentAccount, useRecentFor } from "./lib/prefs";
+  import { setMultiviewAccount } from "./lib/multiview";
+  import { ROUTE_LOADERS, isLazyRoute, prefetchRoutes, type LazyRoute } from "./lib/routeModules";
   import Login from "./routes/Login.svelte";
   import Home from "./routes/Home.svelte";
-  import Picker from "./routes/Picker.svelte";
-  import Player from "./routes/Player.svelte";
-  import Multiview from "./routes/Multiview.svelte";
-  import Guide from "./routes/Guide.svelte";
-  import Settings from "./routes/Settings.svelte";
-  import OnDemand from "./routes/OnDemand.svelte";
-  import OnDemandTitle from "./routes/OnDemandTitle.svelte";
-  import OnDemandWatch from "./routes/OnDemandWatch.svelte";
+
+  /** The lazy screens loaded so far. */
+  let loaded = $state<Partial<Record<LazyRoute, Component>>>({});
+  let loadFailed = $state(false);
 
   onMount(() => {
     installUnauthorizedHandler();
     void loadSession();
+    prefetchRoutes((name, component) => {
+      if (!loaded[name]) loaded[name] = component;
+    });
     return startFreshness();
   });
 
-  // Recent channels belong to the Account signed in on this device.
+  // The screen for the address, loaded on first use.
   $effect(() => {
-    if ($session) useRecentFor($session.account);
-    else forgetRecentAccount();
+    const name = $route.name;
+    if (!isLazyRoute(name) || loaded[name]) return;
+    loadFailed = false;
+    ROUTE_LOADERS[name]()
+      .then((module) => (loaded[name] = module.default))
+      .catch(() => (loadFailed = true));
+  });
+
+  const Screen = $derived(isLazyRoute($route.name) ? (loaded[$route.name] ?? null) : null);
+
+  // Recent channels and the Multiview grid belong to the Account signed in on this device.
+  $effect(() => {
+    if ($session) {
+      useRecentFor($session.account);
+      setMultiviewAccount($session.account);
+    } else {
+      forgetRecentAccount();
+      setMultiviewAccount(undefined);
+    }
   });
 
   const authed = $derived($session !== null);
@@ -40,22 +58,17 @@
   <div class="boot">Loading…</div>
 {:else if !authed}
   <Login />
-{:else if $route.name === "picker"}
-  <Picker />
-{:else if $route.name === "settings"}
-  <Settings />
-{:else if $route.name === "player"}
-  <Player />
-{:else if $route.name === "multiview"}
-  <Multiview />
-{:else if $route.name === "guide"}
-  <Guide />
-{:else if $route.name === "ondemand"}
-  <OnDemand />
-{:else if $route.name === "ondemandTitle"}
-  <OnDemandTitle />
-{:else if $route.name === "ondemandWatch"}
-  <OnDemandWatch />
+{:else if isLazyRoute($route.name)}
+  {#if Screen}
+    <Screen />
+  {:else if loadFailed}
+    <div class="boot">
+      Couldn't load this page.
+      <button class="btn sm" onclick={() => location.reload()}>Reload</button>
+    </div>
+  {:else}
+    <div class="boot">Loading…</div>
+  {/if}
 {:else}
   <Home />
 {/if}

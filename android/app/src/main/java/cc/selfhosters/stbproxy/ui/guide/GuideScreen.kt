@@ -101,6 +101,8 @@ fun GuideScreen(
     val mode = effectiveGroupMode(state.groupMode, state.blocks)
 
     var now by remember { mutableStateOf(Instant.now()) }
+    // Whether the TV grid has taken focus since the Guide opened (it does so once).
+    var gridFocused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(30_000)
@@ -214,7 +216,10 @@ fun GuideScreen(
                         nowSec = nowSec,
                         onPlay = { channel -> playBrowse(state, activeBlock, channel, visibleChannels, mode, onChannelClick) },
                         modifier = Modifier.weight(1f),
-                        autoFocus = false,
+                        // TV: focus starts in the grid (the first channel, what's on now), once;
+                        // a later Block change mustn't pull it off the chips.
+                        autoFocus = !gridFocused,
+                        onAutoFocused = { gridFocused = true },
                     )
                 }
             }

@@ -3,6 +3,7 @@ package cc.selfhosters.stbproxy.ui.ondemand
 import cc.selfhosters.stbproxy.data.model.OnDemandCategory
 import cc.selfhosters.stbproxy.data.model.OnDemandDetail
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
+import cc.selfhosters.stbproxy.data.model.OnDemandKey
 import cc.selfhosters.stbproxy.data.model.OnDemandPortalStatus
 import cc.selfhosters.stbproxy.data.model.OnDemandProgress
 import cc.selfhosters.stbproxy.data.model.OnDemandSeason
@@ -287,5 +288,87 @@ class OnDemandLogicTest {
     fun `a title's portal tag is its portal's name, else its id`() {
         assertEquals("Main", portalLabel(movie("1")))
         assertEquals("p1", portalLabel(movie("1").copy(portalName = "")))
+    }
+
+    // ---- the All view: hero and shelves ----
+
+    @Test
+    fun `shelves are Continue watching when there is any, Recently added, then each category in order`() {
+        val categories = listOf(OnDemandCategory("drama", "Drama", 3), OnDemandCategory("kids", "Kids", 0))
+        val shelves = onDemandShelves(hasContinue = true, categories = categories)
+        assertEquals(listOf(CONTINUE_SHELF, RECENT_SHELF, "category:drama", "category:kids"), shelves.map { it.key })
+        assertEquals(listOf("Continue watching", "Recently added", "Drama", "Kids"), shelves.map { it.title })
+        assertEquals(listOf(null, null, "drama", "kids"), shelves.map { it.category })
+        assertEquals(listOf(ShelfKind.CONTINUE, ShelfKind.RECENT, ShelfKind.CATEGORY, ShelfKind.CATEGORY), shelves.map { it.kind })
+    }
+
+    @Test
+    fun `without anything in progress the shelves start at Recently added`() {
+        assertEquals(listOf(RECENT_SHELF), onDemandShelves(hasContinue = false, categories = emptyList()).map { it.key })
+    }
+
+    @Test
+    fun `the hero is the newest title that has a poster`() {
+        val bare = movie("1")
+        val blank = movie("2").copy(poster = " ")
+        val withPoster = movie("3").copy(poster = "/api/ondemand/poster/p1/3")
+        assertEquals(withPoster, heroTitle(listOf(bare, blank, withPoster, movie("4").copy(poster = "/x"))))
+        assertNull(heroTitle(listOf(bare, blank)))
+        assertNull(heroTitle(emptyList()))
+    }
+
+    @Test
+    fun `shelves show until a search, a category or See all opens the grid`() {
+        val all = listQuery(ALL_ID, "", null)
+        assertTrue(showsShelves(ALL_ID, all, allGrid = false))
+        assertFalse(showsShelves(ALL_ID, all, allGrid = true))
+        assertFalse(showsShelves("drama", listQuery("drama", "", null), allGrid = false))
+        assertFalse(showsShelves(ALL_ID, listQuery(ALL_ID, "star", null), allGrid = false))
+        // One character isn't a search yet: the shelves stay.
+        assertTrue(showsShelves(ALL_ID, listQuery(ALL_ID, "s", null), allGrid = false))
+    }
+
+    @Test
+    fun `the grid is headed Search, All titles or the category`() {
+        assertEquals("Search", gridTitle(listQuery("drama", "star", null), "Drama"))
+        assertEquals("All titles", gridTitle(listQuery(ALL_ID, "", null), "All"))
+        assertEquals("Drama", gridTitle(listQuery("drama", "", null), "Drama"))
+    }
+
+    @Test
+    fun `one tap resumes a Movie where it stopped, or plays it from the start`() {
+        val resumed = quickPlayChoice(movie("7", progress = OnDemandProgress(positionSec = 1200, durationSec = 6000)))
+        assertEquals(OnDemandKey.Movie("p1", "7"), resumed?.key)
+        assertEquals(1200, resumed?.startSec)
+        val fresh = quickPlayChoice(movie("8"))
+        assertEquals(0, fresh?.startSec)
+        val watched = quickPlayChoice(movie("9", progress = OnDemandProgress(positionSec = 5000, durationSec = 6000, watched = true)))
+        assertEquals(0, watched?.startSec)
+    }
+
+    @Test
+    fun `one tap on a Series plays its Up next Episode from where it stopped`() {
+        val series = movie("101").copy(
+            kind = OnDemandItem.SERIES,
+            name = "Show",
+            upNext = OnDemandUpNext(seasonId = "s1", seasonNumber = 1, episodeId = "e2", episodeNumber = 2, name = "Second", positionSec = 300),
+        )
+        val choice = quickPlayChoice(series)
+        assertEquals(OnDemandKey.Episode("p1", "101", "s1", "e2"), choice?.key)
+        assertEquals(300, choice?.startSec)
+        assertEquals("S1 E2 · Second", choice?.subtitle)
+    }
+
+    @Test
+    fun `a Series with no Up next needs its title page`() {
+        assertNull(quickPlayChoice(movie("102").copy(kind = OnDemandItem.SERIES)))
+    }
+
+    @Test
+    fun `the hero's Play reads like the title's own button, without the arrow`() {
+        val resume = PlayButtons(PlayButton("▶ Resume from 20:00", null))
+        assertEquals("Resume from 20:00", heroPlayLabel(resume))
+        assertEquals("Play", heroPlayLabel(null))
+        assertEquals("Play", heroPlayLabel(PlayButtons(PlayButton("▶", null))))
     }
 }

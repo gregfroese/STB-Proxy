@@ -92,6 +92,9 @@ class RemovalFocus {
         fallback?.let { runCatching { it.requestFocus() } }
     }
 
+    /** Focuses the registered item [key]; false when it isn't laid out (yet). */
+    fun focus(key: Any): Boolean = requesters[key]?.let { runCatching { it.requestFocus() }.isSuccess } ?: false
+
     private class HeldOk {
         var down = false
         var pending = false

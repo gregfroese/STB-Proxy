@@ -5,7 +5,7 @@
 import { writable } from "svelte/store";
 import { mutate, read } from "./api";
 import { onDemandRevoked } from "./lineup";
-import type { PlayStart } from "./onDemandDetailLogic";
+import { watchPath, type PlayStart } from "./onDemandDetailLogic";
 import { ON_DEMAND_OFF_NOTICE, isOnDemandOff } from "./onDemandLogic";
 import { navigate } from "./router";
 import type {
@@ -193,6 +193,19 @@ export interface PlayHandoff {
 }
 
 export const playHandoff = writable<PlayHandoff | null>(null);
+
+/**
+ * A play started straight from a screen (a Continue watching card), with no session handed
+ * over: the player opens its own and, as from the title page, Back returns with
+ * history.back(). Set just before `navigate(watchPath(start))`.
+ */
+export const pushedPlay = writable<PlayStart | null>(null);
+
+/** Opens the On Demand player at `start` (it opens its own session); Back comes back here. */
+export function playFrom(start: PlayStart): void {
+  pushedPlay.set(start);
+  navigate(watchPath(start));
+}
 
 /** A Movie, an Episode, or a whole Season ({portal, seriesId, seasonId}) to download. */
 export type DownloadRequest = OnDemandKey | { portal: string; seriesId: string; seasonId: string };

@@ -4,7 +4,8 @@
   // chip opens that group's grid, with the favourites filter. Search (channel name, number
   // or what's on now) and, with two or more portals, a portal filter stay in the sticky
   // bar, and every card names its portal.
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
+  import PortalDownNotice from "../components/PortalDownNotice.svelte";
   import AppShell from "../components/AppShell.svelte";
   import Icon from "../components/Icon.svelte";
   import LiveCard from "../components/LiveCard.svelte";
@@ -16,7 +17,14 @@
   import { epg, loadEpg } from "../lib/epg";
   import { formatTime } from "../lib/format";
   import { featuredChannel, liveInfo } from "../lib/homeLogic";
-  import { lineup, lineupError, lineupLoading, loadLineup } from "../lib/lineup";
+  import {
+    dismissedPortalNotice,
+    lineup,
+    lineupError,
+    lineupLoading,
+    loadLineup,
+  } from "../lib/lineup";
+  import { failedPortalsNotice, shownPortalNotice } from "../lib/homeLogic";
   import { channelsNotice } from "../lib/onDemand";
   import {
     CHANNEL_FILTERS,
@@ -27,7 +35,9 @@
     effectiveGroupMode,
     groupMatchCounts,
     launchGroupFor,
+    livePath,
     liveShelves,
+    liveViewFromQuery,
     portalGroupRail,
     searchChannels,
     type ChannelFilter,
@@ -42,18 +52,63 @@
   const SHELF_CARDS = 24;
 
   const initial = $route.query;
-  let query = $state("");
-  let filter = $state<ChannelFilter>("ALL");
+  const initialView = liveViewFromQuery(initial);
+  let query = $state(initialView.query);
+  let filter = $state<ChannelFilter>(initialView.filter);
   /** null = the "All" view (hero and shelves); otherwise a group name or FAVOURITES_GROUP. */
-  let activeGroup = $state<string | null>(
-    initial.get("filter") === "favourites" ? FAVOURITES_GROUP : initial.get("group"),
-  );
+  let activeGroup = $state<string | null>(initialView.group);
   let searchEl = $state<HTMLInputElement | null>(null);
+
+  // Where Live TV is lives in the address (replaced, not stacked), so Back from the
+  // player comes back to the same group, search and filter, and to the same scroll.
+  const SCROLL_KEY = "stbproxy.liveScroll:";
+  $effect(() => {
+    const path = livePath({ group: activeGroup, query, filter });
+    untrack(() => {
+      if ($route.name !== "picker") return;
+      if (`${$route.path}?${$route.query.toString()}`.replace(/\?$/, "") !== path) {
+        navigate(path, true);
+      }
+    });
+  });
+
+  let scrollTimer: number | undefined;
+  function rememberScroll() {
+    window.clearTimeout(scrollTimer);
+    scrollTimer = window.setTimeout(() => {
+      try {
+        sessionStorage.setItem(SCROLL_KEY + window.location.search, String(window.scrollY));
+      } catch {
+        /* storage disabled */
+      }
+    }, 150);
+  }
+
+  let restored = false;
+  $effect(() => {
+    if (restored || !$lineup) return;
+    restored = true;
+    let saved: number | null = null;
+    try {
+      const raw = sessionStorage.getItem(SCROLL_KEY + window.location.search);
+      saved = raw != null ? Number(raw) : null;
+    } catch {
+      saved = null;
+    }
+    if (saved != null && Number.isFinite(saved) && saved > 0) {
+      void tick().then(() => window.scrollTo({ top: saved as number }));
+    }
+  });
 
   onMount(() => {
     void loadLineup();
     void loadEpg();
     if (initial.get("search") === "1") void tick().then(() => searchEl?.focus());
+    window.addEventListener("scroll", rememberScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", rememberScroll);
+      window.clearTimeout(scrollTimer);
+    };
   });
 
   const everyChannel = $derived($lineup?.channels ?? []);
@@ -66,6 +121,9 @@
   const favourites = $derived(channels.filter((channel) => channel.favourite));
   const shelves = $derived(liveShelves(mode, rail, channels));
   const searching = $derived(query.trim() !== "");
+  const portalNotice = $derived(
+    shownPortalNotice(failedPortalsNotice($lineup?.failedPortals), $dismissedPortalNotice),
+  );
 
   // A group that's gone (another portal chosen, Blocks ↔ Genres) falls back to "All".
   $effect(() => {
@@ -283,8 +341,9 @@
     </div>
   </div>
 
-  {#if $channelsNotice || $lineupError}
+  {#if $channelsNotice || $lineupError || portalNotice}
     <div class="banners" style="padding-top:16px">
+      <PortalDownNotice />
       {#if $channelsNotice}
         <div class="notice noticerow">
           <span>{$channelsNotice}</span>

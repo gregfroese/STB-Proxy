@@ -6,6 +6,7 @@ import { formatTime } from "./onDemandLogic";
 import type {
   OnDemandDetail,
   OnDemandEpisode,
+  OnDemandItem,
   OnDemandKey,
   OnDemandProgress,
   OnDemandSeason,
@@ -162,6 +163,34 @@ export function watchPath(start: PlayStart): string {
   return `/ondemand/watch?${params.toString()}`;
 }
 
+/**
+ * Where a Continue watching card plays from, straight from the card: a Movie at its
+ * Resume point, a Series at its Up next (from its own Resume point, if any). Null when
+ * there's nothing to resume (the card then opens the title page).
+ */
+export function continueStart(item: OnDemandItem): PlayStart | null {
+  if (item.kind === "series") {
+    const next = item.upNext;
+    if (!next) return null;
+    return {
+      key: {
+        portal: item.portal,
+        seriesId: item.id,
+        seasonId: next.seasonId,
+        episodeId: next.episodeId,
+      },
+      startSec: next.positionSec != null && next.positionSec > 0 ? next.positionSec : 0,
+    };
+  }
+  const at = item.progress?.watched ? 0 : (item.progress?.positionSec ?? 0);
+  return { key: { portal: item.portal, id: item.id }, startSec: at > 0 ? at : 0 };
+}
+
+/** Whether two PlayStarts name the same item and point (as their player addresses do). */
+export function sameStart(a: PlayStart, b: PlayStart): boolean {
+  return watchPath(a) === watchPath(b);
+}
+
 /** The PlayStart in a player address, or null when it doesn't name a Movie or Episode. */
 export function watchFromQuery(query: URLSearchParams): PlayStart | null {
   const portal = query.get("portal");
@@ -226,6 +255,27 @@ export function removeChoices(
   }
   const played = episodes.some((list) => list.some((episode) => episode.progress != null));
   return detail.upNext || played ? { fromContinue: detail.upNext != null } : null;
+}
+
+/**
+ * The Season's mark-all button: Watched for every Episode not yet watched, or, once they
+ * all are, back to not watched. `episodes` are the ones to change.
+ */
+export function seasonMark(episodes: OnDemandEpisode[]): {
+  watched: boolean;
+  label: string;
+  episodes: OnDemandEpisode[];
+} | null {
+  if (episodes.length === 0) return null;
+  const unwatched = episodes.filter((episode) => !(episode.progress?.watched ?? false));
+  return unwatched.length > 0
+    ? { watched: true, label: "Mark Season watched", episodes: unwatched }
+    : { watched: false, label: "Mark Season unwatched", episodes };
+}
+
+/** An Episode with its Watched mark set or cleared, as the server will now report it. */
+export function withMark(episode: OnDemandEpisode, watched: boolean, now: number): OnDemandEpisode {
+  return { ...episode, progress: markedProgress(episode.progress, watched, now) };
 }
 
 /** A Season chip's label: the portal's name, else "Season n". */

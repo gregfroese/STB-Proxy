@@ -47,8 +47,10 @@
     removeChoices,
     seasonErrorText,
     seasonLabel,
+    seasonMark,
     seriesPlay,
     TITLE_GONE,
+    withMark,
     watchPath,
     type PlayStart,
   } from "../lib/onDemandDetailLogic";
@@ -270,6 +272,38 @@
     }
   }
 
+  /** Marks Episodes of the shown Season watched (or not), then refreshes Up next. */
+  async function markEpisodes(list: OnDemandEpisode[], watched: boolean) {
+    const series = detail;
+    if (!series || marking || list.length === 0) return;
+    marking = true;
+    markError = null;
+    const now = Math.floor(Date.now() / 1000);
+    try {
+      for (const episode of list) {
+        await markWatched(episodeKey(episode), watched);
+        const season = episode.seasonId;
+        episodes = {
+          ...episodes,
+          [season]: (episodes[season] ?? []).map((e) =>
+            e.id === episode.id ? withMark(e, watched, now) : e,
+          ),
+        };
+      }
+    } catch (error) {
+      if (!isOnDemandOff(error)) markError = "Couldn't save that. Try again.";
+    } finally {
+      marking = false;
+    }
+    // Up next follows the marks; the Episodes already show them.
+    try {
+      const fresh = await loadDetail(series.portal, series.id, controller?.signal);
+      if (detail === series) detail = { ...series, upNext: fresh.upNext, progress: fresh.progress };
+    } catch {
+      /* the next visit shows it */
+    }
+  }
+
   async function openRemove() {
     removeOpen = true;
     removeError = null;
@@ -347,6 +381,7 @@
           brief: episodeDownloads.get(e.id),
         })),
   );
+  const seasonMarkAction = $derived(shownEpisodes ? seasonMark(shownEpisodes) : null);
   const seasonDownloadable = $derived(
     (shownEpisodes ?? []).some((e) => downloadButton(episodeDownloads.get(e.id)).canStart),
   );
@@ -583,6 +618,19 @@
                 </button>
               {/each}
             </div>
+            {#if seasonMarkAction && shownEpisodes}
+              <div class="actions seasondl">
+                <button
+                  class="btn"
+                  disabled={marking}
+                  onclick={() =>
+                    void markEpisodes(seasonMarkAction.episodes, seasonMarkAction.watched)}
+                >
+                  <Icon name="check" size={16} />
+                  {marking ? "Saving…" : seasonMarkAction.label}
+                </button>
+              </div>
+            {/if}
             {#if detail.canDownload && seasonId && shownEpisodes && shownEpisodes.length > 0}
               <div class="actions seasondl">
                 <button
@@ -635,6 +683,15 @@
                         <span class="prog" style="width: {row.progress * 100}%"></span>
                       {/if}
                     </button>
+                    <button
+                      class="btn epdl epw {row.watched ? 'on' : ''}"
+                      disabled={marking}
+                      title={row.watched ? "Mark not watched" : "Mark watched"}
+                      aria-label="{row.watched ? 'Mark not watched' : 'Mark watched'}: {row.name}"
+                      aria-pressed={row.watched}
+                      onclick={() => void markEpisodes([episode], !row.watched)}
+                      ><Icon name="check" size={18} /></button
+                    >
                     {#if detail.canDownload && downloadButton(dl).canStart}
                       <button
                         class="btn epdl"

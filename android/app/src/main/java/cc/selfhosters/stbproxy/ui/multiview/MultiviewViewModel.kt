@@ -19,6 +19,8 @@ import cc.selfhosters.stbproxy.ui.player.zapWithin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -75,7 +77,14 @@ class MultiviewViewModel(
     private val session: SessionController,
     private val viewerPreferences: ViewerPreferences,
     private val epgRepository: EpgRepository,
+    /** The signed-in Account: each remembers its own last grid on this device. */
+    private val account: () -> String? = { null },
+    /** `portal:channelId` of the channel the player had on, for a Tile of its own. */
+    private val seed: String? = null,
 ) : ViewModel() {
+
+    /** The remembered grid (and [seed]) is applied once, on the first lineup. */
+    private var restored = false
 
     private val _state = MutableStateFlow(
         MultiviewUiState(
@@ -96,6 +105,15 @@ class MultiviewViewModel(
             viewerPreferences.portalFilter(PortalScreen.LIVE).collect { portal ->
                 _state.update { it.copy(portalPref = portal) }
             }
+        }
+        // Remember the grid (layout, channels, sound) for next time, once it's been restored.
+        viewModelScope.launch {
+            _state
+                .map { savedGrid(it.tiles, it.layout, it.audioRequested) }
+                .distinctUntilChanged()
+                .collect { grid ->
+                    if (restored) viewerPreferences.setMultiviewGrid(account(), encodeGrid(grid))
+                }
         }
     }
 
@@ -123,8 +141,12 @@ class MultiviewViewModel(
             try {
                 val lineup = apiClient.fetchLineup()
                 val discovered = runCatching { apiClient.fetchTunerCount() }.getOrNull()
+                val firstLoad = !restored
+                // Before the update: the collector that saves the grid runs inside it
+                // (Main.immediate), and must already save the restored/seeded grid.
+                restored = true
                 _state.update { state ->
-                    state.copy(
+                    var next = state.copy(
                         loading = false,
                         lineupError = null,
                         blocks = lineup.blocks,
@@ -132,6 +154,8 @@ class MultiviewViewModel(
                         tunerCount = discovered ?: DEFAULT_TUNER_COUNT,
                         tunerCountKnown = discovered != null,
                     )
+                    if (firstLoad) next = withRemembered(next, lineup.channels)
+                    next
                 }
                 refreshEpg()
             } catch (e: ApiException) {
@@ -146,6 +170,27 @@ class MultiviewViewModel(
             }
         }
     }
+
+    /**
+     * The grid this Account last left (its layout, channels still in the lineup and the
+     * sound), then the player's channel ([seed]) in a Tile of its own, with the sound.
+     */
+    private fun withRemembered(state: MultiviewUiState, channels: List<Channel>): MultiviewUiState {
+        var next = state
+        decodeGrid(viewerPreferences.multiviewGrid(account()))?.let { grid ->
+            next = next.copy(tiles = restoreTiles(grid, channels), layout = grid.layout, audioRequested = grid.audio)
+        }
+        val seeded = seed?.let { key -> channels.firstOrNull { "${it.portal}:${it.channelId}" == key } }
+        if (seeded != null) {
+            val (tiles, slot) = seedTiles(next.tiles, next.layout, seeded)
+            next = next.copy(tiles = tiles, audioRequested = slot, focusSlot = slot)
+        }
+        return next
+    }
+
+    /** The grid's channels as zap keys, in slot order: a Tile's Full screen steps through them. */
+    fun gridKeys(): List<String> =
+        _state.value.shownTiles.mapNotNull { tile -> tile.channel?.let { "${it.portal}:${it.channelId}" } }.distinct()
 
     /** The absolute `/play` URL a Tile should open, or null when it holds none. */
     fun streamUrlFor(tile: MultiviewTile): String? =
@@ -297,8 +342,10 @@ class MultiviewViewModel(
             session: SessionController,
             viewerPreferences: ViewerPreferences,
             epgRepository: EpgRepository,
+            account: () -> String? = { null },
+            seed: String? = null,
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { MultiviewViewModel(apiClient, session, viewerPreferences, epgRepository) }
+            initializer { MultiviewViewModel(apiClient, session, viewerPreferences, epgRepository, account, seed) }
         }
     }
 }

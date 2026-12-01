@@ -3,6 +3,7 @@ package cc.selfhosters.stbproxy.ui.ondemand
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,7 @@ import cc.selfhosters.stbproxy.ui.common.ProgressBar
 import cc.selfhosters.stbproxy.ui.common.artBrush
 import cc.selfhosters.stbproxy.ui.common.focusLift
 import cc.selfhosters.stbproxy.ui.theme.Tokens
+import kotlinx.coroutines.delay
 
 
 /**
@@ -97,6 +99,10 @@ internal class TitleDetailActions(
     val onCancelDownload: () -> Unit,
     /** "Remove…"'s choice for the title; throws on failure (the dialog shows it). */
     val onRemove: suspend (OnDemandItem, RemoveAction) -> Unit,
+    /** An Episode marked watched (true) or not, from a long press on its row. */
+    val onMarkEpisode: (EpisodeRow, Boolean) -> Unit = { _, _ -> },
+    /** The shown Season's Episodes all marked watched (true) or cleared. */
+    val onMarkSeason: (Boolean) -> Unit = {},
 )
 
 /**
@@ -159,12 +165,18 @@ internal fun TitleDetailBody(
             shown.downloadError?.let { InlineError(it, palette, null, Modifier.padding(top = 10.dp)) }
         }
 
-        if (detail != null && detail.isSeries && detail.seasons.isNotEmpty()) {
+        val description = detail?.description?.takeIf { it.isNotBlank() }
+        val series = detail != null && detail.isSeries && detail.seasons.isNotEmpty()
+        if (series && description != null) {
+            // A Series' synopsis leads its Episodes (clamped, with More), not a long scroll below them.
+            Synopsis(description, Modifier.padding(top = 18.dp))
+        }
+        if (series) {
             SeasonsAndEpisodes(shown, palette, actions, Modifier.padding(top = 18.dp))
         }
 
-        detail?.description?.takeIf { it.isNotBlank() }?.let {
-            Label(it, Tokens.Text2, 14.sp, modifier = Modifier.padding(top = 18.dp))
+        if (!series && description != null) {
+            Label(description, Tokens.Text2, 14.sp, modifier = Modifier.padding(top = 18.dp))
         }
         if (!tv) detail?.genres?.let { GenreTags(it, palette, Modifier.padding(top = 10.dp)) }
         detail?.let { credits(it) }?.forEach { (label, value) ->
@@ -415,6 +427,19 @@ private fun SeasonsAndEpisodes(
     // TV: Down from any tab lands on "Download Season N" (a tab far right has it out of line).
     val seasonDownloadFocus = remember { FocusRequester() }
     val hasSeasonDownload = state.seasonDownload != null
+    // The Episode a long press is marking (its dialog's open).
+    var marking by remember { mutableStateOf<EpisodeRow?>(null) }
+    // Where focus goes back to once that dialog closes (else it falls to the top of the page).
+    val rowFocus = remember { mutableMapOf<String, FocusRequester>() }
+    var refocus by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(refocus, marking, state.busy) {
+        val id = refocus ?: return@LaunchedEffect
+        if (marking != null || state.busy) return@LaunchedEffect
+        // After the dialog's window has gone: closing it hands this window its focus back.
+        delay(DIALOG_REFOCUS_DELAY_MS)
+        runCatching { rowFocus[id]?.requestFocus() }
+        refocus = null
+    }
     Column(modifier = modifier) {
         Label("Episodes", Tokens.Text1, 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
         LazyRow(
@@ -489,8 +514,77 @@ private fun SeasonsAndEpisodes(
                 modifier = Modifier.padding(top = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                rows.forEach { row -> EpisodeRowView(row, state.item?.name.orEmpty()) { actions.onPlay(row.choice) } }
+                rows.forEach { row ->
+                    EpisodeRowView(
+                        row,
+                        state.item?.name.orEmpty(),
+                        onLongClick = { marking = row },
+                        modifier = Modifier.focusRequester(rowFocus.getOrPut(row.id) { FocusRequester() }),
+                    ) { actions.onPlay(row.choice) }
+                }
             }
+        }
+        if (rows != null && rows.isNotEmpty()) {
+            // Also as a button, for remotes whose OK has no long press.
+            val allWatched = seasonAllWatched(state.season?.let { state.episodes[it.id] })
+            Label(
+                seasonMarkLabel(allWatched),
+                Tokens.Text3,
+                13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .focusLift(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !state.busy) { actions.onMarkSeason(!allWatched) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
+    }
+    marking?.let { row ->
+        EpisodeMarkDialog(
+            row = row,
+            seasonWatched = seasonAllWatched(state.season?.let { state.episodes[it.id] }),
+            palette = palette,
+            onMarkEpisode = { watched -> actions.onMarkEpisode(row, watched) },
+            onMarkSeason = actions.onMarkSeason,
+            onDismiss = {
+                refocus = row.id
+                marking = null
+            },
+        )
+    }
+}
+
+/** A Series' synopsis: three lines, then "More" opens the rest (and "Less" folds it). */
+@Composable
+private fun Synopsis(text: String, modifier: Modifier = Modifier) {
+    var expanded by remember { mutableStateOf(false) }
+    var overflows by remember(text) { mutableStateOf(false) }
+    Column(modifier = modifier) {
+        Text(
+            text,
+            color = Tokens.Text2,
+            fontSize = 14.sp,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+        )
+        if (overflows || expanded) {
+            Label(
+                if (expanded) "Less" else "More",
+                Tokens.Text1,
+                13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .focusLift(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
         }
     }
 }
@@ -500,11 +594,18 @@ private fun SeasonsAndEpisodes(
  * "✓ Watched" / "mm:ss in", its download status ("Downloading 42%") and the Up next badge.
  */
 @Composable
-private fun EpisodeRowView(row: EpisodeRow, seriesName: String, onClick: () -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun EpisodeRowView(
+    row: EpisodeRow,
+    seriesName: String,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)
@@ -516,7 +617,7 @@ private fun EpisodeRowView(row: EpisodeRow, seriesName: String, onClick: () -> U
                 },
             )
             .border(if (focused) 2.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -584,3 +685,6 @@ private fun GenreTags(genres: String, palette: PickerPalette, modifier: Modifier
         }
     }
 }
+
+/** How long after the Episode menu closes before focus goes back to its row. */
+private const val DIALOG_REFOCUS_DELAY_MS = 150L

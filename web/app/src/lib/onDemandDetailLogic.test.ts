@@ -3,11 +3,16 @@ import { ApiError } from "./api";
 import type {
   OnDemandDetail,
   OnDemandEpisode,
+  OnDemandItem,
   OnDemandProgress,
   OnDemandSeason,
   OnDemandUpNext,
 } from "./types";
 import {
+  continueStart,
+  sameStart,
+  seasonMark,
+  withMark,
   credits,
   episodeRow,
   facts,
@@ -412,5 +417,96 @@ describe("removeChoices", () => {
     expect(
       removeChoices({ kind: "series", upNext: null }, [[episode(progress(null, true))]]),
     ).toEqual({ fromContinue: false });
+  });
+});
+
+describe("continueStart (one tap on a Continue watching card)", () => {
+  function item(extra: Partial<OnDemandItem> = {}): OnDemandItem {
+    return {
+      portal: "p",
+      portalName: "Alpha",
+      id: "9",
+      kind: "movie",
+      name: "Harbor",
+      year: null,
+      rating: null,
+      added: null,
+      poster: null,
+      ...extra,
+    };
+  }
+  const next: OnDemandUpNext = {
+    seasonId: "s2",
+    seasonNumber: 2,
+    episodeId: "e4",
+    episodeNumber: 4,
+    name: null,
+    positionSec: 300,
+    durationSec: 2400,
+  };
+
+  it("resumes a Movie at its Resume point", () => {
+    expect(continueStart(item({ progress: progress({ positionSec: 1200 }) }))).toEqual({
+      key: { portal: "p", id: "9" },
+      startSec: 1200,
+    });
+  });
+
+  it("starts a Movie over when it's watched or never got going", () => {
+    expect(continueStart(item({ progress: progress({ positionSec: 50, watched: true }) }))).toEqual(
+      { key: { portal: "p", id: "9" }, startSec: 0 },
+    );
+    expect(continueStart(item())?.startSec).toBe(0);
+  });
+
+  it("plays a Series' Up next from its own Resume point", () => {
+    expect(continueStart(item({ kind: "series", upNext: next }))).toEqual({
+      key: { portal: "p", seriesId: "9", seasonId: "s2", episodeId: "e4" },
+      startSec: 300,
+    });
+    expect(
+      continueStart(item({ kind: "series", upNext: { ...next, positionSec: null } }))?.startSec,
+    ).toBe(0);
+  });
+
+  it("is null for a Series with no Up next (the card opens its page)", () => {
+    expect(continueStart(item({ kind: "series", upNext: null }))).toBeNull();
+  });
+
+  it("matches the address the player reads back", () => {
+    const start = continueStart(item({ kind: "series", upNext: next }))!;
+    const back = watchFromQuery(new URL(watchPath(start), "http://x").searchParams)!;
+    expect(sameStart(start, back)).toBe(true);
+    expect(sameStart(start, { ...start, startSec: 0 })).toBe(false);
+  });
+});
+
+describe("seasonMark", () => {
+  const ep = (id: string, watched: boolean) =>
+    episode(id, null, { progress: watched ? progress({ watched: true }) : null });
+
+  it("marks the unwatched Episodes watched", () => {
+    const mark = seasonMark([ep("1", true), ep("2", false), ep("3", false)]);
+    expect(mark?.label).toBe("Mark Season watched");
+    expect(mark?.watched).toBe(true);
+    expect(mark?.episodes.map((e) => e.id)).toEqual(["2", "3"]);
+  });
+
+  it("offers to undo once every Episode is watched", () => {
+    const mark = seasonMark([ep("1", true), ep("2", true)]);
+    expect(mark?.label).toBe("Mark Season unwatched");
+    expect(mark?.watched).toBe(false);
+    expect(mark?.episodes).toHaveLength(2);
+  });
+
+  it("is null for an empty Season", () => {
+    expect(seasonMark([])).toBeNull();
+  });
+
+  it("withMark sets or clears an Episode's Watched mark", () => {
+    const marked = withMark(ep("1", false), true, 50);
+    expect(marked.progress?.watched).toBe(true);
+    expect(marked.progress?.updatedAt).toBe(50);
+    expect(withMark(marked, false, 60).progress).toBeNull();
   });
 });

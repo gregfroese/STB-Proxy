@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import cc.selfhosters.stbproxy.data.GroupMode
+import cc.selfhosters.stbproxy.ui.common.LiveRequest
 import cc.selfhosters.stbproxy.data.PortalScreen
 import cc.selfhosters.stbproxy.data.SessionController
 import cc.selfhosters.stbproxy.data.SessionState
@@ -53,6 +54,8 @@ data class PickerUiState(
     val error: String? = null,
     val accountLabel: String? = null,
     val credentialsUnverified: Boolean = false,
+    /** Portals (their names) that didn't answer for the lineup: their channels are missing. */
+    val failedPortals: List<String> = emptyList(),
 )
 
 /**
@@ -138,6 +141,7 @@ class PickerViewModel(
                         accountLabel = lineup.account ?: OPERATOR_LABEL,
                         credentialsUnverified = lineup.account == null && session.hasCredentials(),
                         activeBlock = activeGroupIn(rail, it.activeBlock),
+                        failedPortals = lineup.failedPortals,
                     )
                 }
                 refreshEpg()
@@ -203,6 +207,29 @@ class PickerViewModel(
     /** Show all channels, only overall favourites, or only block favourites. */
     fun onFilterChange(filter: ChannelFilter) {
         _state.update { it.copy(filter = filter) }
+    }
+
+    /**
+     * A Home "See all": the Favourites filter, or one Block's grid (grouping by Blocks,
+     * since that's what Home's rows are).
+     */
+    fun open(request: LiveRequest) {
+        when (request) {
+            LiveRequest.Favourites -> _state.update {
+                it.copy(query = "", filter = ChannelFilter.FAVOURITES, activeBlock = ALL_GROUPS)
+            }
+            is LiveRequest.Block -> {
+                if (viewerPreferences.groupMode.value != GroupMode.BLOCKS) viewerPreferences.setGroupMode(GroupMode.BLOCKS)
+                _state.update {
+                    it.copy(query = "", filter = ChannelFilter.ALL, groupMode = GroupMode.BLOCKS, activeBlock = request.name)
+                }
+            }
+        }
+    }
+
+    /** Back from a group's grid (or Recent's) to the All view's rows. */
+    fun backToShelves() {
+        _state.update { it.copy(activeBlock = ALL_GROUPS, filter = if (it.filter == ChannelFilter.RECENT) ChannelFilter.ALL else it.filter) }
     }
 
     companion object {

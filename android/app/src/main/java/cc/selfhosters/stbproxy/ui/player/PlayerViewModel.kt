@@ -56,6 +56,10 @@ data class PlayerUiState(
     val allChannels: List<Channel> = emptyList(),
     /** Channels watched before this one, newest first: Previous is the first. */
     val recents: List<Channel> = emptyList(),
+    /** The channel number being typed on the remote ("12"), or null. */
+    val numberEntry: String? = null,
+    /** A typed number that matched no channel, shown briefly ("No channel 12"). */
+    val numberMiss: String? = null,
 )
 
 /**
@@ -92,6 +96,12 @@ class PlayerViewModel(
     private var tunedAt: Instant = clock()
     private var zappedFrom: List<String>? = null
 
+    /** The current channel has shown a picture since it was (re)started. */
+    private var played = false
+    /** When the current channel was restarted on its own (ms), for [restartAllowed]. */
+    private var autoRestarts: List<Long> = emptyList()
+    private var numberJob: Job? = null
+
     init {
         load()
         viewModelScope.launch {
@@ -100,7 +110,10 @@ class PlayerViewModel(
     }
 
     private fun load() {
-        _state.update { it.copy(loading = true, lineupError = null) }
+        // Start the stream at once: the route names the channel and its /play URL needs
+        // nothing from the lineup, which only brings the name, the guide and the zap list.
+        val early = if (portal.isNotBlank() && channelId.isNotBlank()) apiClient.playUrl(portal, channelId) else null
+        _state.update { it.copy(loading = true, lineupError = null, streamUrl = it.streamUrl ?: early) }
         viewModelScope.launch {
             try {
                 val lineup = apiClient.fetchLineup()
@@ -120,7 +133,9 @@ class PlayerViewModel(
                         groupMode = mode,
                         channel = channel,
                         currentIndex = if (index < 0) 0 else index,
-                        streamUrl = channel?.let { c -> apiClient.playUrl(c) },
+                        // The launched channel keeps the stream already started for it.
+                        streamUrl = if (launched != null && it.streamUrl != null) it.streamUrl
+                        else channel?.let { c -> apiClient.playUrl(c) },
                         lineupError = if (channel == null) CHANNEL_NOT_FOUND else null,
                         allChannels = lineup.channels,
                     )
@@ -231,6 +246,8 @@ class PlayerViewModel(
             )
         }
         waitJob?.cancel()
+        played = false
+        autoRestarts = emptyList()
         markTuned(target, zapped)
     }
 
@@ -256,24 +273,87 @@ class PlayerViewModel(
     fun onPlayerError(error: PlaybackError) {
         if (error is PlaybackError.AllTunersBusy) lastBusy = error
         if (_state.value.waitingForTuner && error is PlaybackError.AllTunersBusy) return
+        // A channel that was playing and dropped gets a quiet restart or two first.
+        if (quietRestartWanted(error, played) && restartQuietly()) return
         waitJob?.cancel()
         _state.update { it.copy(playbackError = error, waitingForTuner = false) }
     }
 
+    /**
+     * The picture stopped while it should be playing (see StallDetector): restart the
+     * channel quietly, unless that has happened too often lately, then say it keeps freezing.
+     * A channel that never showed a picture is left to its own error.
+     */
+    fun onStalled() {
+        if (!played || _state.value.playbackError != null) return
+        if (!restartQuietly()) onPlayerErrorShown(PlaybackError.KeepsFreezing)
+    }
+
+    private fun onPlayerErrorShown(error: PlaybackError) {
+        waitJob?.cancel()
+        _state.update { it.copy(playbackError = error, waitingForTuner = false) }
+    }
+
+    /** Re-prepares the channel if another automatic restart fits; false when it doesn't. */
+    private fun restartQuietly(): Boolean {
+        val now = clock().toEpochMilli()
+        val recent = autoRestarts.filter { now - it < PLAYER_AUTO_RESTART_WINDOW_MS }
+        if (!restartAllowed(recent, now)) {
+            autoRestarts = recent
+            return false
+        }
+        autoRestarts = recent + now
+        played = false
+        _state.update { it.copy(playbackError = null, prepareNonce = it.prepareNonce + 1) }
+        return true
+    }
+
     /** The stream is playing: a wait for a tuner has done its job. */
     fun onPlaying() {
+        played = true
         if (!_state.value.waitingForTuner) return
         waitJob?.cancel()
         _state.update { it.copy(waitingForTuner = false, tunerWaitGaveUp = false) }
     }
 
-    /** Retry re-`prepare()`s from scratch (a progressive-live stream can't resume). */
-    fun retry() {
-        waitJob?.cancel()
-        if (_state.value.lineupError != null) {
-            load()
+    /** A digit on the remote: adds it to the channel number being typed, which tunes after a pause. */
+    fun typeDigit(digit: Char) {
+        _state.update { it.copy(numberEntry = appendChannelDigit(it.numberEntry, digit), numberMiss = null) }
+        numberJob?.cancel()
+        numberJob = viewModelScope.launch {
+            delay(CHANNEL_NUMBER_COMMIT_MS)
+            commitNumber()
+        }
+    }
+
+    /** Tunes the typed number now (OK, or the pause after the last digit). */
+    fun commitNumber() {
+        numberJob?.cancel()
+        val entry = _state.value.numberEntry ?: return
+        val state = _state.value
+        val target = channelForNumber(state.zapList, state.allChannels, entry)
+        _state.update { it.copy(numberEntry = null, numberMiss = if (target == null) entry else null) }
+        if (target != null) {
+            val current = state.channel
+            if (current == null || current.portal != target.portal || current.channelId != target.channelId) jumpTo(target)
             return
         }
+        numberJob = viewModelScope.launch {
+            delay(CHANNEL_NUMBER_MISS_MS)
+            _state.update { it.copy(numberMiss = null) }
+        }
+    }
+
+    /** Retry re-`prepare()`s from scratch (a progressive-live stream can't resume). */
+    fun retry() {
+        autoRestarts = emptyList()  // the viewer asked: a fresh set of automatic restarts
+        played = false
+        waitJob?.cancel()
+        val hadStream = _state.value.streamUrl != null
+        // No stream yet: loading the lineup (again) starts one. A stream that failed is
+        // re-prepared too, even when the lineup also failed while it played.
+        if (_state.value.lineupError != null) load()
+        if (!hadStream) return
         _state.update {
             it.copy(
                 playbackError = null,

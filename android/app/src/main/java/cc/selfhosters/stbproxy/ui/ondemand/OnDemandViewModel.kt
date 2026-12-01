@@ -15,6 +15,7 @@ import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.model.OnDemandPortalStatus
 import cc.selfhosters.stbproxy.data.network.ApiClient
 import cc.selfhosters.stbproxy.data.network.ApiException
+import cc.selfhosters.stbproxy.ui.common.OnDemandRequest
 import cc.selfhosters.stbproxy.ui.common.PortalOption
 import cc.selfhosters.stbproxy.ui.common.effectivePortal
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,9 +46,25 @@ data class OnDemandUiState(
     val accountLabel: String? = null,
     /** The portal the screen keeps to (the filter's choice, once known to exist); null for all. */
     val portal: String? = null,
+    /** This screen can show the All view's hero and shelves (the top screen, not a phone category). */
+    val browse: Boolean = false,
+    /** Recently added's See all: every title in the grid. */
+    val allGrid: Boolean = false,
+    /** Each shelf's titles by shelf key, as they load. */
+    val shelfItems: Map<String, ShelfLoad> = emptyMap(),
 ) {
     val inContinue: Boolean get() = selected == CONTINUE_ID
     val query: ListQuery get() = listQuery(selected, search, sort, portal)
+
+    /** The hero and shelves show (else the title grid). */
+    val showingShelves: Boolean get() = browse && showsShelves(selected, query, allGrid)
+
+    val shelves: List<OnDemandShelf> get() = onDemandShelves(!shownContinue.isNullOrEmpty(), categories)
+
+    /** The newest title with a poster, once Recently added is in. */
+    val hero: OnDemandItem? get() = shelfItems[RECENT_SHELF]?.items?.let(::heroTitle)
+
+    val gridTitle: String get() = gridTitle(query, categoryName())
 
     /** What the portal filter offers (it shows with two or more). */
     val portalOptions: List<PortalOption> get() = onDemandPortals(portals)
@@ -66,9 +83,10 @@ data class OnDemandUiState(
 }
 
 /**
- * On Demand browse (ticket 13). One instance drives the TV three panes or the phone's
- * top screen ([overview] = true: categories, status and Continue watching), and one per
- * phone category screen ([overview] = false, fixed [category]).
+ * On Demand browse (ticket 13). One instance drives the top screen ([overview] = true:
+ * categories, status, Continue watching, and the All view's hero and shelves, or the
+ * title grid a search or See all opens), and one per phone category screen
+ * ([overview] = false, fixed [category]).
  *
  * Errors: a 401 drops to Login; a 404 `on_demand_off` has already switched On Demand
  * off app-wide (in [ApiClient]), and the shell leaves these screens.
@@ -96,6 +114,7 @@ class OnDemandViewModel(
             accountLabel = (session.state.value as? SessionState.LoggedIn)?.accountLabel,
             loading = overview,
             portal = portal ?: preferences?.portalFilter(PortalScreen.ON_DEMAND)?.value,
+            browse = overview,
         ),
     )
     val state: StateFlow<OnDemandUiState> = _state.asStateFlow()
@@ -108,38 +127,118 @@ class OnDemandViewModel(
         .flatMapLatest { it.state }
         .stateIn(viewModelScope, SharingStarted.Eagerly, TitleListState())
 
-    /** The TV preview pane: Play, Seasons and Episodes of the focused title. */
+    /** The hero's title: its synopsis and Play (Resume, Up next, or a Series' first Episode). */
     val detail = TitleDetailController(api, viewModelScope, changes, session::reportUnauthorized)
     val preview: StateFlow<TitleDetailState> get() = detail.state
 
+    /** Continue watching's one tap. */
+    val quick = QuickPlayer(api, viewModelScope, session::reportUnauthorized)
+
+    /** The TV card focus returns to; kept here so it outlives a trip to a title page. */
+    val focusMemory = FocusMemory()
+
+    private val shelfJobs = mutableMapOf<String, Job>()
+
     init {
-        if (overview) refreshOverview()
+        if (overview) {
+            refreshOverview()
+            resetShelves()
+        }
         loadPage()
         viewModelScope.launch { changes.changes.collect(::onTitleChanged) }
     }
 
-    /** [key]'s viewer state changed: refetch its row, the pane (if showing it) and Continue watching. */
+    /** [key]'s viewer state changed: refetch its row, its shelf cards, the hero (if it) and Continue watching. */
     private fun onTitleChanged(key: String) {
         if (key == OnDemandChanges.ALL) {
             refreshContinue()
             detail.refreshShown()
             restartList()
+            if (overview) resetShelves()
             return
         }
         refreshContinue()
         detail.refresh(key)
-        val listed = pager.value.state.value.items.firstOrNull { itemKey(it) == key } ?: return
+        val listed = pager.value.state.value.items.firstOrNull { itemKey(it) == key }
+            ?: _state.value.shelfItems.values.firstNotNullOfOrNull { load -> load.items?.firstOrNull { itemKey(it) == key } }
+            ?: return
         viewModelScope.launch {
             guarded(onError = {}) {
-                pager.value.replace(api.fetchOnDemandItem(listed.portal, listed.id).asItem())
+                val fresh = api.fetchOnDemandItem(listed.portal, listed.id).asItem()
+                pager.value.replace(fresh)
+                _state.update { s ->
+                    s.copy(
+                        shelfItems = s.shelfItems.mapValues { (_, load) ->
+                            load.copy(items = load.items?.map { if (itemKey(it) == key) fresh else it })
+                        },
+                    )
+                }
             }
         }
     }
 
-    /** Categories, portal status and Continue watching (the overview), then the list. */
+    /** Categories, portal status and Continue watching (the overview) with its shelves, then the list. */
     fun refresh() {
-        if (overview) refreshOverview()
+        if (overview) {
+            refreshOverview()
+            resetShelves()
+        }
         restartList()
+    }
+
+    /**
+     * Fetches [shelf]'s first titles (the screen asks as each shelf comes into view);
+     * once Recently added is in, the hero's detail loads too.
+     */
+    fun loadShelf(shelf: OnDemandShelf) {
+        if (shelf.kind == ShelfKind.CONTINUE) return
+        if (_state.value.shelfItems[shelf.key]?.items != null || shelfJobs[shelf.key]?.isActive == true) return
+        val portal = _state.value.portal
+        shelfJobs[shelf.key] = viewModelScope.launch {
+            val load = try {
+                val page = api.fetchOnDemandItems(shelf.category, null, null, 0, SHELF_SIZE, portal)
+                if (shelf.kind == ShelfKind.RECENT) _state.update { it.copy(allCount = page.total) }
+                ShelfLoad(page.items)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is ApiException && e.code == 401) session.reportUnauthorized()
+                ShelfLoad(failed = true)
+            }
+            _state.update { it.copy(shelfItems = it.shelfItems + (shelf.key to load)) }
+            if (shelf.kind == ShelfKind.RECENT) load.items?.let(::heroTitle)?.let { detail.show(it) }
+        }
+    }
+
+    /** A failed shelf's Try again. */
+    fun retryShelf(shelf: OnDemandShelf) {
+        _state.update { it.copy(shelfItems = it.shelfItems - shelf.key) }
+        loadShelf(shelf)
+    }
+
+    /** Drops every shelf's titles (a new portal, a refresh) and fetches Recently added for the hero. */
+    private fun resetShelves() {
+        shelfJobs.values.forEach { it.cancel() }
+        shelfJobs.clear()
+        _state.update { it.copy(shelfItems = emptyMap()) }
+        loadShelf(OnDemandShelf(RECENT_SHELF, "", ShelfKind.RECENT))
+    }
+
+    /** See all: a category's titles ([category]), or every title (null), in the grid. */
+    fun openGrid(category: String?, sort: OnDemandSort? = null) {
+        _state.update { it.copy(selected = category ?: ALL_ID, allGrid = category == null, sort = sort, search = "") }
+        restartList()
+    }
+
+    /** Back from the grid (a See all or a search) to the hero and shelves. */
+    fun closeGrid() {
+        _state.update { it.copy(selected = ALL_ID, allGrid = false, sort = null, search = "") }
+        restartList()
+    }
+
+    /** A Home "See all" for new titles. */
+    fun apply(request: OnDemandRequest) = when (request) {
+        OnDemandRequest.RecentlyAdded -> openGrid(null, OnDemandSort.ADDED)
     }
 
     private var overviewJob: Job? = null
@@ -168,6 +267,7 @@ class OnDemandViewModel(
                     )
                 }
                 if (_state.value.query != before.query) restartList()
+                if (portal != asked) resetShelves()
             }
         }
         refreshContinue()
@@ -179,7 +279,10 @@ class OnDemandViewModel(
         preferences?.setPortalFilter(PortalScreen.ON_DEMAND, portal)
         _state.update { it.copy(portal = portal, allCount = null) }
         restartList()
-        if (overview) refreshOverview()
+        if (overview) {
+            refreshOverview()
+            resetShelves()
+        }
     }
 
     /** Continue watching again (after playback, say). */
@@ -235,7 +338,8 @@ class OnDemandViewModel(
     }
 
     private fun loadPage() {
-        if (_state.value.inContinue) return
+        // The hero and shelves fetch their own; the grid's list waits until it shows.
+        if (_state.value.inContinue || _state.value.showingShelves) return
         pagerJob = viewModelScope.launch { guardedPager { pager.value.loadMore() } }
     }
 

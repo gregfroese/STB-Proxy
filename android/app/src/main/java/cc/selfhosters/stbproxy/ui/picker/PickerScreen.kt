@@ -34,8 +34,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text as M3Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import cc.selfhosters.stbproxy.ui.LocalNavRail
+import cc.selfhosters.stbproxy.ui.common.BrowseRequests
+import cc.selfhosters.stbproxy.ui.common.MultiviewIcon
+import cc.selfhosters.stbproxy.ui.common.NoticeBanner
+import cc.selfhosters.stbproxy.ui.common.failedPortalsNotice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -136,6 +143,8 @@ internal data class PickerPalette(
 fun PickerScreen(
     onChannelClick: (Channel, ZapScope) -> Unit,
     onOpenGuide: (() -> Unit)? = null,
+    /** Phone: Multiview isn't in the bottom bar, so Live TV's header opens it. */
+    onOpenMultiview: (() -> Unit)? = null,
     viewModel: PickerViewModel = viewModel(
         factory = PickerViewModel.factory(
             LocalAppContainer.current.apiClient,
@@ -167,6 +176,14 @@ fun PickerScreen(
     LaunchedEffect(viewModel, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.keepFresh() }
     }
+    // A Home "See all": Favourites, or one Block.
+    val request by BrowseRequests.live.collectAsState()
+    LaunchedEffect(request) {
+        request?.let {
+            viewModel.open(it)
+            BrowseRequests.live.value = null
+        }
+    }
 
     // The portal filter: everything below works on the chosen portal's channels only.
     val view = remember(state.groupMode, state.blocks, state.channels, state.portalPref, state.activeBlock, state.query, state.filter, recentKeys) {
@@ -193,6 +210,13 @@ fun PickerScreen(
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val heroFocus = remember { FocusRequester() }
+    // Phone: the hero arrives after the rows (it waits for the guide), and the grid keeps
+    // its first item in place, so it would land above the top: bring it into view.
+    LaunchedEffect(hero != null) {
+        if (!isTv && hero != null && gridState.firstVisibleItemIndex == 1 && gridState.firstVisibleItemScrollOffset == 0) {
+            gridState.scrollToItem(0)
+        }
+    }
     val cardFocus = remember { FocusRequester() }
     // Recent: a long press (holding OK) takes that channel out; TV focus moves to the
     // next card (or the one before), or back to the Recent chip once none are left.
@@ -208,6 +232,63 @@ fun PickerScreen(
     var seeded by remember { mutableStateOf(false) }
     var contentFocused by remember { mutableStateOf(false) }
     val ready = !state.loading && state.error == null && state.channels.isNotEmpty()
+
+    // Back from a group's (or Recent's) grid: to the All view's rows, on TV onto the See all
+    // card of the group it came from. Back on the rows (TV): to the nav rail.
+    val rail = LocalNavRail.current
+    var returnGroup by remember { mutableStateOf<String?>(null) }
+    val returnFocus = remember { FocusRequester() }
+    // TV: a focused card that vanishes (the rows swapped for a grid, or back) would drop
+    // focus onto the nav rail, which keeps it; so focus waits in the search box (scrolled
+    // in first: the focused card stays composed meanwhile) while they swap.
+    val searchFocus = remember { FocusRequester() }
+    var searchParked by remember { mutableStateOf(false) }
+    fun parkFocusThen(swap: () -> Unit) {
+        if (!isTv) return swap()
+        scope.launch {
+            gridState.scrollToItem(if (hero != null) 1 else 0)
+            for (attempt in 0 until 10) {
+                if (runCatching { searchFocus.requestFocus() }.isSuccess && searchParked) break
+                delay(16)
+            }
+            swap()
+        }
+    }
+    fun openGroup(group: String) = parkFocusThen { viewModel.onBlockSelected(group) }
+    BackHandler(enabled = !showAll && !searching) {
+        val from = activeBlock.takeIf { it != ALL_GROUPS }
+        parkFocusThen {
+            returnGroup = from
+            seeded = true
+            viewModel.backToShelves()
+        }
+    }
+    BackHandler(enabled = isTv && showAll && contentFocused && rail != null) { runCatching { rail?.requestFocus() } }
+    if (isTv) {
+        // A group's grid opened from its row's See all: from the search box onto its first card.
+        LaunchedEffect(showAll, activeBlock) {
+            if (showAll || !searchParked || searchEditing) return@LaunchedEffect
+            for (attempt in 0 until 20) {
+                runCatching { cardFocus.requestFocus() }
+                if (!searchParked) break
+                delay(50)
+            }
+        }
+        LaunchedEffect(showAll, returnGroup) {
+            val group = returnGroup ?: return@LaunchedEffect
+            if (!showAll) return@LaunchedEffect
+            val shelf = view.shelves.indexOfFirst { it.group == group }
+            if (shelf >= 0) {
+                gridState.scrollToItem((if (hero != null) 2 else 1) + shelf)
+                for (attempt in 0 until 20) {
+                    runCatching { returnFocus.requestFocus() }
+                    if (!searchParked) break
+                    delay(50)
+                }
+            }
+            returnGroup = null
+        }
+    }
 
     // Where focus lands (TV): the card last opened, else the hero, else the first card.
     val focusTarget = liveFocusTarget(view, lastOpened)
@@ -262,19 +343,24 @@ fun PickerScreen(
                 ) { RoundIconButton(Icons.Filled.Refresh, "Refresh", viewModel::refresh) }
             } else if (hero == null) {
                 PageHeader(title = stringResource(R.string.picker_title), subtitle = subtitle) {
+                    if (onOpenMultiview != null && !isTv) RoundIconButton(MultiviewIcon, "Multiview", onOpenMultiview)
                     RoundIconButton(Icons.Filled.Refresh, "Refresh", viewModel::refresh)
                 }
             }
-            // Under the hero there is no title row: Refresh moves up beside the search.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
+            // Under the hero there is no title row: Refresh (and Multiview) move up beside the search.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (hero != null) 6.dp else 0.dp)) {
+                Box(Modifier.weight(1f).onFocusChanged { searchParked = it.hasFocus }) {
                     SearchField(
                         query = state.query,
                         onQueryChange = viewModel::onQueryChange,
                         palette = palette,
                         mode = mode,
                         onEditingChange = { searchEditing = it },
+                        focusRequester = searchFocus,
                     )
+                }
+                if (hero != null && !groupView && onOpenMultiview != null && !isTv) {
+                    RoundIconButton(MultiviewIcon, "Multiview", onOpenMultiview, modifier = Modifier.padding(end = 8.dp))
                 }
                 if (hero != null && !groupView) {
                     RoundIconButton(
@@ -303,7 +389,10 @@ fun PickerScreen(
                 } else {
                     null
                 },
+                // Under All each group has its own row (with See all): no chip row for them.
+                showGroups = !showAll,
             )
+            failedPortalsNotice(state.failedPortals)?.let { NoticeBanner(it, Modifier.padding(vertical = 6.dp)) }
             if (showingRecent && gridChannels.isNotEmpty()) {
                 BasicLabel(
                     if (gridChannels.size == 1) "Last channel watched" else "Last ${gridChannels.size} channels watched",
@@ -389,7 +478,7 @@ fun PickerScreen(
                     searching -> "No channels match \"${state.query}\""
                     else -> NO_MATCH_NOTICE
                 },
-                onSeeAll = viewModel::onBlockSelected,
+                onSeeAll = ::openGroup,
                 focus = focusTarget,
                 shelfTile = { shelf, c, here ->
                     // The Recent row: a long press takes the channel out of it.
@@ -424,6 +513,7 @@ fun PickerScreen(
                         onLongClick = removable?.onLongClick,
                     )
                 },
+                seeAllReturn = returnGroup?.takeIf { isTv }?.let { it to returnFocus },
             )
         }
     }
@@ -555,11 +645,14 @@ internal fun SearchField(
     mode: GroupMode = GroupMode.BLOCKS,
     placeholder: String? = null,
     onEditingChange: (Boolean) -> Unit = {},
+    /** Lets a screen park TV focus here while the cards below are swapped. */
+    focusRequester: FocusRequester? = null,
 ) {
     val shape = RoundedCornerShape(50)
     val isTv = isTvDevice()
     TvEditable(
         modifier = Modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
             .padding(horizontal = designSizes().gutter, vertical = 6.dp),
         shape = shape,

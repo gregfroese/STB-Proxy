@@ -86,6 +86,8 @@ fun GuideGrid(
     onPlay: (Channel) -> Unit,
     modifier: Modifier = Modifier,
     autoFocus: Boolean = true,
+    /** Called once focus has landed in the grid through [autoFocus]. */
+    onAutoFocused: () -> Unit = {},
 ) {
     val isTv = isTvDevice()
     val sizes = designSizes()
@@ -106,7 +108,7 @@ fun GuideGrid(
     val firstFocus = remember { FocusRequester() }
     if (isTv && autoFocus) {
         LaunchedEffect(window, channels.firstOrNull()?.let(::gridKey), grid.isNotEmpty()) {
-            if (grid.isNotEmpty()) runCatching { firstFocus.requestFocus() }
+            if (grid.isNotEmpty() && runCatching { firstFocus.requestFocus() }.isSuccess) onAutoFocused()
         }
     }
 

@@ -29,6 +29,23 @@ export function classifySourceError(info: SourceErrorInfo): PlaybackError {
   return { kind: "unreachable" };
 }
 
+/** A stream that froze or dropped after playing is restarted quietly at most this often. */
+export const QUIET_RESTART_WINDOW_MS = 60_000;
+
+/**
+ * Whether a playing stream that froze or dropped (`error`, or a freeze when null) gets
+ * one quiet restart instead of an error: only for an "unreachable" kind of failure, and
+ * not again within a minute of the last one, so a dead channel can't loop.
+ */
+export function shouldQuietRestart(
+  error: PlaybackError | null,
+  lastRestartAt: number | null,
+  now: number,
+): boolean {
+  if (error != null && error.kind !== "unreachable") return false;
+  return lastRestartAt == null || now - lastRestartAt >= QUIET_RESTART_WINDOW_MS;
+}
+
 export type EpgRefreshAction = "NONE" | "RECOMPUTE" | "REFETCH";
 
 /** True once `now` has entered a different wall-clock minute than `lastComputedAt`. */
@@ -190,3 +207,94 @@ export function fullscreenStrategy(userAgent: string, coarsePointer: boolean): F
   if (coarsePointer && !tv) return "video";
   return tv && /\bwv\b/.test(userAgent) ? "window" : "page";
 }
+
+/** Typing a channel number on the live player: digits build it, then it tunes. */
+export const CHANNEL_ENTRY_MS = 1500;
+export const CHANNEL_ENTRY_MAX_DIGITS = 5;
+
+/** A number typed so far plus one more digit (capped, so a held key can't run on). */
+export function typeDigit(entry: string, digit: string): string {
+  return (entry + digit).slice(0, CHANNEL_ENTRY_MAX_DIGITS);
+}
+
+/** The channel with `number`, ignoring leading zeros ("007" is 7); the scope's first. */
+export function channelByNumber(
+  number: string,
+  preferred: Channel[],
+  everyChannel: Channel[],
+): Channel | null {
+  const wanted = number.replace(/^0+(?=\d)/, "");
+  if (!wanted) return null;
+  const matches = (channel: Channel) =>
+    (channel.number ?? "").trim().replace(/^0+(?=\d)/, "") === wanted;
+  return preferred.find(matches) ?? everyChannel.find(matches) ?? null;
+}
+
+/** What a key does on the live player (keyboard), or null to leave it to the page. */
+export type LiveKeyAction =
+  | { type: "zap"; by: 1 | -1 }
+  | { type: "mute" }
+  | { type: "fullscreen" }
+  | { type: "channels" }
+  | { type: "guide" }
+  | { type: "previous" }
+  | { type: "help" }
+  | { type: "volume"; by: number }
+  | { type: "digit"; digit: string }
+  | { type: "erase" }
+  | { type: "enter" };
+
+/** `entering`: a channel number is being typed (Enter tunes it, Backspace takes a digit off). */
+export function liveKey(key: string, entering: boolean): LiveKeyAction | null {
+  if (/^[0-9]$/.test(key)) return { type: "digit", digit: key };
+  if (key === "Enter" && entering) return { type: "enter" };
+  if (key === "Backspace" && entering) return { type: "erase" };
+  switch (key) {
+    case "ArrowUp":
+    case "PageUp":
+    case "ChannelUp":
+      return { type: "zap", by: 1 };
+    case "ArrowDown":
+    case "PageDown":
+    case "ChannelDown":
+      return { type: "zap", by: -1 };
+    case "Backspace":
+      return { type: "previous" };
+    case "+":
+    case "=":
+    case "AudioVolumeUp":
+      return { type: "volume", by: 0.1 };
+    case "-":
+    case "_":
+    case "AudioVolumeDown":
+      return { type: "volume", by: -0.1 };
+    case "?":
+      return { type: "help" };
+  }
+  switch (key.toLowerCase()) {
+    case "m":
+      return { type: "mute" };
+    case "f":
+      return { type: "fullscreen" };
+    case "c":
+      return { type: "channels" };
+    case "g":
+      return { type: "guide" };
+    case "l":
+      return { type: "previous" };
+  }
+  return null;
+}
+
+/** The live player's shortcuts, for its "?" sheet. */
+export const LIVE_SHORTCUTS: { keys: string; does: string }[] = [
+  { keys: "↑ ↓ · PgUp PgDn", does: "Channel up / down" },
+  { keys: "0–9", does: "Type a channel number" },
+  { keys: "L · Backspace", does: "Previous channel (Backspace also fixes a typed number)" },
+  { keys: "M", does: "Mute" },
+  { keys: "+ −", does: "Volume" },
+  { keys: "F", does: "Full screen" },
+  { keys: "C", does: "Channels" },
+  { keys: "G", does: "Guide" },
+  { keys: "?", does: "This list" },
+];

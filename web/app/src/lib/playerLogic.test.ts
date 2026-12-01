@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Channel, NowNext, Programme } from "./types";
 import {
+  LIVE_SHORTCUTS,
+  QUIET_RESTART_WINDOW_MS,
+  channelByNumber,
+  liveKey,
+  shouldQuietRestart,
+  typeDigit,
+  type PlaybackError,
   classifySourceError,
   epgRefreshAction,
   fullscreenStrategy,
@@ -283,5 +290,86 @@ describe("tunerWaitDelay", () => {
       TUNER_WAIT_RETRY_MS,
     );
     expect(tunerWaitDelay(0, TUNER_WAIT_GIVE_UP_MS - TUNER_WAIT_RETRY_MS + 1)).toBeNull();
+  });
+});
+
+describe("quiet restart", () => {
+  const unreachable: PlaybackError = { kind: "unreachable" };
+
+  it("restarts a frozen or dropped stream once", () => {
+    expect(shouldQuietRestart(null, null, 1_000)).toBe(true);
+    expect(shouldQuietRestart(unreachable, null, 1_000)).toBe(true);
+  });
+
+  it("doesn't restart again within the window, so it can't loop", () => {
+    expect(shouldQuietRestart(null, 1_000, 1_000 + QUIET_RESTART_WINDOW_MS - 1)).toBe(false);
+    expect(shouldQuietRestart(null, 1_000, 1_000 + QUIET_RESTART_WINDOW_MS)).toBe(true);
+  });
+
+  it("leaves real refusals to the error screen", () => {
+    expect(shouldQuietRestart({ kind: "all_tuners_busy" }, null, 1_000)).toBe(false);
+    expect(shouldQuietRestart({ kind: "redirect", target: null }, null, 1_000)).toBe(false);
+  });
+});
+
+describe("live player keys", () => {
+  it("maps the shortcuts", () => {
+    expect(liveKey("ArrowUp", false)).toEqual({ type: "zap", by: 1 });
+    expect(liveKey("PageDown", false)).toEqual({ type: "zap", by: -1 });
+    expect(liveKey("m", false)).toEqual({ type: "mute" });
+    expect(liveKey("F", false)).toEqual({ type: "fullscreen" });
+    expect(liveKey("c", false)).toEqual({ type: "channels" });
+    expect(liveKey("g", false)).toEqual({ type: "guide" });
+    expect(liveKey("l", false)).toEqual({ type: "previous" });
+    expect(liveKey("?", false)).toEqual({ type: "help" });
+    expect(liveKey("+", false)).toEqual({ type: "volume", by: 0.1 });
+    expect(liveKey("-", false)).toEqual({ type: "volume", by: -0.1 });
+    expect(liveKey("x", false)).toBeNull();
+  });
+
+  it("types channel numbers", () => {
+    expect(liveKey("7", false)).toEqual({ type: "digit", digit: "7" });
+    expect(liveKey("Enter", true)).toEqual({ type: "enter" });
+    expect(liveKey("Enter", false)).toBeNull();
+  });
+
+  it("Backspace takes a digit off while typing, else goes to the previous channel", () => {
+    expect(liveKey("Backspace", true)).toEqual({ type: "erase" });
+    expect(liveKey("Backspace", false)).toEqual({ type: "previous" });
+  });
+
+  it("caps a typed number's length", () => {
+    expect(typeDigit("", "1")).toBe("1");
+    expect(typeDigit("12", "3")).toBe("123");
+    expect(typeDigit("12345", "6")).toBe("12345");
+  });
+
+  it("every shortcut is on the cheat sheet", () => {
+    for (const key of ["M", "F", "C", "G", "?"]) {
+      expect(LIVE_SHORTCUTS.some((shortcut) => shortcut.keys.includes(key))).toBe(true);
+    }
+  });
+});
+
+describe("channel by number", () => {
+  const numbered = (ch: Channel, number: string): Channel => ({ ...ch, number });
+  const one = numbered(news1, "101");
+  const two = numbered(news2, "7");
+  const other = numbered(kids, "101");
+
+  it("finds the channel, ignoring leading zeros", () => {
+    expect(channelByNumber("007", [one, two], [one, two])).toBe(two);
+    expect(channelByNumber("101", [one, two], [one, two])).toBe(one);
+  });
+
+  it("prefers the list being zapped, then anywhere", () => {
+    expect(channelByNumber("101", [other], [one, other])).toBe(other);
+    expect(channelByNumber("7", [other], [one, two, other])).toBe(two);
+  });
+
+  it("is null for no match or no number", () => {
+    expect(channelByNumber("55", [one], [one, two])).toBeNull();
+    expect(channelByNumber("", [one], [one])).toBeNull();
+    expect(channelByNumber("000", [one], [one])).toBeNull();
   });
 });

@@ -794,12 +794,23 @@ async def _revalidate_loop(app: FastAPI) -> None:
 # index.html names the current build's hashed bundles, so browsers must check it on
 # every load; without this a TV app's browser keeps running an old build after a deploy.
 _INDEX_HEADERS = {"Cache-Control": "no-cache"}
+# Everything under /assets has a content hash in its name (Vite), so a browser may keep
+# it for good: a new build names new files. Saves TV browsers re-checking the bundle.
+_ASSET_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
+
+
+class _ImmutableAssets(StaticFiles):
+    async def get_response(self, path: str, scope):  # type: ignore[override]
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers.update(_ASSET_HEADERS)
+        return response
 
 
 def _mount_spa() -> None:
     assets = config.static_dir / "assets"
     if assets.is_dir():
-        app.mount("/assets", StaticFiles(directory=str(assets)), name="assets")
+        app.mount("/assets", _ImmutableAssets(directory=str(assets)), name="assets")
 
     @app.get("/{path:path}")
     async def spa(path: str):
@@ -813,7 +824,12 @@ def _mount_spa() -> None:
             except ValueError:
                 raise not_found("Not found.")
             if candidate.is_file():
-                headers = _INDEX_HEADERS if candidate.name == "index.html" else None
+                if candidate.name == "index.html":
+                    headers = _INDEX_HEADERS
+                elif path.startswith("assets/"):
+                    headers = _ASSET_HEADERS
+                else:
+                    headers = None
                 return FileResponse(candidate, headers=headers)
         index = dist / "index.html"
         if index.is_file():

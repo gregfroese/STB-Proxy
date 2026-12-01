@@ -19,6 +19,7 @@ export type PlayerKeyAction =
   | { type: "seek"; by: number }
   | { type: "fullscreen" }
   | { type: "mute" }
+  | { type: "volume"; by: number }
   | { type: "next" }
   /** Web: leave full screen, else leave the player. */
   | { type: "escape" }
@@ -75,6 +76,8 @@ export function playerKey(
   }
 
   if (horizontal) return { type: "seek", by: sign * (input.shiftKey ? 60 : 10) };
+  if (key === "+" || key === "=") return { type: "volume", by: 0.1 };
+  if (key === "-" || key === "_") return { type: "volume", by: -0.1 };
   switch (key.toLowerCase()) {
     case "k":
       return { type: "toggle" };

@@ -15,9 +15,24 @@
   import { clock } from "../lib/clock";
   import { epg, loadEpg } from "../lib/epg";
   import { formatTime } from "../lib/format";
-  import { featuredChannel, liveInfo, recentChannels, withoutRecent } from "../lib/homeLogic";
-  import { lineup, lineupError, lineupLoading, loadLineup, onDemandRevoked } from "../lib/lineup";
-  import { channelsNotice, loadContinue, removeFromContinue } from "../lib/onDemand";
+  import {
+    failedPortalsNotice,
+    featuredChannel,
+    liveInfo,
+    recentChannels,
+    shownPortalNotice,
+    withoutRecent,
+  } from "../lib/homeLogic";
+  import {
+    dismissedPortalNotice,
+    lineup,
+    lineupError,
+    lineupLoading,
+    loadLineup,
+    onDemandRevoked,
+  } from "../lib/lineup";
+  import PortalDownNotice from "../components/PortalDownNotice.svelte";
+  import { channelsNotice, loadContinue, playFrom, removeFromContinue } from "../lib/onDemand";
   import {
     SHELF_SIZE,
     itemsPath,
@@ -49,6 +64,9 @@
   const recent = $derived(recentChannels(channels, $recentChannelKeys));
   const featured = $derived(featuredChannel(channels, $recentChannelKeys, $epg, $clock));
   const featuredInfo = $derived(featured ? liveInfo(featured, $epg, $clock) : null);
+  const portalNotice = $derived(
+    shownPortalNotice(failedPortalsNotice($lineup?.failedPortals), $dismissedPortalNotice),
+  );
   const featuredHue = $derived(
     featured ? [...featured.name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360 : 205,
   );
@@ -140,8 +158,9 @@
   </section>
 
   <div class="rows">
-    {#if $channelsNotice || $lineupError}
+    {#if $channelsNotice || $lineupError || portalNotice}
       <div class="banners">
+        <PortalDownNotice />
         {#if $channelsNotice}
           <div class="notice noticerow">
             <span>{$channelsNotice}</span>
@@ -155,7 +174,12 @@
     {#if showOnDemand && continueItems.length > 0}
       <Shelf title="Continue watching">
         {#each continueItems as item (`${item.portal}:${item.id}`)}
-          <ContinueCard {item} onpick={pickTitle} onremove={removeContinue} />
+          <ContinueCard
+            {item}
+            onpick={pickTitle}
+            onplay={(start) => playFrom(start)}
+            onremove={removeContinue}
+          />
         {/each}
       </Shelf>
     {/if}

@@ -5,6 +5,8 @@ import type { Lineup } from "./types";
 export const lineup = writable<Lineup | null>(null);
 export const lineupLoading = writable(false);
 export const lineupError = writable<string | null>(null);
+/** The portals-down banner the viewer closed (it comes back if the list of portals changes). */
+export const dismissedPortalNotice = writable<string | null>(null);
 /** Set once an On Demand call answers `on_demand_off`; the cached lineup can lag behind. */
 export const onDemandRevoked = writable(false);
 
