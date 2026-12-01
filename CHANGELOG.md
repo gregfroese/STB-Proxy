@@ -2,7 +2,7 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
-## [1.34.0] - 2026-11-30
+## [1.34.0] - 2026-12-01
 
 ### Live TV and On Demand look like Home in the Android app (1.22.0)
 
