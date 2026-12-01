@@ -6,8 +6,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import cc.selfhosters.stbproxy.data.GroupMode
+import cc.selfhosters.stbproxy.data.PortalScreen
 import cc.selfhosters.stbproxy.data.SessionController
 import cc.selfhosters.stbproxy.data.ViewerPreferences
+import cc.selfhosters.stbproxy.data.epg.EpgRepository
+import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.network.ApiClient
 import cc.selfhosters.stbproxy.data.network.ApiException
@@ -31,6 +34,10 @@ data class MultiviewUiState(
     val blocks: List<String> = emptyList(),
     val channels: List<Channel> = emptyList(),
     val groupMode: GroupMode = GroupMode.BLOCKS,
+    /** What's on now / next per `epgId`, for the picker's show tiles (best effort). */
+    val nowNext: Map<String, NowNext> = emptyMap(),
+    /** The picker's portal filter: Live TV's saved choice, shared with it (null = all). */
+    val portalPref: String? = null,
     val tiles: List<MultiviewTile> = emptyTiles(),
     val tunerCount: Int = DEFAULT_TUNER_COUNT,
     val tunerCountKnown: Boolean = false,
@@ -67,9 +74,15 @@ class MultiviewViewModel(
     private val apiClient: ApiClient,
     private val session: SessionController,
     private val viewerPreferences: ViewerPreferences,
+    private val epgRepository: EpgRepository,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(MultiviewUiState(groupMode = viewerPreferences.groupMode.value))
+    private val _state = MutableStateFlow(
+        MultiviewUiState(
+            groupMode = viewerPreferences.groupMode.value,
+            portalPref = viewerPreferences.portalFilter(PortalScreen.LIVE).value,
+        ),
+    )
     val state: StateFlow<MultiviewUiState> = _state.asStateFlow()
 
     init {
@@ -78,6 +91,29 @@ class MultiviewViewModel(
             viewerPreferences.groupMode.collect { mode ->
                 _state.update { it.copy(groupMode = mode) }
             }
+        }
+        viewModelScope.launch {
+            viewerPreferences.portalFilter(PortalScreen.LIVE).collect { portal ->
+                _state.update { it.copy(portalPref = portal) }
+            }
+        }
+    }
+
+    /** The picker's portal filter: the same remembered choice as Live TV's. */
+    fun onPortalChange(portal: String?) {
+        viewerPreferences.setPortalFilter(PortalScreen.LIVE, portal)
+    }
+
+    /** The picker's Blocks / Genres chips: the same device-wide choice as Live TV and Settings. */
+    fun onGroupModeChange(mode: GroupMode) {
+        viewerPreferences.setGroupMode(mode)
+    }
+
+    /** Best-effort now/next for the picker's tiles; a failure leaves them without guide data. */
+    private fun refreshEpg() {
+        viewModelScope.launch {
+            val nowNext = epgRepository.fetch()
+            _state.update { it.copy(nowNext = nowNext) }
         }
     }
 
@@ -97,6 +133,7 @@ class MultiviewViewModel(
                         tunerCountKnown = discovered != null,
                     )
                 }
+                refreshEpg()
             } catch (e: ApiException) {
                 if (e.code == 401) session.reportUnauthorized()
                 _state.update {
@@ -259,8 +296,9 @@ class MultiviewViewModel(
             apiClient: ApiClient,
             session: SessionController,
             viewerPreferences: ViewerPreferences,
+            epgRepository: EpgRepository,
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { MultiviewViewModel(apiClient, session, viewerPreferences) }
+            initializer { MultiviewViewModel(apiClient, session, viewerPreferences, epgRepository) }
         }
     }
 }

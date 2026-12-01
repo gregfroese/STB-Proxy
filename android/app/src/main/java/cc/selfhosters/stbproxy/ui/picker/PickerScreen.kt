@@ -3,8 +3,6 @@ package cc.selfhosters.stbproxy.ui.picker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +34,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text as M3Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,7 +68,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cc.selfhosters.stbproxy.R
@@ -87,33 +82,20 @@ import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.network.NO_CHANNELS_NOTICE
 import cc.selfhosters.stbproxy.data.network.SECURITY_OFF_NOTICE
 import cc.selfhosters.stbproxy.di.LocalAppContainer
-import cc.selfhosters.stbproxy.ui.common.AppChip
 import cc.selfhosters.stbproxy.ui.common.LiveHero
-import cc.selfhosters.stbproxy.ui.common.Shelf
 import cc.selfhosters.stbproxy.ui.common.ShowTile
 import cc.selfhosters.stbproxy.data.ZapScope
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.layout.layout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 import cc.selfhosters.stbproxy.ui.common.PageHeader
-import cc.selfhosters.stbproxy.ui.common.PortalChips
-import cc.selfhosters.stbproxy.ui.common.PortalFilterChips
-import cc.selfhosters.stbproxy.ui.common.PortalOption
-import cc.selfhosters.stbproxy.ui.common.effectivePortal
-import cc.selfhosters.stbproxy.ui.common.showPortalFilter
-import cc.selfhosters.stbproxy.ui.theme.Tokens
 import cc.selfhosters.stbproxy.ui.common.RoundIconButton
 import cc.selfhosters.stbproxy.ui.common.designSizes
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.ui.unit.Dp
 import cc.selfhosters.stbproxy.ui.common.ScreenGutter
 import cc.selfhosters.stbproxy.ui.common.ScreenHeader
@@ -177,35 +159,19 @@ fun PickerScreen(
         }
     }
 
-    val mode = effectiveGroupMode(state.groupMode, state.blocks)
     // The portal filter: everything below works on the chosen portal's channels only.
-    val portals = remember(state.channels) { lineupPortals(state.channels) }
-    val portal = effectivePortal(state.portalPref, portals)
-    val channels = remember(state.channels, portal) { channelsOfPortal(state.channels, portal) }
-    val rail = remember(state.blocks, state.channels, mode, portal) {
-        portalGroupRail(mode, state.blocks, state.channels, portal)
+    val view = remember(state.groupMode, state.blocks, state.channels, state.portalPref, state.activeBlock, state.query, state.filter, recentKeys) {
+        liveChannelView(state.groupMode, state.blocks, state.channels, state.portalPref, state.activeBlock, state.query, state.filter, recentKeys)
     }
-    val activeBlock = activeGroupIn(rail, state.activeBlock)
-    val searching = state.query.isNotBlank()
-    val showAll = activeBlock == ALL_GROUPS && !searching && !showingRecent
-    val gridChannels = remember(channels, activeBlock, state.query, searching, state.filter, mode, recentKeys, showAll) {
-        when {
-            // Newest first, whatever group is selected; search narrows them.
-            showingRecent -> recentChannels(recentKeys, channels).let { if (searching) searchChannels(it, state.query) else it }
-            searching -> sortChannels(applyChannelFilter(searchChannels(channels, state.query), state.filter))
-            showAll -> emptyList()
-            else -> sortChannels(applyChannelFilter(channelsInGroup(mode, channels, activeBlock), state.filter))
-        }
-    }
-    val shelves = remember(showAll, mode, rail, channels, state.filter) {
-        if (showAll) liveShelves(mode, rail, channels, state.filter) else emptyList()
-    }
+    val mode = view.mode
+    val portal = view.portal
+    val channels = view.channels
+    val activeBlock = view.activeGroup
+    val searching = view.searching
+    val showAll = view.showAll
+    val gridChannels = view.grid
     val hero = remember(showAll, channels, state.nowNext, now, state.filter) {
         if (showAll) liveHeroChannel(channels, state.nowNext, now, state.filter) else null
-    }
-    val blockCounts = remember(channels, rail, state.query, searching, mode) {
-        if (searching) groupMatchCounts(mode, channels, rail.map { it.name }, state.query)
-        else emptyMap()
     }
     fun nn(c: Channel): NowNext? = c.epgId?.let { state.nowNext[it] }
     fun launch(channel: Channel, scope: ZapScope) {
@@ -224,8 +190,9 @@ fun PickerScreen(
     val recentChip = remember { FocusRequester() }
     val recentRemoval = rememberRemovalFocus()
     val context = LocalContext.current
-    fun removeRecent(channel: Channel) {
-        if (isTv) recentRemoval.moveOff(gridChannels.map(::recentKey), recentKey(channel), fallback = recentChip)
+    /** Takes [channel] out of Recent; TV focus moves to its neighbour in [shown] first. */
+    fun removeRecent(channel: Channel, shown: List<Channel> = gridChannels) {
+        if (isTv) recentRemoval.moveOff(shown.map(::recentKey), recentKey(channel), fallback = recentChip)
         container.recentChannels.remove(accounts.activeUsername, channel)
         Toast.makeText(context, removedFromRecentText(channel.name), Toast.LENGTH_SHORT).show()
     }
@@ -234,13 +201,8 @@ fun PickerScreen(
     val ready = !state.loading && state.error == null && state.channels.isNotEmpty()
 
     // Where focus lands (TV): the card last opened, else the hero, else the first card.
-    val shelfTarget = shelves.withIndex().firstNotNullOfOrNull { (i, shelf) ->
-        shelf.channels.indexOfFirst { rowKey(it) == lastOpened }.takeIf { it >= 0 }?.let { i to it }
-    }
-    val gridTarget = gridChannels.indexOfFirst { rowKey(it) == lastOpened }
-    val reopened = if (showAll) shelfTarget != null else gridTarget >= 0
-    val (targetShelf, targetInShelf) = shelfTarget ?: (0 to 0)
-    val targetCard = gridTarget.coerceAtLeast(0)
+    val focusTarget = liveFocusTarget(view, lastOpened)
+    val reopened = focusTarget.found
     val headerItems = if (hero != null) 2 else 1
     if (isTv) {
         // Wait for the guide too: the hero it picks would push the first row out of view.
@@ -265,7 +227,7 @@ fun PickerScreen(
             }
             if (!focus(cardFocus)) {
                 // The card is not laid out yet (scrolled away): bring its row in, then focus it.
-                gridState.scrollToItem(headerItems + if (showAll) targetShelf else targetCard)
+                gridState.scrollToItem(headerItems + if (showAll) focusTarget.shelf else focusTarget.index)
                 delay(100)
                 focus(cardFocus)
             }
@@ -314,21 +276,17 @@ fun PickerScreen(
                     )
                 }
             }
-            // Phone: the portals get a row of their own (the filter chips already fill one).
-            if (!isTv) {
-                PortalFilterChips(
-                    portals = portals,
-                    selected = portal,
-                    onSelect = viewModel::onPortalChange,
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    contentPadding = PaddingValues(horizontal = sizes.gutter),
-                )
-            }
-            FilterRow(
+            // Phone: the portals get a row of their own (the filter chips already fill one);
+            // TV: they follow on the filter row, after a divider.
+            LiveChannelFilters(
+                view = view,
                 filter = state.filter,
                 onFilter = viewModel::onFilterChange,
+                onGroup = viewModel::onBlockSelected,
+                // Blocks / Genres, when the account has Blocks to group by.
+                onGroupMode = (viewModel::onGroupModeChange).takeIf { state.blocks.isNotEmpty() },
+                onPortal = viewModel::onPortalChange,
                 palette = palette,
-                options = ChannelFilter.entries,
                 recentChip = recentChip,
                 // Right after the Recent chip, so a remote reaches it with one Right.
                 onClearRecent = if (showingRecent && recentKeys.isNotEmpty()) {
@@ -336,27 +294,7 @@ fun PickerScreen(
                 } else {
                     null
                 },
-                // Blocks / Genres, when the account has Blocks to group by.
-                groupMode = mode.takeIf { state.blocks.isNotEmpty() },
-                onGroupMode = viewModel::onGroupModeChange,
-                // TV: the portals follow on the same row, after a divider.
-                portals = if (isTv) portals else emptyList(),
-                portal = portal,
-                onPortal = viewModel::onPortalChange,
             )
-            // Recent spans every group, so the group chips would only mislead.
-            if (!showingRecent) {
-                PhoneBlockChips(
-                    rail = rail,
-                    activeBlock = activeBlock,
-                    searching = searching,
-                    resultCount = gridChannels.size,
-                    blockCounts = blockCounts,
-                    palette = palette,
-                    onSelect = viewModel::onBlockSelected,
-                    allCount = channels.size,
-                )
-            }
             if (showingRecent && gridChannels.isNotEmpty()) {
                 BasicLabel(
                     if (gridChannels.size == 1) "Last channel watched" else "Last ${gridChannels.size} channels watched",
@@ -400,14 +338,14 @@ fun PickerScreen(
         }
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(minSize = if (isTv) 200.dp else 160.dp),
+            columns = liveGridColumns(),
             modifier = Modifier
                 .fillMaxSize()
                 .onFocusChanged { contentFocused = it.hasFocus }
                 .focusGroup(),
             // The gutter is for the grid's cards: full-width rows (hero, tools, shelves) bleed into it.
             contentPadding = PaddingValues(start = sizes.gutter, end = sizes.gutter, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(if (showAll) 4.dp else 22.dp),
+            verticalArrangement = Arrangement.spacedBy(liveRowSpacing(view)),
             horizontalArrangement = Arrangement.spacedBy(if (isTv) 18.dp else 14.dp),
         ) {
             if (hero != null) {
@@ -434,44 +372,34 @@ fun PickerScreen(
                 }
             }
             item(key = "__tools__", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.bleed(sizes.gutter)) { tools() } }
-            when {
-                showAll && shelves.isEmpty() -> item(key = "__empty__", span = { GridItemSpan(maxLineSpan) }) {
-                    EmptyNotice(NO_MATCH_NOTICE, palette)
-                }
-                showAll -> itemsIndexed(shelves, key = { _, shelf -> "shelf:${shelf.group ?: FAVOURITES_SHELF}" }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { i, shelf ->
-                    val rowState = rememberLazyListState(
-                        initialFirstVisibleItemIndex = if (i == targetShelf) (targetInShelf - 1).coerceAtLeast(0) else 0,
-                    )
-                    Shelf(
-                        title = "${shelf.title}  ·  ${shelf.channels.size}",
-                        modifier = Modifier.bleed(sizes.gutter).padding(top = 14.dp),
-                        onSeeAll = shelf.group?.let { group -> { viewModel.onBlockSelected(group) } },
-                        state = rowState,
-                    ) {
-                        lazyItemsIndexed(shelf.channels, key = { _, c -> rowKey(c) }) { j, c ->
-                            ShowTile(
-                                channel = c,
-                                nowNext = nn(c),
-                                onClick = {
-                                    launch(c, liveLaunchScope(mode, c, shelf.group, portal, shelf.channels.takeIf { shelf.group == null }))
-                                },
-                                now = now,
-                                focusRequester = if (isTv && i == targetShelf && j == targetInShelf) cardFocus else null,
-                            )
-                        }
-                    }
-                }
-                gridChannels.isEmpty() -> item(key = "__empty__", span = { GridItemSpan(maxLineSpan) }) {
-                    EmptyNotice(
-                        when {
-                            showingRecent && !searching -> RECENT_EMPTY_NOTICE
-                            searching -> "No channels match \"${state.query}\""
-                            else -> NO_MATCH_NOTICE
+            liveChannelItems(
+                view = view,
+                gutter = sizes.gutter,
+                emptyText = when {
+                    showingRecent && !searching -> RECENT_EMPTY_NOTICE
+                    searching -> "No channels match \"${state.query}\""
+                    else -> NO_MATCH_NOTICE
+                },
+                onSeeAll = viewModel::onBlockSelected,
+                focus = focusTarget,
+                shelfTile = { shelf, c, here ->
+                    // The Recent row: a long press takes the channel out of it.
+                    val removable = if (shelf.recent) recentRemoval.item(recentKey(c)) { removeRecent(c, shelf.channels) } else null
+                    ShowTile(
+                        channel = c,
+                        nowNext = nn(c),
+                        onClick = {
+                            // Favourites zap through the row; Recent and the groups through the channel's group.
+                            val favourites = shelf.channels.takeIf { shelf.group == null && !shelf.recent }
+                            launch(c, liveLaunchScope(mode, c, shelf.group, portal, favourites))
                         },
-                        palette,
+                        now = now,
+                        modifier = removable?.modifier ?: Modifier,
+                        focusRequester = if (isTv && here) cardFocus else null,
+                        onLongClick = removable?.onLongClick,
                     )
-                }
-                else -> itemsIndexed(gridChannels, key = { _, c -> rowKey(c) }) { j, c ->
+                },
+                gridTile = { c, here ->
                     // Recent only: a long press takes the channel out of it.
                     val removable = if (showingRecent) recentRemoval.item(recentKey(c)) { removeRecent(c) } else null
                     ShowTile(
@@ -483,81 +411,10 @@ fun PickerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(removable?.modifier ?: Modifier),
-                        focusRequester = if (isTv && j == targetCard) cardFocus else null,
+                        focusRequester = if (isTv && here) cardFocus else null,
                         onLongClick = removable?.onLongClick,
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyNotice(text: String, palette: PickerPalette) {
-    Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-        BasicLabel(text, palette.muted, 14.sp)
-    }
-}
-
-private const val NO_MATCH_NOTICE = "No channels"
-
-/** Lets a full-width grid row run under the grid's side padding ([gutter] each side). */
-private fun Modifier.bleed(gutter: Dp): Modifier = layout { measurable, constraints ->
-    val extra = gutter.roundToPx()
-    val placeable = measurable.measure(
-        constraints.copy(
-            minWidth = constraints.minWidth + extra * 2,
-            maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra * 2 else constraints.maxWidth,
-        ),
-    )
-    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
-}
-
-
-@Composable
-internal fun PickerList(
-    channels: List<Channel>,
-    nowNext: Map<String, NowNext>,
-    activeBlock: String?,
-    mode: GroupMode,
-    searching: Boolean,
-    isTv: Boolean,
-    query: String,
-    palette: PickerPalette,
-    onChannelClick: (Channel) -> Unit,
-    modifier: Modifier = Modifier,
-    focusKey: String? = null,
-    autoFocus: Boolean = true,
-    emptyMessage: String? = null,
-) {
-    if (channels.isEmpty()) {
-        val message = emptyMessage ?: if (searching) "No channels match \"$query\"" else "No channels"
-        Centered(modifier) { BasicLabel(message, palette.muted, 14.sp) }
-        return
-    }
-    // Compose for TV does not auto-focus; seed focus on the row last opened, else the
-    // first (spec 2.10) — but never while the search box is being typed into.
-    val targetIndex = channels.indexOfFirst { rowKey(it) == focusKey }.coerceAtLeast(0)
-    val targetFocus = remember { FocusRequester() }
-    if (isTv) {
-        LaunchedEffect(Unit) { if (autoFocus) runCatching { targetFocus.requestFocus() } }
-    }
-    val sizes = designSizes()
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = if (isTv) 200.dp else 160.dp),
-        modifier = modifier.focusGroup(),
-        contentPadding = PaddingValues(horizontal = sizes.gutter, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (isTv) 18.dp else 14.dp),
-    ) {
-        itemsIndexed(channels, key = { _, channel -> rowKey(channel) }) { index, channel ->
-            ShowTile(
-                channel = channel,
-                nowNext = channel.epgId?.let { nowNext[it] },
-                onClick = { onChannelClick(channel) },
-                width = Dp.Unspecified,
-                modifier = Modifier.fillMaxWidth(),
-                focusRequester = if (isTv && index == targetIndex) targetFocus else null,
+                },
             )
         }
     }
@@ -752,77 +609,6 @@ internal fun SearchField(
     }
 }
 
-/**
- * All / Favourites / Block favourites (/ Recent) filter chips, then (given [groupMode])
- * Blocks / Genres, then (TV) the [portals] filter.
- */
-@Composable
-private fun FilterRow(
-    filter: ChannelFilter,
-    onFilter: (ChannelFilter) -> Unit,
-    palette: PickerPalette,
-    options: List<ChannelFilter> = ChannelFilter.entries - ChannelFilter.RECENT,
-    /** On the Recent chip: Clear, and removing the last recent channel, focus it. */
-    recentChip: FocusRequester = remember { FocusRequester() },
-    onClearRecent: (() -> Unit)? = null,
-    groupMode: GroupMode? = null,
-    onGroupMode: (GroupMode) -> Unit = {},
-    portals: List<PortalOption> = emptyList(),
-    portal: String? = null,
-    onPortal: (String?) -> Unit = {},
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = designSizes().gutter, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Clear vanishes once pressed: the remote's focus goes back to Recent, not the nav rail.
-        options.forEach { option ->
-            AppChip(
-                label = option.label,
-                selected = option == filter,
-                onClick = { onFilter(option) },
-                modifier = if (option == ChannelFilter.RECENT) Modifier.focusRequester(recentChip) else Modifier,
-            )
-            if (option == ChannelFilter.RECENT && onClearRecent != null) {
-                AppChip(
-                    label = "✕ Clear",
-                    selected = false,
-                    onClick = {
-                        runCatching { recentChip.requestFocus() }
-                        onClearRecent()
-                    },
-                )
-            }
-        }
-        if (groupMode != null) {
-            FilterDivider()
-            GroupMode.entries.forEach { option ->
-                AppChip(label = option.label, selected = option == groupMode, onClick = { onGroupMode(option) })
-            }
-        }
-        if (showPortalFilter(portals)) {
-            FilterDivider()
-            PortalChips(portals = portals, selected = portal, onSelect = onPortal)
-        }
-    }
-}
-
-/** The thin rule between the filter row's chip groups. */
-@Composable
-private fun RowScope.FilterDivider() {
-    Box(
-        Modifier
-            .align(Alignment.CenterVertically)
-            .padding(horizontal = 6.dp)
-            .width(1.dp)
-            .height(22.dp)
-            .background(Tokens.Line2),
-    )
-}
-
 @Composable
 private fun Centered(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -876,118 +662,3 @@ private fun initials(name: String): String =
         .map { it.first().uppercaseChar() }
         .joinToString("")
         .take(2)
-
-/**
- * The 2.5 picker re-presented as an overlay, so Multiview can choose one Tile's
- * channel without leaving the grid (spec 2.7 Pick). Reuses the picker's Block
- * rail (TV vertical rail / phone chip strip) and "Other" grouping, its search
- * and its tiles; selecting a channel hands it back and closes.
- */
-@Composable
-fun ChannelPickerOverlay(
-    title: String,
-    blocks: List<String>,
-    channels: List<Channel>,
-    groupMode: GroupMode,
-    onSelect: (Channel) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val palette = pickerPalette()
-    val isTv = isTvDevice()
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(ChannelFilter.ALL) }
-    val mode = effectiveGroupMode(groupMode, blocks)
-    val rail = remember(blocks, channels, mode) { groupRail(mode, blocks, channels) }
-    var activeBlock by remember(rail) { mutableStateOf(rail.firstOrNull()?.name) }
-    val searching = query.isNotBlank()
-    val visible = remember(channels, activeBlock, query, searching, filter, mode) {
-        val base = if (searching) searchChannels(channels, query)
-        else activeBlock?.let { channelsInGroup(mode, channels, it) }.orEmpty()
-        sortChannels(applyChannelFilter(base, filter))
-    }
-    val blockCounts = remember(channels, rail, query, searching, mode) {
-        if (searching) groupMatchCounts(mode, channels, rail.map { it.name }, query) else emptyMap()
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(palette.background)
-                .border(1.dp, palette.surfaceVariant, RoundedCornerShape(16.dp)),
-        ) {
-            M3Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            )
-            SearchField(
-                query = query,
-                onQueryChange = { query = it },
-                palette = palette,
-                mode = mode,
-            )
-            FilterRow(filter = filter, onFilter = { filter = it }, palette = palette)
-            Box(modifier = Modifier.fillMaxWidth().height(420.dp)) {
-                if (isTv) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        TvBlockRail(
-                            rail = rail,
-                            activeBlock = activeBlock,
-                            searching = searching,
-                            resultCount = visible.size,
-                            blockCounts = blockCounts,
-                            palette = palette,
-                            onSelect = { activeBlock = it },
-                        )
-                        PickerList(
-                            channels = visible,
-                            nowNext = emptyMap(),
-                            activeBlock = activeBlock,
-                            mode = mode,
-                            searching = searching,
-                            isTv = true,
-                            query = query,
-                            palette = palette,
-                            onChannelClick = onSelect,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        PhoneBlockChips(
-                            rail = rail,
-                            activeBlock = activeBlock,
-                            searching = searching,
-                            resultCount = visible.size,
-                            blockCounts = blockCounts,
-                            palette = palette,
-                            onSelect = { activeBlock = it },
-                        )
-                        PickerList(
-                            channels = visible,
-                            nowNext = emptyMap(),
-                            activeBlock = activeBlock,
-                            mode = mode,
-                            searching = searching,
-                            isTv = false,
-                            query = query,
-                            palette = palette,
-                            onChannelClick = onSelect,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = onDismiss) { M3Text(stringResource(R.string.cancel)) }
-            }
-        }
-    }
-}
-
-private const val RECENT_EMPTY_NOTICE = "Nothing yet. Channels you watch on this device show up here."

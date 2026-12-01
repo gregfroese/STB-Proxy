@@ -2,6 +2,7 @@ package cc.selfhosters.stbproxy.ui.picker
 
 import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.ZapScope
+import cc.selfhosters.stbproxy.data.recentChannels
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.ui.guide.channelKey
@@ -9,6 +10,7 @@ import cc.selfhosters.stbproxy.ui.home.featuredChannel
 import java.time.Instant
 import cc.selfhosters.stbproxy.ui.common.PortalOption
 import cc.selfhosters.stbproxy.ui.common.distinctPortals
+import cc.selfhosters.stbproxy.ui.common.effectivePortal
 
 /** Rail entry for public channels that sit in no visible Block (`blocks: []`) or genre. */
 const val OTHER_BLOCK = "Other"
@@ -200,22 +202,128 @@ fun portalLabel(channel: Channel): String = channel.portalName.ifBlank { channel
 /** The title of Live TV's first row, the favourites. */
 const val FAVOURITES_SHELF = "Favourites"
 
-/** One row of Live TV's All view: [group] is the Block or Genre it opens, null for Favourites. */
-data class LiveShelf(val title: String, val group: String?, val channels: List<Channel>)
+/** The title of Live TV's Recent row, the channels last watched. */
+const val RECENT_SHELF = "Recent"
 
 /**
- * Live TV's All view: Favourites first (only under the All filter: the other filters
- * already narrow every row), then one row per [rail] entry, each [filter]ed and sorted.
- * Rows with nothing left are left out.
+ * One row of Live TV's All view: [group] is the Block or Genre it opens, null for
+ * Favourites and Recent; [recent] marks the Recent row (its cards can be removed).
  */
-fun liveShelves(mode: GroupMode, rail: List<BlockEntry>, channels: List<Channel>, filter: ChannelFilter): List<LiveShelf> {
-    val favourites = if (filter == ChannelFilter.ALL) sortChannels(channels.filter { it.favourite }) else emptyList()
-    val head = if (favourites.isEmpty()) emptyList() else listOf(LiveShelf(FAVOURITES_SHELF, null, favourites))
+data class LiveShelf(val title: String, val group: String?, val channels: List<Channel>, val recent: Boolean = false)
+
+/**
+ * Live TV's All view: Recent first, then Favourites (both only under the All filter: the
+ * other filters already narrow every row), then one row per [rail] entry, each [filter]ed
+ * and sorted. [recent] is the history as channels, newest first, already kept to the
+ * chosen portal. Rows with nothing left are left out.
+ */
+fun liveShelves(
+    mode: GroupMode,
+    rail: List<BlockEntry>,
+    channels: List<Channel>,
+    filter: ChannelFilter,
+    recent: List<Channel> = emptyList(),
+): List<LiveShelf> {
+    val all = filter == ChannelFilter.ALL
+    val favourites = if (all) sortChannels(channels.filter { it.favourite }) else emptyList()
+    val head = listOfNotNull(
+        recent.takeIf { all && it.isNotEmpty() }?.let { LiveShelf(RECENT_SHELF, null, it, recent = true) },
+        favourites.takeIf { it.isNotEmpty() }?.let { LiveShelf(FAVOURITES_SHELF, null, it) },
+    )
     return head + rail.mapNotNull { entry ->
         sortChannels(applyChannelFilter(channelsInGroup(mode, channels, entry.name), filter))
             .takeIf { it.isNotEmpty() }
             ?.let { LiveShelf(entry.name, entry.name, it) }
     }
+}
+
+/**
+ * What a Live TV style channel browser shows for one set of choices: Live TV itself and
+ * Multiview's channel picker. [channels] are the chosen [portal]'s (all of them when it
+ * is null); [rail] is the Block or Genre chips with something from that portal; with the
+ * All chip ([showAll]) the [shelves] show, otherwise one [grid] (a group, search results
+ * across every group, or Recent). [groupCounts] are the chips' match counts while searching.
+ */
+data class LiveChannelView(
+    val mode: GroupMode,
+    val portals: List<PortalOption>,
+    val portal: String?,
+    val channels: List<Channel>,
+    val rail: List<BlockEntry>,
+    val activeGroup: String,
+    val searching: Boolean,
+    val showingRecent: Boolean,
+    val showAll: Boolean,
+    val shelves: List<LiveShelf>,
+    val grid: List<Channel>,
+    val groupCounts: Map<String, Int>,
+)
+
+/**
+ * Works out a [LiveChannelView] from the lineup and the viewer's choices: the Blocks /
+ * Genres preference, the saved portal (see [effectivePortal]), the selected chip, the
+ * search text, the favourites [filter] and (for [ChannelFilter.RECENT]) the [recentKeys].
+ */
+fun liveChannelView(
+    groupMode: GroupMode,
+    blocks: List<String>,
+    lineup: List<Channel>,
+    portalPref: String?,
+    activeGroup: String?,
+    query: String,
+    filter: ChannelFilter,
+    recentKeys: List<String> = emptyList(),
+): LiveChannelView {
+    val mode = effectiveGroupMode(groupMode, blocks)
+    val portals = lineupPortals(lineup)
+    val portal = effectivePortal(portalPref, portals)
+    val channels = channelsOfPortal(lineup, portal)
+    val rail = portalGroupRail(mode, blocks, lineup, portal)
+    val active = activeGroupIn(rail, activeGroup)
+    val searching = query.isNotBlank()
+    val showingRecent = filter == ChannelFilter.RECENT
+    val showAll = active == ALL_GROUPS && !searching && !showingRecent
+    val grid = when {
+        // Newest first, whatever group is selected; search narrows them.
+        showingRecent -> recentChannels(recentKeys, channels).let { if (searching) searchChannels(it, query) else it }
+        searching -> sortChannels(applyChannelFilter(searchChannels(channels, query), filter))
+        showAll -> emptyList()
+        else -> sortChannels(applyChannelFilter(channelsInGroup(mode, channels, active), filter))
+    }
+    return LiveChannelView(
+        mode = mode,
+        portals = portals,
+        portal = portal,
+        channels = channels,
+        rail = rail,
+        activeGroup = active,
+        searching = searching,
+        showingRecent = showingRecent,
+        showAll = showAll,
+        shelves = if (showAll) liveShelves(mode, rail, channels, filter, recentChannels(recentKeys, channels)) else emptyList(),
+        grid = grid,
+        groupCounts = if (searching) groupMatchCounts(mode, channels, rail.map { it.name }, query) else emptyMap(),
+    )
+}
+
+/**
+ * Where TV focus lands in a [view]: the card of the channel with [key] (`portal/channelId`)
+ * when it is shown, else the first card. [shelf] is the row in the All view (0 in a grid);
+ * [found] says whether [key]'s card is there.
+ */
+data class LiveFocusTarget(val shelf: Int, val index: Int, val found: Boolean)
+
+fun liveFocusTarget(view: LiveChannelView, key: String?): LiveFocusTarget {
+    fun keyOf(c: Channel) = "${c.portal}/${c.channelId}"
+    if (view.showAll) {
+        view.shelves.forEachIndexed { i, shelf ->
+            val j = shelf.channels.indexOfFirst { keyOf(it) == key }
+            if (j >= 0) return LiveFocusTarget(i, j, true)
+        }
+        return LiveFocusTarget(0, 0, false)
+    }
+    val j = view.grid.indexOfFirst { keyOf(it) == key }
+    return LiveFocusTarget(0, j.coerceAtLeast(0), j >= 0)
 }
 
 /** Live TV's hero: something on now among the [filter]ed channels, a favourite when one is on. */

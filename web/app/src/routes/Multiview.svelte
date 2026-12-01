@@ -1,9 +1,9 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
-  import PortalTag from "../components/PortalTag.svelte";
   import { onMount } from "svelte";
-  import Logo from "../components/Logo.svelte";
+  import LiveCard from "../components/LiveCard.svelte";
   import MultiviewTile from "../components/MultiviewTile.svelte";
+  import PortalFilter from "../components/PortalFilter.svelte";
   import { loadEpg } from "../lib/epg";
   import { lineup, loadLineup } from "../lib/lineup";
   import {
@@ -21,11 +21,12 @@
     channelKey,
     channelsInGroup,
     effectiveGroupMode,
-    groupRail,
+    portalGroupRail,
     searchChannels,
     type ChannelFilter,
   } from "../lib/pickerLogic";
-  import { groupMode } from "../lib/prefs";
+  import { chosenPortal, onlyPortal, portalOptions } from "../lib/portals";
+  import { groupMode, livePortal } from "../lib/prefs";
   import { zapWithin, type PlaybackError } from "../lib/playerLogic";
   import { navigate } from "../lib/router";
   import type { Channel } from "../lib/types";
@@ -112,11 +113,17 @@
 
   const pickSearching = $derived(pickQuery.trim() !== "");
   const pickMode = $derived(effectiveGroupMode($groupMode, $lineup?.blocks ?? []));
-  const pickRail = $derived(groupRail(pickMode, $lineup?.blocks ?? [], channels));
+  // The picker keeps to the portal chosen on Live TV (the same filter, shared).
+  const pickPortals = $derived(portalOptions(channels));
+  const pickPortal = $derived(chosenPortal($livePortal, pickPortals));
+  const pickChannels = $derived(onlyPortal(channels, pickPortal));
+  const pickRail = $derived(
+    portalGroupRail(pickMode, $lineup?.blocks ?? [], pickChannels, pickPortal),
+  );
   const pickVisible = $derived.by(() => {
     const base = pickSearching
-      ? searchChannels(channels, pickQuery)
-      : channelsInGroup(pickMode, channels, pickBlock ?? "");
+      ? searchChannels(pickChannels, pickQuery)
+      : channelsInGroup(pickMode, pickChannels, pickBlock ?? "");
     return applyChannelFilter(base, pickFilter);
   });
 
@@ -251,28 +258,39 @@
       if (event.target === event.currentTarget) pickSlot = null;
     }}
   >
-    <div class="box">
-      <div class="bh">Pick channel for tile #{pickSlot + 1}</div>
-      <div class="mvsearch">
+    <div class="box mvpick" role="dialog" aria-label="Pick a channel for tile {pickSlot + 1}">
+      <div class="mvpickhead">
+        <div class="bh">Pick a channel for tile {pickSlot + 1}</div>
+        <button class="iconbtn" title="Cancel" onclick={() => (pickSlot = null)}
+          ><Icon name="x" /></button
+        >
+      </div>
+      <div class="mvpicktools">
         <label class="searchbox">
           <Icon name="search" size={18} />
-          <input
-            placeholder={pickMode === "genres" ? "Search all Genres…" : "Search all Blocks…"}
-            bind:value={pickQuery}
-          />
+          <input placeholder="Search channels" bind:value={pickQuery} />
+          {#if pickQuery}
+            <button class="clear" title="Clear" onclick={() => (pickQuery = "")}
+              ><Icon name="x" size={16} /></button
+            >
+          {/if}
         </label>
-      </div>
-      <div class="chipbar mvchips">
-        {#each CHANNEL_FILTERS as chip (chip.key)}
-          <button
-            class="chip"
-            class:on={pickFilter === chip.key}
-            onclick={() => (pickFilter = chip.key)}
-          >
-            {#if chip.key !== "ALL"}<Icon name="star" size={13} />{/if}
-            {chip.label.replace("★ ", "")}
-          </button>
-        {/each}
+        <PortalFilter
+          options={pickPortals}
+          chosen={pickPortal}
+          onchoose={(next) => livePortal.set(next)}
+        />
+        <div class="seg" role="group" aria-label="Show">
+          {#each CHANNEL_FILTERS as chip (chip.key)}
+            <button class:on={pickFilter === chip.key} onclick={() => (pickFilter = chip.key)}>
+              {chip.key === "ALL"
+                ? "All"
+                : chip.key === "FAVOURITES"
+                  ? "Favourites"
+                  : "Block faves"}
+            </button>
+          {/each}
+        </div>
       </div>
       {#if !pickSearching}
         <div class="chipbar mvchips">
@@ -287,38 +305,15 @@
           {/each}
         </div>
       {/if}
-      <div class="bl">
+      <div class="cardgrid mvpickgrid">
         {#each pickVisible as channel (channelKey(channel))}
-          <button class="r" onclick={() => choose(channel)}>
-            <Logo name={channel.name} logo={channel.logo} size={40} />
-            <div style="flex: 1">
-              <div>
-                {channel.name}{#if channel.favourite}<span class="star">
-                    <Icon name="star" size={12} /></span
-                  >{/if}
-              </div>
-              <div class="rsubline">
-                CH {channel.number ?? "—"}{pickMode === "genres"
-                  ? channel.genre
-                    ? ` · ${channel.genre}`
-                    : ""
-                  : channel.blocks.length
-                    ? ` · ${channel.blocks.join(", ")}`
-                    : ""}
-                {#each channel.blockFavourites as block (block)}
-                  <span class="star"> <Icon name="star" size={11} /> {block}</span>
-                {/each}
-                <PortalTag portal={channel.portal} name={channel.portalName} />
-              </div>
-            </div>
-          </button>
+          <LiveCard {channel} onpick={choose} />
         {:else}
-          <div class="notice" style="margin: 8px">
+          <div class="empty">
             {pickSearching ? `No channels match “${pickQuery.trim()}”` : "No channels here."}
           </div>
         {/each}
       </div>
-      <div class="bf"><button class="btn" onclick={() => (pickSlot = null)}>Cancel</button></div>
     </div>
   </div>
 {/if}

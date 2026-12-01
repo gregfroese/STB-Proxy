@@ -2,6 +2,26 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.33.0] - 2026-11-30
+
+### Adult downloads go to folders of their own
+
+- **Adult titles no longer download into your Movies and TV Shows folders.** Before, an adult Movie or Series went into the same folder as everything else, and Plex added it to the ordinary library, where every Plex user who can see that library saw it.
+- **Two new settings** in Settings → Recording: **Adult Movies folder** and **Adult TV Shows folder**. Adult downloads are saved there instead, and Plex is asked to scan that folder. Point a Plex library of its own at each and share it only with whom you choose. Their last folder names must differ from the other download folders' (say `adult-movies`), because that's how STB-Proxy finds the matching Plex library.
+- **Left empty, adult titles can't be downloaded.** Their Download button doesn't show, and asking anyway is refused with "Adult titles can't be downloaded: there's no adult downloads folder". Both are empty to start with.
+- A title counts as adult when the portal flags it, or when it's in a category the portal flags adult. That's the same rule that hides it from Accounts without **Adult On Demand**. Portals' flags aren't perfect, so a few ordinary titles may count as adult and the odd adult one may not.
+- The On Demand page's Downloads section names the adult folders too.
+
+### Multiview's channel picker looks like Live TV
+
+- **Web:** picking a channel for a tile opens a sheet of show tiles (what's on, time left, what's next and the portal), with search, the portal filter, All / Favourites / Block faves and the Block or Genre chips, which list only the groups with channels from the chosen portal. The portal choice is the one Live TV uses, so picking a portal in either applies to both. On phones the sheet fills the screen.
+- **Android app (1.21.0):** the same in the TV and phone apps, by D-pad or touch. On TV, focus starts on the tile's current channel. The picker also shows your Recent channels.
+
+### Recent channels up front in the Android app (1.21.0)
+
+- **OK while watching (TV):** the channel guide it opens now has a **Recent** row above the channel list. Up and Down move between them; holding OK on a recent channel removes it, and **✕ Clear** empties the row. Before, the recent strip disappeared whenever the guide was open.
+- **Live TV:** a **Recent** row comes first, above Favourites, following the portal filter. A long press (hold OK on TV) removes a channel. The Recent chip still lists them all.
+
 ## [1.32.0] - 2026-11-30
 
 ### Remove one item from Recent channels or Continue watching

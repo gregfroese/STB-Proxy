@@ -84,6 +84,9 @@
     <p class="text-body-secondary">Movies are saved in
         {% if downloadsMoviesFolder %}<code>{{ downloadsMoviesFolder }}</code>{% else %}no folder (off){% endif %},
         Episodes in {% if downloadsTvFolder %}<code>{{ downloadsTvFolder }}</code>{% else %}no folder (off){% endif %}.
+        Adult Movies go to {% if downloadsAdultMoviesFolder %}<code>{{ downloadsAdultMoviesFolder }}</code>{% else %}no
+        folder (off){% endif %}, adult Episodes to {% if downloadsAdultTvFolder %}<code>{{ downloadsAdultTvFolder }}</code>{% else %}no
+        folder (off){% endif %}.
         Downloads run one at a time per portal,
         oldest first, and only once nobody has watched from that portal for a few minutes; one that is cut off goes on
         from where it was.</p>

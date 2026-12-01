@@ -1099,38 +1099,59 @@ a.btn {
   padding-top: 8px;
 }
 
-.ovl .bl {
-  overflow: auto;
-  padding: 8px;
-  border-top: 1px solid var(--line);
-  margin-top: 8px;
+/* The Multiview channel picker: Live TV's look (tiles, portal filter, chips) in a sheet. */
+.ovl .box.mvpick {
+  width: min(96vw, 1240px);
+  height: min(88vh, 900px);
+  max-height: none;
 }
 
-.ovl .bl .r {
+.mvpickhead {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: var(--r);
-  width: 100%;
-  text-align: left;
+  justify-content: space-between;
+  padding: 8px 12px 0 4px;
 }
 
-.ovl .bl .r:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.rsubline {
-  font-size: 12px;
-  color: var(--t3);
-  margin-top: 2px;
-}
-
-.ovl .bf {
-  padding: 12px 16px;
-  border-top: 1px solid var(--line);
+.mvpicktools {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px var(--gutter) 2px;
+}
+
+.mvpicktools .searchbox {
+  flex: 1 1 240px;
+  height: 40px;
+}
+
+.mvpicktools .seg {
+  flex: none;
+}
+
+.ovl .cardgrid.mvpickgrid {
+  flex: 1;
+  overflow: auto;
+  margin-top: 10px;
+  padding: 16px var(--gutter) 24px;
+  border-top: 1px solid var(--line);
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 22px 14px;
+}
+
+@media (max-width: 720px) {
+  .ovl {
+    padding: 0;
+  }
+  .ovl .box.mvpick {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .ovl .cardgrid.mvpickgrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 /* ---------- settings ---------- */
@@ -4048,12 +4069,6 @@ a.btn {
   font-weight: 500;
   color: rgba(255, 255, 255, 0.75);
   margin-left: 2px;
-}
-
-.rsubline .ptag {
-  margin-left: 8px;
-  font-size: 11.5px;
-  vertical-align: -1px;
 }
 
 .cwsrc {

@@ -102,6 +102,8 @@ defaultSettings = {
     "recordings folder": "",
     "downloads movies folder": "",
     "downloads tv folder": "",
+    "downloads adult movies folder": "",
+    "downloads adult tv folder": "",
 }
 
 defaultPortal = {
@@ -2401,6 +2403,8 @@ def save():
     settings["recordings folder"] = request.form.get("recordings folder", "").strip()
     settings["downloads movies folder"] = request.form.get("downloads movies folder", "").strip()
     settings["downloads tv folder"] = request.form.get("downloads tv folder", "").strip()
+    settings["downloads adult movies folder"] = request.form.get("downloads adult movies folder", "").strip()
+    settings["downloads adult tv folder"] = request.form.get("downloads adult tv folder", "").strip()
 
     saveSettings(settings)
     logger.info("Settings saved!")
@@ -4073,6 +4077,8 @@ def onDemandPage():
                    for d in (downloader.list() if downloader is not None else [])],
         downloadsMoviesFolder=downloadsFolder("movie"),
         downloadsTvFolder=downloadsFolder("episode"),
+        downloadsAdultMoviesFolder=downloadsFolder("movie", adult=True),
+        downloadsAdultTvFolder=downloadsFolder("episode", adult=True),
         indexed=index is not None,
         anyOn=anyAccountOnDemand(),
         statuses=statuses,
@@ -4268,7 +4274,8 @@ def apiOnDemandItem(portal, id):
     if detail is None:
         return onDemandError(404, "not_found", "That isn't in On Demand")
     detail = onDemandListItem(withOnDemandProgress([detail])[0], enabledOnDemandPortals())
-    detail["canDownload"] = viewerCanDownload("movie" if detail["kind"] == "movie" else "episode")
+    detail["canDownload"] = viewerCanDownload("movie" if detail["kind"] == "movie" else "episode",
+                                              onDemandAdult(portal, id))
     if detail["kind"] == "movie":
         detail["download"] = downloadBrief(portal, {"id": detail["id"]})
     if detail["kind"] == "series":
@@ -4736,11 +4743,22 @@ DOWNLOAD_STATUS_TEXT = {"queued": "Queued", "downloading": "Downloading", "done"
 
 
 DOWNLOAD_FOLDER_SETTINGS = {"movie": "downloads movies folder", "episode": "downloads tv folder"}
+# Adult titles go to folders of their own (their own Plex libraries, shared only with whom
+# you choose), never the ordinary ones: with no adult folder, adult titles can't be downloaded.
+ADULT_DOWNLOAD_FOLDER_SETTINGS = {"movie": "downloads adult movies folder", "episode": "downloads adult tv folder"}
 
 
-def downloadsFolder(kind):
-    """The folder Movies ("movie") or Episodes ("episode") are saved in; "" when they're off."""
-    return getSettings().get(DOWNLOAD_FOLDER_SETTINGS[kind], "").strip()
+def downloadsFolder(kind, adult=False):
+    """The folder Movies ("movie") or Episodes ("episode") are saved in, adult ones in their
+    own; "" when those are off."""
+    names = ADULT_DOWNLOAD_FOLDER_SETTINGS if adult else DOWNLOAD_FOLDER_SETTINGS
+    return getSettings().get(names[kind], "").strip()
+
+
+def onDemandAdult(portal, id):
+    """Whether a Movie or Series is adult: flagged itself, or in a category the portal flags
+    adult. The same rule that hides it from Accounts without Adult On Demand."""
+    return onDemandIndex().detail(portal, id, visible=ondemand.Filter(adult=False)) is None
 
 
 def humanSize(size):
@@ -4852,13 +4870,13 @@ def yieldDownloads(portalId):
         downloader.yieldPortal(portalId)
 
 
-def viewerCanDownload(kind=None):
+def viewerCanDownload(kind=None, adult=False):
     """Whether this On Demand viewer may download (a kind, or anything): their switch, and a
-    downloads folder for it."""
+    downloads folder for it (an adult one for an adult title)."""
     viewer = viewerOnDemand()
     kinds = [kind] if kind else list(DOWNLOAD_FOLDER_SETTINGS)
     return viewer is not None and viewer.account.get("downloads") is True and \
-        any(downloadsFolder(k) for k in kinds)
+        any(downloadsFolder(k, adult) for k in kinds)
 
 
 def downloadBrief(portal, key):
@@ -4890,7 +4908,7 @@ def seasonEpisodeLabel(season, episode):
 
 
 def onDemandDownloadables(body):
-    """What a POST /api/ondemand/downloads body asks for, as [(key, kind, title, names, play)]:
+    """What a POST /api/ondemand/downloads body asks for, as [(key, kind, title, names, play, adult)]:
     a Movie ({portal, id}), an Episode ({portal, seriesId, seasonId, episodeId}) or a whole
     Season ({portal, seriesId, seasonId}). Raises OnDemandRefusal as /play does."""
     if "id" in body or "episodeId" in body:
@@ -4898,7 +4916,8 @@ def onDemandDownloadables(body):
     portal = body.get("portal")
     if "id" in body:
         detail = onDemandDetail(portal, str(body["id"]))
-        return [({"id": detail["id"]}, "movie", title, {"name": detail["name"], "year": detail["year"]}, play)]
+        return [({"id": detail["id"]}, "movie", title, {"name": detail["name"], "year": detail["year"]}, play,
+                 onDemandAdult(portal, detail["id"]))]
     seriesId, seasonId = (onDemandId(body.get(k)) for k in ("seriesId", "seasonId"))
     if not isinstance(portal, str) or None in (seriesId, seasonId):
         raise OnDemandRefusal(400, "bad_request", "Send portal and id, or portal, seriesId, seasonId and episodeId")
@@ -4914,13 +4933,14 @@ def onDemandDownloadables(body):
     if not episodes:
         raise OnDemandRefusal(404, "not_found", "That Season isn't in On Demand")
     season = next((s for s in onDemandIndex().seasonList(portal, seriesId) if s["id"] == seasonId), {})
+    adult = onDemandAdult(portal, detail["id"])
     wanted = []
     for episode in episodes:
         label = seasonEpisodeLabel(season, episode)
         names = {"series": detail["name"], "year": detail["year"], "season": season.get("number"),
                  "seasonName": season.get("name"), "episode": episode["number"], "episodeName": episode["name"]}
         wanted.append(({"seriesId": detail["id"], "seasonId": seasonId, "episodeId": episode["id"]}, "episode",
-                       detail["name"] + (" - " + label if label else ""), names, episode["play"]))
+                       detail["name"] + (" - " + label if label else ""), names, episode["play"], adult))
     return wanted
 
 
@@ -4959,12 +4979,16 @@ def apiOnDemandDownload():
         wanted = onDemandDownloadables(body)
     except OnDemandRefusal as refusal:
         return onDemandError(refusal.status, refusal.code, refusal.text)
-    if not all(downloadsFolder(kind) for _, kind, _, _, _ in wanted):
+    if not all(downloadsFolder(kind, adult) for _, kind, _, _, _, adult in wanted):
+        if any(adult for *_, adult in wanted):
+            return onDemandError(503, "downloads_unavailable",
+                                 "Adult titles can't be downloaded: there's no adult downloads folder")
         return onDemandError(503, "downloads_unavailable", "Downloads aren't set up on this server")
     downloader = getDownloader()
     started = []
-    for key, kind, title, names, play in wanted:
-        rec, queued = downloader.request(account["username"], body["portal"], key, kind, title, names, play)
+    for key, kind, title, names, play, adult in wanted:
+        rec, queued = downloader.request(account["username"], body["portal"], key, kind, title, names, play,
+                                         adult=adult)
         if queued:
             logger.info("Account({}) queued a download of {}".format(account["username"], title))
         started.append(downloadView(rec, account["username"]))

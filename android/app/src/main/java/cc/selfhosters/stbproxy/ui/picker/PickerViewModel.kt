@@ -90,6 +90,15 @@ class PickerViewModel(
         }
     }
 
+    init {
+        // Multiview's channel picker shares this choice: follow it when it changes there.
+        viewModelScope.launch {
+            viewerPreferences.portalFilter(PortalScreen.LIVE).collect { portal ->
+                _state.update { it.copy(portalPref = portal) }
+            }
+        }
+    }
+
     /** Keep the screen to one portal's channels (null for all), remembered on this device. */
     fun onPortalChange(portal: String?) {
         viewerPreferences.setPortalFilter(PortalScreen.LIVE, portal)
