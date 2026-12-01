@@ -439,7 +439,8 @@ private fun AppNavHost(
                 store = container.zapScopeStore,
                 zapPortal = args?.getString(Routes.ARG_ZAP_PORTAL),
             )
-            PlayerScreen(
+            // Tuner marks on the Channels strip's cards (its own channel is skipped).
+            TunerAware { PlayerScreen(
                 portal = portal,
                 channelId = channelId,
                 scope = scope,
@@ -448,7 +449,7 @@ private fun AppNavHost(
                 onOpenMultiview = { channel -> navController.navigate(Routes.multiview(channel)) },
                 // The remote's GUIDE key: also on top, so Back returns to the channel.
                 onOpenGuide = { navController.navigate(Routes.GUIDE) { launchSingleTop = true } },
-            )
+            ) }
         }
         composable(Routes.GUIDE) {
             GuideScreen(
