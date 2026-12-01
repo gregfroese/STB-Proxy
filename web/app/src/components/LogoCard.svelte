@@ -35,8 +35,11 @@
   // Re-reckoned on each poll (and as this tab starts or stops a stream).
   const mark = $derived(channelMark($tuners, channel, $localPlays, Date.now()));
   const episode = $derived(episodeLine(info.now));
+  // Without guide data the title is already the channel's name: say so instead (as the apps do).
   const meta = $derived(
-    [channel.name, info.now ? minutesLeftLabel(info.minutesLeft) : ""].filter(Boolean).join(" · "),
+    info.now
+      ? [channel.name, minutesLeftLabel(info.minutesLeft)].filter(Boolean).join(" · ")
+      : "No guide data",
   );
 </script>
 
