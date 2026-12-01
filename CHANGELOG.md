@@ -2,6 +2,38 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.35.0] - 2026-12-01
+
+### Downloads are your own
+
+- **Each login sees only its own downloads.** Before, every Account could see what everyone else was downloading, and a title's page showed whether anyone had asked for it. Two Accounts asking for the same title still share one download and one file; neither learns the other asked.
+- **A Downloads screen** in the web viewer and the Android app (TV: in the side menu; phone: from On Demand): what's downloading (with progress), what's waiting and why ("Waits until nobody is watching on Main", "Waiting its turn", "Trying again at 3:05 PM", "No downloads folder"), what failed (with Try again) and what's done. Select one to open its page.
+- **Cancel and Remove from list.** Cancelling takes it off your list; it's only stopped once nobody else still wants it. A finished download can be removed from your list too: the file stays in the library (only the operator deletes files).
+- The operator's On Demand page lists everyone who asked for each download.
+
+### Free tuners, without saying who's watching what
+
+- **Live TV, Home, the player's channel list and Multiview show how many tuners are free** ("2 of 4 tuners free"), in both apps. Multiview uses it instead of guessing.
+- **A channel you're already playing on another screen says so**: joining it needs no free tuner.
+- **When a portal has no room left, its channels say "Main is full"**, and when every tuner is in use, a notice says so. Nothing ever shows what another Account is watching, so a channel someone else is on isn't marked (it may still play).
+
+### Audio, subtitles and quality
+
+- **Choose the audio language, subtitles and picture quality** in the On Demand players of both apps, and in the Android live player. The menu shows only when the stream has a choice. The audio and subtitle language you pick is remembered on the device and used the next time a stream has it.
+- **Subtitles now show in the Android app.** They weren't drawn before.
+- In the web viewer, live channels have no menu yet: the way they're played allows only one audio track.
+
+### More of what the server knows
+
+- **Whole programme descriptions** in the Guide, search results and the player's info panel; they were cut at 300 characters. Long ones scroll.
+- **The Guide pages ahead** with Now, Tonight and Later, and says when it was last updated. The web viewer's live player gains an info panel (I key) with now and next.
+- **On Demand shows the number of votes** beside a title's rating, **the number of Episodes on each Season tab**, and **the title's categories**, which open that category.
+- The server now also passes on each title's HD flag and its IMDb rating where the portal has one. The apps don't show an HD badge, since portals mark nearly every title HD.
+
+### Fixed
+
+- Web viewer: an operator and an Account with the same username no longer share cached channels or guide data, and a converted live stream belongs only to the login that started it.
+
 ## [1.34.0] - 2026-12-01
 
 ### Live TV and On Demand look like Home in the Android app (1.22.0)
