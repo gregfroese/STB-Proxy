@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
   import { onMount, untrack } from "svelte";
-  import LiveCard from "../components/LiveCard.svelte";
+  import LogoCard from "../components/LogoCard.svelte";
   import MultiviewTile from "../components/MultiviewTile.svelte";
   import PortalFilter from "../components/PortalFilter.svelte";
   import { loadEpg } from "../lib/epg";
@@ -357,9 +357,9 @@
           {/each}
         </div>
       {/if}
-      <div class="cardgrid mvpickgrid">
-        {#each pickVisible as channel (channelKey(channel))}
-          <LiveCard {channel} onpick={choose} />
+      <div class="postergrid mvpickgrid">
+        {#each pickVisible as channel, index (channelKey(channel))}
+          <LogoCard {channel} {index} onpick={choose} />
         {:else}
           <div class="empty">
             {pickSearching ? `No channels match “${pickQuery.trim()}”` : "No channels here."}
