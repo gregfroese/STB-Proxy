@@ -75,20 +75,30 @@ import cc.selfhosters.stbproxy.ui.common.tabStrip
 import cc.selfhosters.stbproxy.ui.common.LiveFilters
 import cc.selfhosters.stbproxy.ui.common.liveFiltersChanged
 import cc.selfhosters.stbproxy.ui.common.ALL_PORTALS_LABEL
+import cc.selfhosters.stbproxy.ui.common.liveAsList
+import cc.selfhosters.stbproxy.ui.common.ChannelTableRow
+import cc.selfhosters.stbproxy.ui.common.ChannelTableHeader
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.clickable
 /*
  * The pieces Live TV and Multiview's channel picker share: the channel area (a row per
  * group under All, else one grid of logo cards), sized like On Demand's posters.
  */
 
-/** Columns of logo cards: as many as fit at this width (On Demand's poster grid). */
+/** TV: columns of logo cards, as many as fit (On Demand's poster grid). Phone: one row per channel. */
 @Composable
-internal fun liveGridColumns(): GridCells = GridCells.Adaptive(minSize = if (isTvDevice()) 124.dp else 104.dp)
+internal fun liveGridColumns(): GridCells = if (liveAsList()) GridCells.Fixed(1) else GridCells.Adaptive(minSize = 124.dp)
 
 /**
  * The channels of a [view] in a grid: under the All chip a row per group (Favourites
  * first), each opening its group with "See all" ([onSeeAll]); otherwise one grid of
  * tiles, or [emptyText]. [focus] says which card the screen seeds TV focus on (its row
  * starts scrolled to it); [shelfTile] and [gridTile] draw a card, told whether it is that one.
+ * With [asList] (phones) it is a table instead: under All a section per group with its
+ * first [LIST_SHELF_ROWS] rows and "See all N", otherwise one list, each under column heads.
  */
 internal fun LazyGridScope.liveChannelItems(
     view: LiveChannelView,
@@ -100,7 +110,12 @@ internal fun LazyGridScope.liveChannelItems(
     gridTile: @Composable (channel: Channel, focusHere: Boolean) -> Unit,
     /** TV: the row whose See all card focus returns to (Back from its grid), with the requester. */
     seeAllReturn: Pair<String, FocusRequester>? = null,
+    asList: Boolean = false,
 ) {
+    if (asList) {
+        liveChannelList(view, gutter, emptyText, onSeeAll, shelfTile, gridTile)
+        return
+    }
     when {
         view.showAll && view.shelves.isEmpty() -> item(key = "__empty__", span = { GridItemSpan(maxLineSpan) }) {
             EmptyNotice(NO_MATCH_NOTICE)
@@ -144,8 +159,61 @@ internal fun LazyGridScope.liveChannelItems(
     }
 }
 
-/** The grid's spacing: rows sit close under the All chip, cards further apart in a grid. */
-internal fun liveRowSpacing(view: LiveChannelView): Dp = if (view.showAll) 4.dp else 22.dp
+private fun LazyGridScope.liveChannelList(
+    view: LiveChannelView,
+    gutter: Dp,
+    emptyText: String,
+    onSeeAll: (String) -> Unit,
+    shelfTile: @Composable (shelf: LiveShelf, channel: Channel, focusHere: Boolean) -> Unit,
+    gridTile: @Composable (channel: Channel, focusHere: Boolean) -> Unit,
+) {
+    val empty = if (view.showAll) view.shelves.isEmpty() else view.grid.isEmpty()
+    if (empty) {
+        item(key = "__empty__") { EmptyNotice(if (view.showAll) NO_MATCH_NOTICE else emptyText) }
+        return
+    }
+    if (!view.showAll) {
+        item(key = "__heads__") { ChannelTableHeader(gutter, Modifier.bleed(gutter)) }
+        items(view.grid, key = { rowKey(it) }) { gridTile(it, false) }
+        return
+    }
+    for (shelf in view.shelves) {
+        val key = shelfTab(shelf)
+        item(key = "title:$key") { ListSectionTitle(shelf.title, shelf.channels.size) }
+        item(key = "heads:$key") { ChannelTableHeader(gutter, Modifier.bleed(gutter)) }
+        items(shelf.channels.take(LIST_SHELF_ROWS), key = { "$key/${rowKey(it)}" }) { shelfTile(shelf, it, false) }
+        if (shelf.channels.size > LIST_SHELF_ROWS) {
+            item(key = "more:$key") { SeeAllLink(shelf.channels.size) { onSeeAll(key) } }
+        }
+    }
+}
+
+@Composable
+private fun ListSectionTitle(title: String, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+        Text(title, color = Tokens.Text1, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text("$count", color = Tokens.Text3, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun SeeAllLink(count: Int, onClick: () -> Unit) {
+    Text(
+        "See all $count ›",
+        color = Tokens.Accent,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clickable(onClick = onClick).padding(vertical = 12.dp),
+    )
+}
+
+/** The grid's spacing: rows sit close under the All chip, cards further apart in a grid; a list's rows touch. */
+@Composable
+internal fun liveRowSpacing(view: LiveChannelView): Dp = when {
+    liveAsList() -> 0.dp
+    view.showAll -> 4.dp
+    else -> 22.dp
+}
 
 @Composable
 internal fun EmptyNotice(text: String) {
@@ -218,6 +286,18 @@ fun ChannelPickerOverlay(
     // TV: set once the card focus is seeded on has taken it.
     var cardFocused by remember { mutableStateOf(false) }
     fun nn(c: Channel): NowNext? = nowNext.resolvedFor(c.epgId, now)
+    val asList = liveAsList()
+
+    @Composable
+    fun PickRow(c: Channel) = ChannelTableRow(
+        channel = c,
+        nowNext = nn(c),
+        onClick = { onSelect(c) },
+        gutter = sizes.gutter,
+        now = now,
+        current = rowKey(c) == currentKey,
+        modifier = Modifier.bleed(sizes.gutter),
+    )
     fun selectTab(key: String) {
         tab = key
         query = ""
@@ -335,7 +415,12 @@ fun ChannelPickerOverlay(
                     },
                     onSeeAll = ::selectTab,
                     focus = focus,
+                    asList = asList,
                     shelfTile = { _, c, here ->
+                        if (asList) {
+                            PickRow(c)
+                            return@liveChannelItems
+                        }
                         LogoCard(
                             channel = c,
                             nowNext = nn(c),
@@ -347,6 +432,10 @@ fun ChannelPickerOverlay(
                         )
                     },
                     gridTile = { c, here ->
+                        if (asList) {
+                            PickRow(c)
+                            return@liveChannelItems
+                        }
                         LogoCard(
                             channel = c,
                             nowNext = nn(c),

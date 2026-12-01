@@ -1264,6 +1264,14 @@ a.btn {
     grid-template-columns: repeat(3, 1fr);
     gap: 18px 10px;
   }
+  /* The phone's picker lists channels one per row (ChannelList.svelte). */
+  .ovl .mvpicklist {
+    flex: 1;
+    overflow: auto;
+    margin-top: 10px;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+  }
 }
 
 /* ---------- settings ---------- */
@@ -2584,6 +2592,197 @@ a.btn {
 
 .postergrid .logocard {
   width: auto;
+}
+
+/* ---------- live channel list: one channel per row, on phones (ChannelList.svelte) ---------- */
+
+.chlistview {
+  padding: 14px 0 72px;
+}
+
+.chlist {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chhead,
+.chrow {
+  display: grid;
+  grid-template-columns: 44px 36px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+
+.chhead {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--t3);
+}
+
+.chrow {
+  width: 100%;
+  min-height: 52px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  text-align: left;
+}
+
+.chrow:nth-child(even) {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.chrow:active {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+@media (hover: hover) {
+  .chrow:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+}
+
+.chrow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.chrow.current {
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.chrow .no {
+  grid-row: 1 / span 2;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chrow .logo {
+  grid-row: 1 / span 2;
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--s2);
+}
+
+.chrow .plate img {
+  max-width: 86%;
+  max-height: 76%;
+}
+
+.chrow .plate .init {
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
+
+.chrow .nm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.chrow .ell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chrow .fav {
+  display: grid;
+  flex: none;
+  color: var(--star);
+}
+
+.chrow .src {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 120px;
+}
+
+.chrow .sub {
+  grid-column: 3 / 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--t3);
+}
+
+.chrow .sub .newmark {
+  height: 15px;
+  padding: 0 4px;
+  font-size: 9px;
+}
+
+.chrow .sub .tmark {
+  display: block; /* an ellipsis needs a block box, not a flex one */
+  flex: none;
+  max-width: 60%;
+  height: 18px;
+  line-height: 18px;
+  margin: 0;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+}
+
+.chsections {
+  gap: 24px;
+}
+
+.chsection h2 {
+  margin: 0 0 6px;
+  padding: 0 var(--gutter);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.chsection h2 .count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t3);
+}
+
+.chsection .seeall {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 10px var(--gutter);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.chsection .seeall:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--r-sm);
 }
 
 /* ---------- continue watching card ---------- */
@@ -5110,7 +5309,7 @@ a.btn {
   background: var(--bad);
 }
 
-:is(.livecard, .logocard) .tmark {
+:is(.livecard, .logocard, .chrow) .tmark {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
@@ -5126,12 +5325,12 @@ a.btn {
   text-overflow: ellipsis;
 }
 
-:is(.livecard, .logocard) .tmark.elsewhere {
+:is(.livecard, .logocard, .chrow) .tmark.elsewhere {
   background: var(--accent);
   color: var(--accent-ink);
 }
 
-:is(.livecard, .logocard) .tmark.full {
+:is(.livecard, .logocard, .chrow) .tmark.full {
   background: rgba(0, 0, 0, 0.55);
   color: var(--warn);
   border: 1px solid color-mix(in oklab, var(--warn) 40%, transparent);

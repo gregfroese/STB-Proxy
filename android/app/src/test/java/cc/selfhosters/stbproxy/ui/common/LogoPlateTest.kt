@@ -3,13 +3,18 @@ package cc.selfhosters.stbproxy.ui.common
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.epg.Programme
 import cc.selfhosters.stbproxy.data.model.Channel
+import cc.selfhosters.stbproxy.ui.picker.FAVOURITES_TAB
+import cc.selfhosters.stbproxy.ui.picker.LiveShelf
 import cc.selfhosters.stbproxy.ui.picker.NO_GUIDE_DATA
+import cc.selfhosters.stbproxy.ui.picker.RECENT_TAB
+import cc.selfhosters.stbproxy.ui.picker.channelRowLine
+import cc.selfhosters.stbproxy.ui.picker.shelfTab
 import cc.selfhosters.stbproxy.ui.picker.logoCardMeta
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
 
-/** Which plate a logo card puts a logo on, from the logo's pixels; and the card's meta line. */
+/** Which plate a logo card puts a logo on, from the logo's pixels; the card's meta line; a phone row's line. */
 class LogoPlateTest {
 
     private val clear = 0x00000000
@@ -80,5 +85,20 @@ class LogoPlateTest {
     @Test
     fun `a programme with no end gives just the channel`() {
         assertEquals("News 7", logoCardMeta(channel, NowNext(now = Programme("Open air", now)), now))
+    }
+
+    @Test
+    fun `a phone row's line is what's on and the time left`() {
+        val nn = NowNext(now = Programme("News at Six", now.minusSeconds(600), now.plusSeconds(23 * 60)))
+        assertEquals("News at Six · 23 min left", channelRowLine(nn, now))
+        assertEquals("Open air", channelRowLine(NowNext(now = Programme("Open air", now)), now))
+        assertEquals(NO_GUIDE_DATA, channelRowLine(null, now))
+    }
+
+    @Test
+    fun `a phone section's See all opens Recent, Favourites or its group`() {
+        assertEquals(RECENT_TAB, shelfTab(LiveShelf("Recent", null, emptyList(), recent = true)))
+        assertEquals(FAVOURITES_TAB, shelfTab(LiveShelf("Favourites", null, emptyList())))
+        assertEquals("News", shelfTab(LiveShelf("News", "News", emptyList())))
     }
 }
