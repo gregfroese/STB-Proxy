@@ -420,7 +420,7 @@ export function categoryChips(
   categories: readonly OnDemandCategory[],
 ): { id: string; name: string }[] {
   const names = new Map(categories.map((category) => [category.id, category.name]));
-  return ids.flatMap((id) => {
+  return [...new Set(ids)].flatMap((id) => {
     const name = names.get(id);
     return name ? [{ id, name }] : [];
   });

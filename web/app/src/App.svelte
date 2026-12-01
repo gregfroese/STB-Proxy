@@ -38,11 +38,14 @@
 
   // What the app knows about a login's Downloads and streams is dropped when it signs out
   // or another login takes its place.
-  let shownFor: string | null | undefined = undefined;
+  // (Signed out, nobody's data is held, so the next sign-in starts clean as it is.)
+  let shownFor: string | undefined = undefined;
   $effect(() => {
     const who = $session ? ($session.account ?? "") : undefined;
     if (who === shownFor) return;
+    const before = shownFor;
     shownFor = who;
+    if (before === undefined) return;
     resetDownloads();
     resetTuners();
   });

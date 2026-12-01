@@ -45,7 +45,7 @@ async function refresh(): Promise<void> {
       }
       // Otherwise keep what's shown; the next poll tries again.
     } finally {
-      inflight = null;
+      if (mine === generation) inflight = null;
     }
   })();
   return inflight;
@@ -107,4 +107,7 @@ export function resetTuners(): void {
   tuners.set(null);
   // The players stop with their screens; what they remember goes now.
   if (players.size === 0 && Object.keys(get(localPlays)).length > 0) localPlays.set({});
+  inflight = null;
+  // A screen that polls is still up (another login took over in place): ask for this one.
+  if (watchers > 0) void refresh();
 }

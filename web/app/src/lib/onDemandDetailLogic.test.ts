@@ -552,7 +552,7 @@ describe("categoryChips", () => {
       { id: "m1", name: "Action", count: 3 },
       { id: "m2", name: "Kids", count: 9 },
     ];
-    expect(categoryChips(["m2", "gone", "m1"], categories)).toEqual([
+    expect(categoryChips(["m2", "gone", "m1", "m2"], categories)).toEqual([
       { id: "m2", name: "Kids" },
       { id: "m1", name: "Action" },
     ]);
