@@ -48,6 +48,24 @@ interface AttachOptions {
   onPlaying?: () => void;
 }
 
+/**
+ * Why STB-Proxy refused this channel (e.g. "Backup is at its limit of 3 streams"), or
+ * null. mpegts.js only sees the 503's status, so the BFF keeps the reason for us.
+ */
+async function withRefusalReason(portal: string, channelId: string): Promise<string | null> {
+  try {
+    const response = await fetch(
+      `/api/refusal/${encodeURIComponent(portal)}/${encodeURIComponent(channelId)}`,
+      { credentials: "same-origin" },
+    );
+    if (!response.ok) return null;
+    const body = (await response.json()) as { message?: unknown };
+    return typeof body.message === "string" && body.message ? body.message : null;
+  } catch {
+    return null;
+  }
+}
+
 export function attachStream(options: AttachOptions): StreamHandle | null {
   const session = newSession();
   let stage: StreamMode = "ts";
@@ -137,6 +155,12 @@ export function attachStream(options: AttachOptions): StreamHandle | null {
     // A busy tuner is not a remux problem: surface it rather than fall back. And once
     // playback has started, an error means the stream ended (e.g. the operator stopped
     // it) — surface it, don't silently reconnect via the next rung.
+    if (error.kind === "all_tuners_busy" && !played) {
+      void withRefusalReason(options.portal, options.channelId).then((message) => {
+        if (!destroyed) options.onError(message ? { kind: "all_tuners_busy", message } : error);
+      });
+      return;
+    }
     if (error.kind === "all_tuners_busy" || played) {
       options.onError(error);
       return;

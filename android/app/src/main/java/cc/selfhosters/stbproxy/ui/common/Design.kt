@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cc.selfhosters.stbproxy.data.epg.ClockFormat
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
@@ -80,7 +81,6 @@ import cc.selfhosters.stbproxy.ui.theme.Tokens
 import coil.compose.AsyncImage
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 /*
@@ -452,9 +452,8 @@ fun ChannelLogoTile(channel: Channel, size: Dp, modifier: Modifier = Modifier, s
 fun initials(name: String): String =
     name.split(' ').filter { it.isNotBlank() }.map { it.first().uppercaseChar() }.joinToString("").take(3)
 
-private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm")
-
-fun clock(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String = CLOCK.format(instant.atZone(zone))
+/** A time of day the way the device writes it (12- or 24-hour). */
+fun clock(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String = ClockFormat.format(instant, zone)
 
 /** How far through the airing programme we are (0..1), or null without guide data. */
 fun nowFraction(nowNext: NowNext?, now: Instant = Instant.now()): Float? {

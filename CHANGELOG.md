@@ -2,6 +2,26 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.33.1] - 2026-11-30
+
+### Web viewer
+
+- **What's on stays current.** The guide's "on now" and the channel list refresh on their own while the site stays open (every 5 and 10 minutes, and when you come back to the tab). Before, they loaded once, so after a programme or two Home's "On now" rows and banner, Live TV's cards and Multiview ran out of guide data until you reloaded the page.
+- **A refused channel says why**, as the Android app already did: "Backup is at its limit of 3 streams" or "All 4 tuners are in use", instead of always "every tuner is in use". Multiview tiles show it too.
+- **"Wait for a free tuner" really waits.** It tries again every 10 seconds for up to 3 minutes, with **Stop waiting**. Before, it was the same as Retry.
+- **Recent channels belong to the signed-in Account** on this browser, as in the Android app; the first Account to sign in after the update keeps the old list. A channel joins them only after it has played for 5 seconds, so zapping past channels no longer pushes the ones you watched off the list.
+- **Signing out after an hour of inactivity works again.** Watching alone was keeping the login alive (every chunk of video counted as activity), against the rule that only using the site does.
+- Loading the guide no longer makes other viewers' live streams stall for a moment, and several viewers asking for it at once share one download.
+
+### Android app (1.21.1)
+
+- **What's on stays current.** Home, Live TV, the show tiles, the player and the Guide's On now filter no longer show a programme that has ended: the next one takes over. Home's "On now" rows and banner no longer empty on a TV left on Home, and Home and Live TV fetch the guide again at programme boundaries and the channel list every 10 minutes while they're showing. In the player, the info bar moves on when a programme ends, not one programme later.
+- **A server that's down no longer signs you out.** If STB-Proxy can't be reached when the app starts (a power cut, a restart), a **Can't reach STB-Proxy** screen keeps trying on its own and signs in when the server is back. **Edit connection** opens sign-in with everything filled in, password included. Switching accounts while the server is down keeps you on the current one.
+- **Error buttons work with a TV remote.** When a channel fails, its first button is selected, and Up/Down move between the buttons instead of changing channel (the remote's channel keys still change channel).
+- **"Wait for a free tuner" really waits.** It tries again every 5 seconds for up to 3 minutes, with Cancel.
+- **Clearer error messages.** The player and Multiview tiles say whether a channel is gone, was refused, didn't start, or uses a format this device can't play, instead of always blaming the network.
+- **12-hour times** on devices set to 12-hour.
+
 ## [1.33.0] - 2026-11-30
 
 ### Adult downloads go to folders of their own

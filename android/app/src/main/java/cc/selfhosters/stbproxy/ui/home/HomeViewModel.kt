@@ -9,14 +9,20 @@ import cc.selfhosters.stbproxy.data.OnDemandChanges
 import cc.selfhosters.stbproxy.data.SessionController
 import cc.selfhosters.stbproxy.data.SessionState
 import cc.selfhosters.stbproxy.data.epg.EpgRepository
+import cc.selfhosters.stbproxy.data.epg.LINEUP_MAX_AGE_SECONDS
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.guideRecheckDelayMs
+import cc.selfhosters.stbproxy.data.epg.guideRefreshDue
+import cc.selfhosters.stbproxy.data.epg.olderThan
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.network.ApiClient
 import cc.selfhosters.stbproxy.data.network.ApiException
 import cc.selfhosters.stbproxy.ui.ondemand.RemoveAction
 import cc.selfhosters.stbproxy.ui.ondemand.removeTitle
+import java.time.Instant
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,10 +53,15 @@ class HomeViewModel(
     private val epgRepository: EpgRepository,
     private val session: SessionController,
     private val onDemandChanges: OnDemandChanges,
+    private val clock: () -> Instant = Instant::now,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    private var lineupFetchedAt: Instant? = null
+    private var guideFetchedAt: Instant? = null
+    private var guideInFlight = false
 
     init {
         refresh()
@@ -72,6 +83,7 @@ class HomeViewModel(
         viewModelScope.launch {
             try {
                 val lineup = apiClient.fetchLineup()
+                lineupFetchedAt = clock()
                 _state.update {
                     it.copy(
                         loading = false,
@@ -81,14 +93,44 @@ class HomeViewModel(
                     )
                 }
                 if (lineup.onDemand) refreshOnDemand()
-                val nowNext = epgRepository.fetch()
-                _state.update { it.copy(nowNext = nowNext) }
+                fetchGuide()
             } catch (e: ApiException) {
                 if (e.code == 401) session.reportUnauthorized()
                 _state.update { it.copy(loading = false, error = "Couldn't load your channels (HTTP ${e.code})") }
             } catch (e: Exception) {
                 _state.update { it.copy(loading = false, error = e.message ?: "Couldn't load your channels") }
             }
+        }
+    }
+
+    /**
+     * Keeps Home current while it shows (the screen runs this while resumed; leaving
+     * cancels it): the guide again at each programme boundary and every half hour, the
+     * channel list again once it is [LINEUP_MAX_AGE_SECONDS] old. A TV left on Home
+     * keeps its "On now" rows and hero instead of emptying as programmes end.
+     */
+    suspend fun keepFresh() {
+        while (true) {
+            val now = clock()
+            if (!_state.value.loading && olderThan(lineupFetchedAt, now, LINEUP_MAX_AGE_SECONDS)) {
+                refresh()
+            } else if (!guideInFlight && guideRefreshDue(_state.value.nowNext, guideFetchedAt, now)) {
+                viewModelScope.launch { fetchGuide() }
+            }
+            delay(guideRecheckDelayMs(_state.value.nowNext, guideFetchedAt, clock()))
+        }
+    }
+
+    /** Best-effort guide fetch; a failed one keeps what's shown. */
+    private suspend fun fetchGuide() {
+        if (guideInFlight) return
+        guideInFlight = true
+        try {
+            val nowNext = epgRepository.fetch()
+            guideFetchedAt = clock()
+            if (nowNext.isNotEmpty()) _state.update { it.copy(nowNext = nowNext) }
+        } finally {
+            guideInFlight = false
         }
     }
 

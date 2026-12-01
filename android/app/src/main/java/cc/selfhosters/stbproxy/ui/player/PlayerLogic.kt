@@ -4,6 +4,7 @@ import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.ZapScope
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.epg.Programme
+import cc.selfhosters.stbproxy.data.epg.nextGuideBoundary
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.ui.picker.channelsInGroup
 import java.time.Duration
@@ -14,9 +15,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * The three stream failures the player surfaces over the video (spec 2.6). The
- * normal, playing case is represented by `null`; this sealed type is only the
- * error taxonomy.
+ * The stream failures the player surfaces over the video (spec 2.6). The normal,
+ * playing case is represented by `null`; this sealed type is only the error taxonomy.
  */
 sealed interface PlaybackError {
     /**
@@ -25,8 +25,20 @@ sealed interface PlaybackError {
      */
     data class AllTunersBusy(val message: String? = null) : PlaybackError
 
-    /** Network/DNS/timeout or any other non-2xx that isn't the two cases below. */
+    /** STB-Proxy couldn't be reached at all: network, DNS or timeout. */
     data object Unreachable : PlaybackError
+
+    /** HTTP 404/410: STB-Proxy doesn't know this channel (any more). */
+    data object ChannelGone : PlaybackError
+
+    /** HTTP 401/403: STB-Proxy (or the portal behind it) refused this channel. */
+    data class Refused(val code: Int) : PlaybackError
+
+    /** Any other HTTP error (mostly 5xx): STB-Proxy or the portal failed to start it. */
+    data class ServerFailed(val code: Int) : PlaybackError
+
+    /** The stream arrived but this device can't read or decode it (its audio or video format). */
+    data object CantPlay : PlaybackError
 
     /** A 3xx that reached the data source (cross-protocol / not auto-followed). */
     data class RedirectingToPortal(val target: String?) : PlaybackError
@@ -45,6 +57,8 @@ data class SourceErrorInfo(
     val location: String? = null,
     /** The response body, when Media3 kept one (a 503's `{error, reason, message}`). */
     val body: String? = null,
+    /** Media3's `PlaybackException.errorCode`, when there was one. */
+    val errorCode: Int? = null,
 )
 
 /** The `message` of a refusal's JSON body, or null when there is none or it isn't JSON. */
@@ -58,18 +72,105 @@ fun busyMessageOf(body: String?): String? {
 }
 
 /**
- * Maps a surfaced source exception to one of the three error states (spec 2.6).
- * A 503 is "all tuners busy", a 3xx is a redirect diagnostic, and everything
- * else (including a plain network failure) is "unreachable".
+ * Media3 `PlaybackException` error-code ranges (stable public constants): 3xxx the
+ * stream couldn't be parsed (`ERROR_CODE_PARSING_*`), 4xxx no decoder could handle it
+ * (`ERROR_CODE_DECODER_*` / `DECODING_*`, e.g. AC-3 audio without a decoder), 5xxx
+ * the audio output failed (`ERROR_CODE_AUDIO_TRACK_*`).
+ */
+private val CANT_PLAY_CODES = 3000..5999
+
+/**
+ * Maps a surfaced playback failure to what the player says. An HTTP answer is
+ * classified by its status (503 busy, 3xx redirect, 404/410 gone, 401/403 refused,
+ * any other error a server failure); a stream that arrived but couldn't be parsed or
+ * decoded is [PlaybackError.CantPlay]; everything else (no answer at all) is
+ * [PlaybackError.Unreachable].
  */
 fun classifySourceError(info: SourceErrorInfo): PlaybackError {
-    if (info.isHttpResponse) {
-        when (info.responseCode) {
-            503 -> return PlaybackError.AllTunersBusy(busyMessageOf(info.body))
-            301, 302, 303, 307, 308 -> return PlaybackError.RedirectingToPortal(info.location)
+    val code = info.responseCode
+    if (info.isHttpResponse && code != null) {
+        return when (code) {
+            503 -> PlaybackError.AllTunersBusy(busyMessageOf(info.body))
+            301, 302, 303, 307, 308 -> PlaybackError.RedirectingToPortal(info.location)
+            404, 410 -> PlaybackError.ChannelGone
+            401, 403 -> PlaybackError.Refused(code)
+            in 400..599 -> PlaybackError.ServerFailed(code)
+            else -> PlaybackError.Unreachable
         }
     }
+    if (info.errorCode != null && info.errorCode in CANT_PLAY_CODES) return PlaybackError.CantPlay
     return PlaybackError.Unreachable
+}
+
+/** How long "Wait for a free tuner" keeps trying before it gives up. */
+const val TUNER_WAIT_LIMIT_SECONDS = 180L
+
+/** True once a wait for a tuner that began at [startedAt] has run its [TUNER_WAIT_LIMIT_SECONDS]. */
+fun tunerWaitExpired(startedAt: Instant, now: Instant): Boolean =
+    !now.isBefore(startedAt.plusSeconds(TUNER_WAIT_LIMIT_SECONDS))
+
+/** The waiting screen's line. */
+fun tunerWaitText(): String =
+    "Every tuner is in use. Trying again every ${PlayerViewModel.WAIT_FOR_TUNER_MS / 1000} seconds, " +
+        "for up to ${TUNER_WAIT_LIMIT_SECONDS / 60} minutes."
+
+/**
+ * Whether the player shows a message with buttons over the video (a failed channel
+ * list, the wait for a tuner, a stream error): on TV its first button then takes the
+ * D-pad's focus and Up/Down stop changing channel.
+ */
+fun playerMessageShown(state: PlayerUiState): Boolean = playerMessageKey(state) != null
+
+/**
+ * Which message (with its own buttons) the player shows, or null for none. When it
+ * changes (an error turns into the wait for a tuner, say) the old buttons are gone,
+ * so on TV the new message's first button takes focus again.
+ */
+fun playerMessageKey(state: PlayerUiState): String? = when {
+    state.loading -> null
+    state.lineupError != null -> "lineup"
+    state.waitingForTuner -> "waiting"
+    state.playbackError != null -> "error:" + state.playbackError::class.simpleName
+    else -> null
+}
+
+/** A failure's heading and explanation, shared by the player and Multiview's tiles. */
+data class ErrorText(val title: String, val body: String)
+
+/** What the player and a Multiview tile say for [error]. */
+fun playbackErrorText(error: PlaybackError): ErrorText = when (error) {
+    is PlaybackError.AllTunersBusy -> ErrorText(
+        "No room for this channel",
+        error.message?.let { "$it." } ?: "STB-Proxy has no free tuner right now. Every tuner is in use by another viewer.",
+    )
+    PlaybackError.Unreachable -> ErrorText(
+        "Can't reach STB-Proxy",
+        "No answer from STB-Proxy. Check this device's network connection, or the address in Settings.",
+    )
+    PlaybackError.ChannelGone -> ErrorText(
+        "Channel not found",
+        "STB-Proxy doesn't have this channel any more. It may have been removed or its portal switched off.",
+    )
+    is PlaybackError.Refused -> ErrorText(
+        "Channel refused",
+        "STB-Proxy refused this channel (HTTP ${error.code}). Your account may no longer include it, or your sign-in changed.",
+    )
+    is PlaybackError.ServerFailed -> ErrorText(
+        "Channel didn't start",
+        "STB-Proxy couldn't start this channel (HTTP ${error.code}). The portal may be having trouble; try again in a moment.",
+    )
+    PlaybackError.CantPlay -> ErrorText(
+        "Can't play this channel",
+        "The stream arrived, but this device can't play its audio or video format.",
+    )
+    is PlaybackError.RedirectingToPortal -> ErrorText(
+        "Redirecting to portal",
+        "This proxy answered a redirect the player can't follow. The target is shown for diagnostics.",
+    )
+    PlaybackError.KeepsFreezing -> ErrorText(
+        "Keeps freezing",
+        "This channel's picture kept stopping.",
+    )
 }
 
 /** What the EPG ticker should do on a wake-up (spec 2.6). */
@@ -100,25 +201,16 @@ fun epgRefreshAction(
 }
 
 /**
- * Re-derives the now/next to display at [now] from a stored snapshot. While the
- * stored `now` is still airing it is kept; once it has ended, the stored `next`
- * is promoted if it has started. A programme with a null `stop` never expires.
+ * When the player should refetch the guide for the channel it shows: the first
+ * boundary of the **stored** snapshot (its programme's end, or the next one's start)
+ * after [fetchedAt], when the snapshot was fetched. Using the stored programme, not
+ * the time-resolved one, matters: once the stored one ends the resolved view has
+ * already promoted "next", whose end is a whole programme later. Measuring from
+ * [fetchedAt] keeps a stale answer from the server (a programme that had already
+ * ended) from refetching on every tick.
  */
-fun resolveNowNext(stored: NowNext?, now: Instant): NowNext? {
-    val snapshot = stored ?: return null
-    val current = snapshot.now
-    val stillAiring = current != null &&
-        !current.start.isAfter(now) &&
-        (current.stop == null || now.isBefore(current.stop))
-    if (stillAiring) return snapshot
-
-    val promoted = snapshot.next?.takeIf { !it.start.isAfter(now) }
-    return if (promoted != null) {
-        NowNext(now = promoted, next = null)
-    } else {
-        NowNext(now = null, next = snapshot.next)
-    }
-}
+fun guideRefetchAt(stored: NowNext?, fetchedAt: Instant): Instant? =
+    stored?.let { nextGuideBoundary(mapOf("" to it), fetchedAt) }
 
 /** Fraction of [programme] elapsed at [now], clamped to 0..1; 0 when unbounded. */
 fun programmeProgress(programme: Programme?, now: Instant): Float {

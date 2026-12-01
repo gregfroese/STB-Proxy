@@ -7,7 +7,8 @@ import type { ZapScope } from "./zapScope";
 import { isTvBrowser } from "./device";
 
 export type PlaybackError =
-  | { kind: "all_tuners_busy" }
+  // `message` is STB-Proxy's own reason, e.g. "Backup is at its limit of 3 streams".
+  | { kind: "all_tuners_busy"; message?: string }
   | { kind: "unreachable" }
   | { kind: "redirect"; target: string | null };
 
@@ -50,6 +51,28 @@ export function epgRefreshAction(
   if (minuteBoundaryPassed(now, lastComputedAt)) return "RECOMPUTE";
   return "NONE";
 }
+
+/** `text` as a sentence (ending in a full stop), or null when there's none. */
+export function sentence(text: string | null | undefined): string | null {
+  const trimmed = text?.trim();
+  if (!trimmed) return null;
+  return /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+/** How often "Wait for a free tuner" tries again, and when it gives up. */
+export const TUNER_WAIT_RETRY_MS = 10_000;
+export const TUNER_WAIT_GIVE_UP_MS = 3 * 60_000;
+
+/** The delay before the next try while waiting for a tuner, or null once it's time to stop. */
+export function tunerWaitDelay(waitingSince: number, now: number): number | null {
+  return now - waitingSince + TUNER_WAIT_RETRY_MS > TUNER_WAIT_GIVE_UP_MS
+    ? null
+    : TUNER_WAIT_RETRY_MS;
+}
+
+/** A channel joins Recent channels only after it has played this long, so zapping past
+ * channels doesn't push the ones actually watched off the list. */
+export const RECENT_AFTER_MS = 5_000;
 
 /** Re-derives the now/next to display at `now` from a stored snapshot. */
 export function resolveNowNext(stored: NowNext | null, now: Date): NowNext | null {

@@ -15,6 +15,9 @@
   import {
     epgRefreshAction,
     programmeProgress,
+    RECENT_AFTER_MS,
+    sentence,
+    tunerWaitDelay,
     resolveNowNext,
     scopeZapList,
     zapIndex,
@@ -30,6 +33,11 @@
   let error = $state<PlaybackError | null>(null);
   let muted = $state(true);
   let retryKey = $state(0);
+  // "Wait for a free tuner": the channel being waited for and since when.
+  let waiting = $state<{ key: string; since: number } | null>(null);
+  let waitTimer: number | undefined;
+  // The channel that's actually playing (set on its first frames).
+  let playingKey = $state<string | null>(null);
   let now = $state(new Date());
   let lastComputed = $state(new Date());
   let isFullscreen = $state(false);
@@ -66,7 +74,13 @@
     const retry = retryKey;
     void retry;
     if (!current || !videoEl) return;
-    error = null;
+    const key = channelKey(current);
+    playingKey = null;
+    // While waiting for a tuner the busy message stays up between tries (no flicker).
+    untrack(() => {
+      if (waiting?.key !== key) stopWaiting();
+      if (waiting == null) error = null;
+    });
     handle?.destroy();
     handle = null;
     const media = videoEl;
@@ -80,9 +94,13 @@
       muted: startMuted,
       onError: (playbackError) => {
         error = playbackError;
+        if (playbackError.kind === "all_tuners_busy") untrack(() => scheduleWaitRetry());
+        else untrack(stopWaiting);
       },
       onPlaying: () => {
         error = null;
+        playingKey = key;
+        untrack(stopWaiting);
       },
     });
     return () => {
@@ -95,12 +113,16 @@
     if (videoEl) videoEl.muted = muted;
   });
 
-  // The channel joins this device's Recent channels (Home) once it's opened.
+  // The channel joins this device's Recent channels (Home) once it has played for a few
+  // seconds; channels zapped past on the way don't count.
   $effect(() => {
-    const current = channel;
-    if (!current) return;
-    const key = channelKey(current);
-    untrack(() => recentChannelKeys.update((keys) => pushRecent(keys, key)));
+    const key = playingKey;
+    if (!key) return;
+    const timer = window.setTimeout(
+      () => recentChannelKeys.update((keys) => pushRecent(keys, key)),
+      RECENT_AFTER_MS,
+    );
+    return () => window.clearTimeout(timer);
   });
 
   // The overlay (top bar, programme, controls) shows on any pointer move, tap or key
@@ -203,12 +225,33 @@
   }
 
   function retry() {
+    stopWaiting();
     retryKey += 1;
     error = null;
   }
 
   function waitForTuner() {
-    retry();
+    if (!channel) return;
+    waiting = { key: channelKey(channel), since: Date.now() };
+    retryKey += 1;
+  }
+
+  function scheduleWaitRetry() {
+    window.clearTimeout(waitTimer);
+    if (!waiting) return;
+    const delay = tunerWaitDelay(waiting.since, Date.now());
+    if (delay == null) {
+      waiting = null; // gave up: the busy message comes back with its buttons
+      return;
+    }
+    waitTimer = window.setTimeout(() => {
+      if (waiting) retryKey += 1;
+    }, delay);
+  }
+
+  function stopWaiting() {
+    window.clearTimeout(waitTimer);
+    waiting = null;
   }
 
   // Full screen and Fire TV's video-layer redraw, shared with the On Demand player.
@@ -276,6 +319,7 @@
     poke();
     return () => {
       window.clearTimeout(idleTimer);
+      window.clearTimeout(waitTimer);
       controller.destroy();
       fullscreen = null;
       window.clearInterval(timer);
@@ -285,18 +329,25 @@
   });
 
   const errorTitle = $derived(
-    error?.kind === "all_tuners_busy"
-      ? "All tuners are busy"
-      : error?.kind === "redirect"
-        ? "Redirecting to portal"
-        : "Stream unreachable",
+    error?.kind === "all_tuners_busy" && waiting
+      ? "Waiting for a free tuner…"
+      : error?.kind === "all_tuners_busy" && error.message
+        ? "No room for this channel"
+        : error?.kind === "all_tuners_busy"
+          ? "All tuners are busy"
+          : error?.kind === "redirect"
+            ? "Redirecting to portal"
+            : "Stream unreachable",
   );
   const errorBody = $derived(
-    error?.kind === "all_tuners_busy"
-      ? "STB-Proxy has no free tuner right now — every tuner is in use."
-      : error?.kind === "redirect"
-        ? "The portal answered 302; the BFF follows it server-side, so the portal URL never reaches the browser. Shown for diagnostics."
-        : "Couldn't reach STB-Proxy right now. Check it's running and on the same network.",
+    error?.kind === "all_tuners_busy" && waiting
+      ? `${sentence(error.message) ?? "Every tuner is in use."} Trying again every 10 seconds; it starts as soon as there's room.`
+      : error?.kind === "all_tuners_busy"
+        ? (sentence(error.message) ??
+          "STB-Proxy has no free tuner right now — every tuner is in use.")
+        : error?.kind === "redirect"
+          ? "The portal answered 302; the BFF follows it server-side, so the portal URL never reaches the browser. Shown for diagnostics."
+          : "Couldn't reach STB-Proxy right now. Check it's running and on the same network.",
   );
 
   // Playback telemetry, shown when the URL carries ?debug=1.
@@ -365,7 +416,9 @@
             {#if error.kind !== "redirect"}
               <button class="btn primary" onclick={retry}>Retry</button>
             {/if}
-            {#if error.kind === "all_tuners_busy"}
+            {#if error.kind === "all_tuners_busy" && waiting}
+              <button class="btn" onclick={stopWaiting}>Stop waiting</button>
+            {:else if error.kind === "all_tuners_busy"}
               <button class="btn" onclick={waitForTuner}>Wait for a free tuner</button>
             {/if}
             {#if error.kind === "unreachable"}

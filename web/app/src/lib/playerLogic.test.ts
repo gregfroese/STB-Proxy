@@ -13,6 +13,10 @@ import {
   zapList,
   zapTarget,
   zapWithin,
+  sentence,
+  tunerWaitDelay,
+  TUNER_WAIT_GIVE_UP_MS,
+  TUNER_WAIT_RETRY_MS,
 } from "./playerLogic";
 
 const t0 = new Date("2024-01-01T12:00:00Z");
@@ -258,5 +262,26 @@ describe("fullscreenStrategy", () => {
 
   it("fills the page on desktop", () => {
     expect(fullscreenStrategy(desktop, false)).toBe("page");
+  });
+});
+
+describe("sentence", () => {
+  it("ends STB-Proxy's reason with a full stop, once", () => {
+    expect(sentence("Backup is at its limit of 3 streams")).toBe(
+      "Backup is at its limit of 3 streams.",
+    );
+    expect(sentence("All 4 tuners are in use.")).toBe("All 4 tuners are in use.");
+    expect(sentence("  ")).toBeNull();
+    expect(sentence(undefined)).toBeNull();
+  });
+});
+
+describe("tunerWaitDelay", () => {
+  it("keeps trying every 10 s, then gives up after 3 minutes", () => {
+    expect(tunerWaitDelay(0, 0)).toBe(TUNER_WAIT_RETRY_MS);
+    expect(tunerWaitDelay(0, TUNER_WAIT_GIVE_UP_MS - TUNER_WAIT_RETRY_MS)).toBe(
+      TUNER_WAIT_RETRY_MS,
+    );
+    expect(tunerWaitDelay(0, TUNER_WAIT_GIVE_UP_MS - TUNER_WAIT_RETRY_MS + 1)).toBeNull();
   });
 });

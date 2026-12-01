@@ -84,6 +84,7 @@ import cc.selfhosters.stbproxy.ui.player.PlaybackError
 import cc.selfhosters.stbproxy.ui.player.buildStreamPlayer
 import cc.selfhosters.stbproxy.ui.player.classifyPlaybackException
 import cc.selfhosters.stbproxy.ui.player.mediaItemFor
+import cc.selfhosters.stbproxy.ui.player.playbackErrorText
 import cc.selfhosters.stbproxy.ui.player.zapWithin
 import androidx.compose.ui.res.stringResource
 
@@ -618,10 +619,9 @@ private fun FailedTile(error: PlaybackError, onRetry: () -> Unit, onRemove: () -
             "Keeps freezing" to "This channel's picture kept stopping, so it was restarted a few times. Try again or pick another channel."
         is PlaybackError.AllTunersBusy ->
             "No room for this channel" to (error.message?.let { "$it." } ?: "No free tuner for this Tile right now.")
-        PlaybackError.Unreachable ->
-            "Stream unreachable" to "Couldn't reach this channel on the proxy."
         is PlaybackError.RedirectingToPortal ->
             "Redirecting to portal" to (error.target ?: "The player can't follow this redirect.")
+        else -> playbackErrorText(error).let { it.title to it.body }
     }
     StateTile(icon = "⚠", title = title, body = body, onRetry = onRetry, onRemove = onRemove)
 }

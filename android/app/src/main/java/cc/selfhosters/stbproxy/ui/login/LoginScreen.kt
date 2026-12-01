@@ -15,9 +15,16 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -27,19 +34,36 @@ import cc.selfhosters.stbproxy.BuildConfig
 import cc.selfhosters.stbproxy.di.LocalAppContainer
 import cc.selfhosters.stbproxy.ui.common.AppTextField
 import cc.selfhosters.stbproxy.ui.common.focusRing
+import cc.selfhosters.stbproxy.ui.common.isTvDevice
 
 /**
  * First-run Login and re-auth screen (spec 2.4). Nothing else in the app is
  * reachable until *Connect* succeeds. [reason] carries any message the session
- * attached to a forced sign-out (auto-login failure / mid-session 401).
+ * attached to a forced sign-out (wrong password / mid-session 401). [keepPassword]
+ * fills in the saved password too (Edit connection from the Offline screen).
  */
 @Composable
-fun LoginScreen(reason: String? = null) {
+fun LoginScreen(reason: String? = null, keepPassword: Boolean = false) {
     val container = LocalAppContainer.current
     val viewModel: LoginViewModel = viewModel(
         factory = LoginViewModel.factory(container.sessionController, container.accountStore),
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Each time Login opens, start from what's saved (the view model outlives it).
+    // Once per opening, so turning a phone doesn't wipe what was typed.
+    var prefilled by rememberSaveable { mutableStateOf(false) }
+    val isTv = isTvDevice()
+    val addressFocus = remember { FocusRequester() }
+    val connectFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (!prefilled) {
+            viewModel.prefill(keepPassword)
+            prefilled = true
+        }
+        // On TV something must hold the D-pad's focus: Connect when everything is
+        // filled in (Edit connection), else the first field.
+        if (isTv) runCatching { (if (keepPassword) connectFocus else addressFocus).requestFocus() }
+    }
 
     Column(
         modifier = Modifier
@@ -66,6 +90,7 @@ fun LoginScreen(reason: String? = null) {
             label = "Proxy address",
             placeholder = "192.168.1.10 or https://host:8000",
             keyboardType = KeyboardType.Uri,
+            modifier = Modifier.focusRequester(addressFocus),
         )
         AppTextField(
             value = state.username,
@@ -92,7 +117,7 @@ fun LoginScreen(reason: String? = null) {
         Button(
             onClick = viewModel::connect,
             enabled = !state.connecting,
-            modifier = Modifier.fillMaxWidth().focusRing(),
+            modifier = Modifier.fillMaxWidth().focusRequester(connectFocus).focusRing(),
         ) {
             if (state.connecting) {
                 CircularProgressIndicator(

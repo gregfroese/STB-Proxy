@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { navigate, route } from "./lib/router";
   import { installUnauthorizedHandler, loadSession, session, sessionChecked } from "./lib/session";
+  import { startFreshness } from "./lib/freshness";
+  import { forgetRecentAccount, useRecentFor } from "./lib/prefs";
   import Login from "./routes/Login.svelte";
   import Home from "./routes/Home.svelte";
   import Picker from "./routes/Picker.svelte";
@@ -16,6 +18,13 @@
   onMount(() => {
     installUnauthorizedHandler();
     void loadSession();
+    return startFreshness();
+  });
+
+  // Recent channels belong to the Account signed in on this device.
+  $effect(() => {
+    if ($session) useRecentFor($session.account);
+    else forgetRecentAccount();
   });
 
   const authed = $derived($session !== null);

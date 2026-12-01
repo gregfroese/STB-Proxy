@@ -52,6 +52,10 @@ async def lifespan(app: FastAPI):
     app.state.lineup_cache = TTLCache()
     app.state.epg_cache = TTLCache()
     app.state.guide_cache = TTLCache()
+    # Why STB-Proxy last refused a channel to a login, for the player to show.
+    app.state.refusal_cache = TTLCache()
+    # One /xmltv download + parse per account at a time, shared by concurrent callers.
+    app.state.epg_inflight = {}
     app.state.hls = (
         HlsManager(config.hls_dir, config.proxy_url, config.hls_ttl, config.ffmpeg_bin)
         if config.hls_enabled
@@ -85,10 +89,11 @@ async def security_headers(request: Request, call_next):
     response = await call_next(request)
     apply_security_headers(response.headers)
     # Re-issue the cookie on activity so its browser Max-Age tracks the sliding
-    # idle window (spec 1.4); the server-side expiry stays authoritative.
-    token = request.cookies.get(config.cookie_name)
-    store: SessionStore | None = getattr(request.app.state, "store", None)
-    if token and store is not None and store.get(token) is not None:
+    # idle window (spec 1.4); the server-side expiry stays authoritative. Only routes
+    # that slid the idle timer (_get_session) count as activity: a playing stream,
+    # its segments and posters (_peek_session) must not keep a login alive.
+    token = getattr(request.state, "slid_session_token", None)
+    if token:
         _set_cookie(response, token)
     return response
 
@@ -102,6 +107,7 @@ def _get_session(request: Request) -> Session:
     session = request.app.state.store.get(token) if token else None
     if session is None:
         raise unauthorized()
+    request.state.slid_session_token = token
     return session
 
 
@@ -236,6 +242,19 @@ async def epg(request: Request):
     if cached is not None:
         return cached
 
+    # Concurrent misses for one account share a single download + parse.
+    inflight: dict = request.app.state.epg_inflight
+    task = inflight.get(key)
+    if task is None:
+        task = asyncio.ensure_future(_fetch_epg(request, session))
+        inflight[key] = task
+        task.add_done_callback(lambda _done: inflight.pop(key, None))
+    data = await asyncio.shield(task)
+    cache.set(key, data, config.epg_ttl)
+    return data
+
+
+async def _fetch_epg(request: Request, session: Session) -> dict:
     client: httpx.AsyncClient = request.app.state.client
     try:
         upstream = await client.get("/xmltv", auth=_basic(request, session))
@@ -248,9 +267,10 @@ async def epg(request: Request):
     if upstream.status_code != 200:
         raise proxy_error()
 
-    data = parse_now_next(upstream.content, datetime.now(timezone.utc))
-    cache.set(key, data, config.epg_ttl)
-    return data
+    # The XMLTV is large: parse it off the event loop so live streams keep flowing.
+    return await asyncio.to_thread(
+        parse_now_next, upstream.content, datetime.now(timezone.utc)
+    )
 
 
 _GUIDE_SEARCH_PARAMS = ("q", "mode", "now", "channel", "channelMode", "limit")
@@ -572,8 +592,11 @@ async def stream(portal: str, channel_id: str, request: Request):
     upstream = await _open_upstream(request, session, f"/play/{portal}/{channel_id}")
 
     if upstream.status_code == 503:
-        await upstream.aclose()
-        raise all_tuners_busy()
+        refusal = await _read_refusal(upstream)
+        request.app.state.refusal_cache.set(
+            (session.token_hash, portal, channel_id), refusal, REFUSAL_TTL
+        )
+        raise all_tuners_busy(refusal.get("message"))
     if upstream.status_code == 404:
         await upstream.aclose()
         raise not_found()
@@ -589,6 +612,38 @@ async def stream(portal: str, channel_id: str, request: Request):
     return _relay(upstream, 200, {"Content-Type": content_type, "Cache-Control": "no-store"})
 
 
+REFUSAL_TTL = 120
+
+
+async def _read_refusal(upstream: httpx.Response) -> dict:
+    """STB-Proxy's reason for a 503 (e.g. "Backup is at its limit of 3 streams")."""
+    try:
+        await upstream.aread()
+        body = upstream.json()
+    except (httpx.HTTPError, ValueError):
+        body = None
+    finally:
+        await upstream.aclose()
+    if not isinstance(body, dict):
+        return {"reason": None, "message": None}
+    message = body.get("message")
+    reason = body.get("reason")
+    return {
+        "reason": reason if isinstance(reason, str) else None,
+        "message": message if isinstance(message, str) and message else None,
+    }
+
+
+@app.get("/api/refusal/{portal}/{channel_id}")
+async def refusal(portal: str, channel_id: str, request: Request):
+    """Why the last /stream of this channel was refused for this login, if it was.
+
+    mpegts.js only sees a 503's status, not its body, so the player asks here."""
+    session = _peek_session(request)
+    found = request.app.state.refusal_cache.get((session.token_hash, portal, channel_id))
+    return found or {"reason": None, "message": None}
+
+
 _HLS_NAME = re.compile(r"^(index\.m3u8|init\.mp4|seg\d+\.m4s)$")
 _HLS_VARIANTS = {"copy": False, "transcode": True}
 
@@ -600,8 +655,9 @@ async def hls(portal: str, channel_id: str, variant: str, session: str, name: st
     ``copy`` repackages the TS; ``transcode`` re-encodes the video for streams
     whose bitstream the browser's hardware decoder rejects. ``session`` scopes one
     playback, so a stopped stream is not silently restarted when the player retries.
+    Like /stream, playing doesn't slide the login's idle timer.
     """
-    auth = _get_session(request)
+    auth = _peek_session(request)
     manager: HlsManager | None = request.app.state.hls
     if manager is None or variant not in _HLS_VARIANTS or not _HLS_NAME.match(name):
         raise not_found("Not found.")

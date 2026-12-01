@@ -46,10 +46,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cc.selfhosters.stbproxy.data.RecentChannels
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.recentChannels
@@ -120,6 +124,11 @@ fun HomeScreen(
             value = Instant.now()
         }
     }
+    // While this screen shows, keep its guide (and channel list) current.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.keepFresh() }
+    }
 
     if (state.loading && state.channels.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -143,7 +152,7 @@ fun HomeScreen(
     }
     val recent = remember(recentKeys, state.channels) { recentChannels(recentKeys, state.channels) }
     val (movies, series) = remember(state.recentlyAdded) { splitByKind(state.recentlyAdded) }
-    fun nn(c: Channel): NowNext? = c.epgId?.let { state.nowNext[it] }
+    fun nn(c: Channel): NowNext? = state.nowNext.resolvedFor(c.epgId, now)
 
     val heroFocus = remember { FocusRequester() }
     // TV: where focus goes when a long press removes the focused card (its neighbour,

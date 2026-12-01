@@ -141,6 +141,7 @@ fun PlayerScreen(
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+                if (isPlaying) viewModel.onPlaying()
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -213,8 +214,18 @@ fun PlayerScreen(
     // key still reaches the app and brings the controls back.
     val screenFocus = remember { FocusRequester() }
     val actionFocus = remember { FocusRequester() }
-    LaunchedEffect(isTv, controls.visible, guideVisible) {
-        if (!isTv || guideVisible) return@LaunchedEffect
+    // An error (or the wait for a tuner) puts its buttons on screen: on TV the first of
+    // them takes focus, and keeps it when the other controls fade, so OK presses it.
+    val errorFocus = remember { FocusRequester() }
+    val messageKey = playerMessageKey(state)
+    val messageShown = messageKey != null
+    // Only when a message appears or changes: every key press brings the controls back,
+    // and refocusing then would pull focus back to the first button after each Left/Right.
+    LaunchedEffect(isTv, guideVisible, messageKey) {
+        if (isTv && !guideVisible && messageShown) runCatching { errorFocus.requestFocus() }
+    }
+    LaunchedEffect(isTv, controls.visible, guideVisible, messageShown) {
+        if (!isTv || guideVisible || messageShown) return@LaunchedEffect
         runCatching {
             if (controls.visible) actionFocus.requestFocus() else screenFocus.requestFocus()
         }
@@ -233,6 +244,14 @@ fun PlayerScreen(
                 } else if (guideVisible) {
                     // While the guide is open the D-pad navigates its list instead of zapping.
                     false
+                } else if (isTv && playerMessageShown(state)) {
+                    // An error's buttons are up: the D-pad moves between them (and OK
+                    // presses one). The remote's channel keys still change channel.
+                    when (event.key) {
+                        Key.ChannelUp -> { viewModel.zap(1); true }
+                        Key.ChannelDown -> { viewModel.zap(-1); true }
+                        else -> false
+                    }
                 } else {
                     when (event.key) {
                         Key.DirectionUp, Key.ChannelUp -> {
@@ -273,6 +292,8 @@ fun PlayerScreen(
                 onOpenSettings = onOpenSettings,
                 onRetry = viewModel::retry,
                 onWaitForTuner = viewModel::waitForTuner,
+                onCancelWait = viewModel::cancelWait,
+                errorFocus = errorFocus,
                 onTryNext = { viewModel.zap(1) },
                 onOpenMultiview = onOpenMultiview,
                 onToggleFullscreen = null,
@@ -306,6 +327,8 @@ fun PlayerScreen(
                 onOpenSettings = onOpenSettings,
                 onRetry = viewModel::retry,
                 onWaitForTuner = viewModel::waitForTuner,
+                onCancelWait = viewModel::cancelWait,
+                errorFocus = errorFocus,
                 onTryNext = { viewModel.zap(1) },
                 onOpenMultiview = onOpenMultiview,
                 onToggleFullscreen = { immersive = false },
@@ -339,6 +362,7 @@ fun PlayerScreen(
             onOpenSettings = onOpenSettings,
             onRetry = viewModel::retry,
             onWaitForTuner = viewModel::waitForTuner,
+            onCancelWait = viewModel::cancelWait,
             onTryNext = { viewModel.zap(1) },
             onSelectChannel = viewModel::selectChannel,
             onOpenMultiview = onOpenMultiview,
@@ -364,6 +388,7 @@ private fun PhonePlayerLayout(
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onWaitForTuner: () -> Unit,
+    onCancelWait: () -> Unit,
     onTryNext: () -> Unit,
     onSelectChannel: (Int) -> Unit,
     onOpenMultiview: () -> Unit,
@@ -401,6 +426,7 @@ private fun PhonePlayerLayout(
             onOpenSettings = onOpenSettings,
             onRetry = onRetry,
             onWaitForTuner = onWaitForTuner,
+            onCancelWait = onCancelWait,
             onTryNext = onTryNext,
             onOpenMultiview = onOpenMultiview,
             onToggleFullscreen = onToggleFullscreen,
@@ -434,6 +460,8 @@ private fun VideoPane(
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     onWaitForTuner: () -> Unit,
+    onCancelWait: () -> Unit = {},
+    errorFocus: FocusRequester? = null,
     onTryNext: () -> Unit,
     onOpenMultiview: () -> Unit,
     onToggleFullscreen: (() -> Unit)?,
@@ -473,21 +501,26 @@ private fun VideoPane(
                         title = "Channel unavailable",
                         body = state.lineupError.orEmpty(),
                     )
-                    Button(onClick = onRetry) { Text("Retry") }
+                    Button(onClick = onRetry, modifier = Modifier.primaryAction(errorFocus)) { Text("Retry") }
                 }
             }
         } else if (state.waitingForTuner) {
             Overlay(bottom = overlayBottom) {
                 ErrorCopy(
                     title = "Waiting for a free tuner",
-                    body = "Every tuner is in use. This will retry automatically.",
+                    body = tunerWaitText(),
                 )
-                Button(onClick = onRetry) { Text("Retry now") }
+                ActionRow {
+                    Button(onClick = onRetry, modifier = Modifier.primaryAction(errorFocus)) { Text("Retry now") }
+                    OutlinedButton(onClick = onCancelWait) { Text("Cancel") }
+                }
             }
         } else if (state.playbackError != null) {
             Overlay(bottom = overlayBottom) {
                 ErrorBody(
                     error = state.playbackError!!,
+                    gaveUpWaiting = state.tunerWaitGaveUp,
+                    primaryFocus = errorFocus,
                     onRetry = onRetry,
                     onOpenSettings = onOpenSettings,
                     onWaitForTuner = onWaitForTuner,
@@ -576,50 +609,29 @@ private fun OverlayButton(
 @Composable
 private fun ErrorBody(
     error: PlaybackError,
+    gaveUpWaiting: Boolean,
+    primaryFocus: FocusRequester?,
     onRetry: () -> Unit,
     onOpenSettings: () -> Unit,
     onWaitForTuner: () -> Unit,
     onTryNext: () -> Unit,
 ) {
+    val text = playbackErrorText(error)
+    val primary = Modifier.primaryAction(primaryFocus)
     when (error) {
         is PlaybackError.AllTunersBusy -> {
             ErrorCopy(
-                title = "No room for this channel",
-                body = error.message?.let { "$it." }
-                    ?: "STB-Proxy has no free tuner right now. Every tuner is in use by another viewer.",
+                title = text.title,
+                body = if (gaveUpWaiting) "${text.body} Still no free tuner after ${TUNER_WAIT_LIMIT_SECONDS / 60} minutes." else text.body,
             )
             ActionRow {
-                Button(onClick = onRetry) { Text("Retry") }
+                Button(onClick = onRetry, modifier = primary) { Text("Retry") }
                 OutlinedButton(onClick = onWaitForTuner) { Text("Wait for a free tuner") }
                 OutlinedButton(onClick = onTryNext) { Text("Try next channel") }
             }
         }
-        PlaybackError.KeepsFreezing -> {
-            ErrorCopy(
-                title = "Keeps freezing",
-                body = "This channel's picture kept stopping.",
-            )
-            ActionRow {
-                Button(onClick = onRetry) { Text("Retry") }
-                OutlinedButton(onClick = onTryNext) { Text("Try next channel") }
-            }
-        }
-        PlaybackError.Unreachable -> {
-            ErrorCopy(
-                title = "Stream unreachable",
-                body = "Couldn't connect to the proxy. Check the base URL and that you're on the LAN.",
-            )
-            ActionRow {
-                Button(onClick = onRetry) { Text("Retry") }
-                OutlinedButton(onClick = onOpenSettings) { Text("Open Settings") }
-                OutlinedButton(onClick = onTryNext) { Text("Try next channel") }
-            }
-        }
         is PlaybackError.RedirectingToPortal -> {
-            ErrorCopy(
-                title = "Redirecting to portal",
-                body = "This proxy answered a redirect the player can't follow. The target is shown for diagnostics.",
-            )
+            ErrorCopy(title = text.title, body = text.body)
             error.target?.let { target ->
                 Text(
                     text = target,
@@ -632,12 +644,39 @@ private fun ErrorBody(
                 )
             }
             ActionRow {
-                Button(onClick = onRetry) { Text("Retry") }
+                Button(onClick = onRetry, modifier = primary) { Text("Retry") }
+                OutlinedButton(onClick = onTryNext) { Text("Try next channel") }
+            }
+        }
+        PlaybackError.CantPlay -> {
+            // Trying again won't change the format: the next channel comes first.
+            ErrorCopy(title = text.title, body = text.body)
+            ActionRow {
+                Button(onClick = onTryNext, modifier = primary) { Text("Try next channel") }
+                OutlinedButton(onClick = onRetry) { Text("Retry") }
+            }
+        }
+        PlaybackError.Unreachable, is PlaybackError.Refused -> {
+            ErrorCopy(title = text.title, body = text.body)
+            ActionRow {
+                Button(onClick = onRetry, modifier = primary) { Text("Retry") }
+                OutlinedButton(onClick = onOpenSettings) { Text("Open Settings") }
+                OutlinedButton(onClick = onTryNext) { Text("Try next channel") }
+            }
+        }
+        PlaybackError.ChannelGone, is PlaybackError.ServerFailed, PlaybackError.KeepsFreezing -> {
+            ErrorCopy(title = text.title, body = text.body)
+            ActionRow {
+                Button(onClick = onRetry, modifier = primary) { Text("Retry") }
                 OutlinedButton(onClick = onTryNext) { Text("Try next channel") }
             }
         }
     }
 }
+
+/** The first button of an error: the one D-pad focus lands on (TV). */
+private fun Modifier.primaryAction(focus: FocusRequester?): Modifier =
+    if (focus != null) focusRequester(focus) else this
 
 @Composable
 private fun ActionRow(content: @Composable () -> Unit) {

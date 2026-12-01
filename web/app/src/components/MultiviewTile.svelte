@@ -105,8 +105,8 @@
       <div class="statemsg">
         <div class="inner">
           <div class="sicon"><Icon name="history" size={22} /></div>
-          <h4>All tuners busy</h4>
-          <p>No free tuner for this tile — STB-Proxy is at its limit.</p>
+          <h4>{status.message ? "No room for this channel" : "All tuners busy"}</h4>
+          <p>{status.message ?? "No free tuner for this tile — STB-Proxy is at its limit."}</p>
           <div class="btns">
             <button class="btn primary" onclick={act(onRetry)}>Retry</button>
             <button class="btn" onclick={act(onRemove)}>Remove</button>

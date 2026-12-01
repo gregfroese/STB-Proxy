@@ -126,7 +126,12 @@ def _upstream(request: httpx.Request) -> httpx.Response:
             },
         )
     if path == "/play/1/9":
-        return httpx.Response(503, json={"error": "busy"})
+        return httpx.Response(
+            503,
+            json={"error": "busy", "reason": "portal", "message": "Backup is at its limit of 3 streams"},
+        )
+    if path == "/play/1/plainbusy":
+        return httpx.Response(503, content=b"busy")
     if path == "/play/1/ok":
         return httpx.Response(
             200,
@@ -411,6 +416,33 @@ def test_stream_503_is_normalised(client):
     assert response.json()["code"] == "all_tuners_busy"
 
 
+def test_stream_503_keeps_stb_proxys_reason(client):
+    client.post("/api/login", json={"username": "katie", "password": "pw"})
+    response = client.get("/stream/1/9")
+    assert response.json()["error"] == "Backup is at its limit of 3 streams"
+    # mpegts.js sees only the status, so the player asks for the reason afterwards.
+    refusal = client.get("/api/refusal/1/9")
+    assert refusal.status_code == 200
+    assert refusal.json() == {"reason": "portal", "message": "Backup is at its limit of 3 streams"}
+
+
+def test_refusal_is_empty_for_a_channel_never_refused(client):
+    client.post("/api/login", json={"username": "katie", "password": "pw"})
+    assert client.get("/api/refusal/1/ok").json() == {"reason": None, "message": None}
+
+
+def test_refusal_survives_a_non_json_503(client):
+    client.post("/api/login", json={"username": "katie", "password": "pw"})
+    response = client.get("/stream/1/plainbusy")
+    assert response.status_code == 503
+    assert response.json() == {"error": "All tuners are busy.", "code": "all_tuners_busy"}
+    assert client.get("/api/refusal/1/plainbusy").json() == {"reason": None, "message": None}
+
+
+def test_refusal_requires_a_session(client):
+    assert client.get("/api/refusal/1/9").status_code == 401
+
+
 def test_stream_success_passes_through_body_and_headers(client):
     client.post("/api/login", json={"username": "katie", "password": "pw"})
     response = client.get("/stream/1/ok")
@@ -507,6 +539,45 @@ def test_cookie_is_reissued_on_activity(client):
     assert response.status_code == 200
     # The sliding idle window is re-issued to the browser on each authenticated call.
     assert "set-cookie" in response.headers
+
+
+def test_playing_a_stream_does_not_reissue_the_cookie(client):
+    # A playing video alone doesn't keep a login alive (_peek_session), so neither the
+    # cookie nor the server-side idle timer may slide on stream traffic.
+    client.post("/api/login", json={"username": "katie", "password": "pw"})
+    store = client.app.state.store
+    token = client.cookies.get("session")
+    before = store.peek(token).last_seen_at
+    response = client.get("/stream/1/ok")
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+    assert store.peek(token).last_seen_at == before
+
+
+def test_concurrent_epg_misses_share_one_xmltv_download(client):
+    client.post("/api/login", json={"username": "katie", "password": "pw"})
+    downloads = 0
+
+    async def slow_upstream(request: httpx.Request) -> httpx.Response:
+        nonlocal downloads
+        if request.url.path == "/xmltv":
+            downloads += 1
+            await asyncio.sleep(0.2)  # both requests arrive while this one is in flight
+        return _upstream(request)
+
+    async def both():
+        client.app.state.client = httpx.AsyncClient(
+            transport=httpx.MockTransport(slow_upstream), base_url="http://proxy"
+        )
+        transport = httpx.ASGITransport(app=client.app)
+        cookies = {"session": client.cookies.get("session")}
+        async with httpx.AsyncClient(transport=transport, base_url="http://test", cookies=cookies) as ac:
+            return await asyncio.gather(ac.get("/api/epg"), ac.get("/api/epg"))
+
+    first, second = asyncio.run(both())
+    assert first.status_code == second.status_code == 200
+    assert first.json() == second.json()
+    assert downloads == 1
 
 
 def test_security_headers_present(client):
