@@ -473,7 +473,7 @@ private fun BrowseTools(
         ) { RoundIconButton(Icons.Filled.Refresh, "Refresh", onRefresh) }
     } else if (!withHero) {
         PageHeader(title = "On Demand", subtitle = state.accountLabel) {
-            openDownloads?.let { RoundIconButton(DownloadIcon, "Downloads", it) }
+            openDownloads?.let { AppChip("Downloads", selected = false, onClick = it, leading = DownloadIcon) }
             RoundIconButton(Icons.Filled.Refresh, "Refresh", onRefresh)
         }
     }
@@ -489,7 +489,7 @@ private fun BrowseTools(
             )
         }
         if (withHero) {
-            openDownloads?.let { RoundIconButton(DownloadIcon, "Downloads", it, modifier = Modifier.padding(end = 8.dp)) }
+            openDownloads?.let { AppChip("Downloads", selected = false, onClick = it, leading = DownloadIcon, modifier = Modifier.padding(end = 8.dp)) }
             RoundIconButton(Icons.Filled.Refresh, "Refresh", onRefresh, modifier = Modifier.padding(end = sizes.gutter))
         }
     }

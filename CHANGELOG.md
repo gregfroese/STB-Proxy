@@ -2,6 +2,14 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.35.1] - 2026-12-01
+
+### Fixed
+
+- **Android app (1.23.1): video showed a black picture with sound.** The subtitles added in 1.23.0 left the picture with no size until the stream said how big it was, and the stream never got to say. Every channel and title played sound over black, on phones and TVs (unless the picture shape was set to 16:9 or 4:3).
+- **Android app: subtitles no longer show each line twice** on streams whose subtitle pieces repeat a line that runs on from the one before.
+- **Android phone: Downloads is easier to find.** On Demand's header now has a labelled "Downloads" button instead of a bare download icon next to Refresh.
+
 ## [1.35.0] - 2026-12-01
 
 ### Downloads are your own

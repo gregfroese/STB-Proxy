@@ -2,6 +2,7 @@ package cc.selfhosters.stbproxy.ui.common
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +61,11 @@ fun VideoSurface(
         val surfaceType = if (useTextureView) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW
         if (showSubtitles) {
             // Subtitles sit on the picture itself, except when zoomed (its edges are off screen).
-            Box(fit) {
+            // fillMaxSize: until the stream's size is known `fit` only wraps its content, and
+            // matchParentSize children give this Box none, so the surface would be 0×0 and
+            // never get a first frame (sound, black picture). Once the size is known `fit`
+            // measures with fixed constraints and this changes nothing.
+            Box(fit.fillMaxSize()) {
                 PlayerSurface(player = player, modifier = Modifier.matchParentSize(), surfaceType = surfaceType)
                 if (aspect != AspectMode.ZOOM) SubtitleOverlay(player, Modifier.matchParentSize())
             }

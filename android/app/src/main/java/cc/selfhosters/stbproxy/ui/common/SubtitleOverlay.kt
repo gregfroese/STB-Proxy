@@ -40,11 +40,13 @@ import androidx.media3.common.text.CueGroup
  */
 @Composable
 fun SubtitleOverlay(player: Player, modifier: Modifier = Modifier) {
-    var cues by remember(player) { mutableStateOf(player.currentCues.cues) }
+    // distinct(): HLS WebVTT segments repeat a cue that runs on past their end, and the
+    // player keeps both copies, so the same line would show twice (Cue compares by value).
+    var cues by remember(player) { mutableStateOf(player.currentCues.cues.distinct()) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) {
-                cues = cueGroup.cues
+                cues = cueGroup.cues.distinct()
             }
         }
         player.addListener(listener)
