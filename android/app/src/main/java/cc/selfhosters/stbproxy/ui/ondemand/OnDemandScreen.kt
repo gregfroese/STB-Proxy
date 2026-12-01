@@ -55,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.di.LocalAppContainer
 import cc.selfhosters.stbproxy.ui.LocalNavRail
+import cc.selfhosters.stbproxy.ui.LocalOpenDownloads
 import cc.selfhosters.stbproxy.ui.common.AppChip
 import cc.selfhosters.stbproxy.ui.common.BrowseRequests
 import cc.selfhosters.stbproxy.ui.common.LandscapeCard
@@ -448,6 +449,8 @@ private fun BrowseTools(
     val sizes = designSizes()
     val palette = pickerPalette()
     val shelvesView = state.showingShelves
+    // Phone: Downloads (when offered) is opened from here; the TV rail has it.
+    val openDownloads = LocalOpenDownloads.current
     if (!shelvesView) {
         if (!tv) {
             Label(
@@ -470,6 +473,7 @@ private fun BrowseTools(
         ) { RoundIconButton(Icons.Filled.Refresh, "Refresh", onRefresh) }
     } else if (!withHero) {
         PageHeader(title = "On Demand", subtitle = state.accountLabel) {
+            openDownloads?.let { RoundIconButton(DownloadIcon, "Downloads", it) }
             RoundIconButton(Icons.Filled.Refresh, "Refresh", onRefresh)
         }
     }
@@ -485,6 +489,7 @@ private fun BrowseTools(
             )
         }
         if (withHero) {
+            openDownloads?.let { RoundIconButton(DownloadIcon, "Downloads", it, modifier = Modifier.padding(end = 8.dp)) }
             RoundIconButton(Icons.Filled.Refresh, "Refresh", onRefresh, modifier = Modifier.padding(end = sizes.gutter))
         }
     }

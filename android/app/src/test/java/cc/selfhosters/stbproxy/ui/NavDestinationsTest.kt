@@ -63,4 +63,34 @@ class NavDestinationsTest {
     fun `Home is its own destination`() {
         assertEquals(Destination.HOME, Destination.of(Routes.HOME))
     }
+
+    @Test
+    fun `TV rail has Downloads after On Demand when offered`() {
+        assertEquals(
+            listOf(
+                Destination.HOME,
+                Destination.CHANNELS,
+                Destination.GUIDE,
+                Destination.ON_DEMAND,
+                Destination.DOWNLOADS,
+                Destination.MULTIVIEW,
+                Destination.SETTINGS,
+            ),
+            visibleDestinations(onDemand = true, tv = true, downloads = true),
+        )
+    }
+
+    @Test
+    fun `Downloads stays off the phone bar and goes with On Demand`() {
+        assertFalse(Destination.DOWNLOADS in visibleDestinations(onDemand = true, tv = false, downloads = true))
+        assertFalse(Destination.DOWNLOADS in visibleDestinations(onDemand = false, tv = true, downloads = true))
+        assertFalse(Destination.DOWNLOADS in visibleDestinations(onDemand = true, tv = true, downloads = false))
+    }
+
+    @Test
+    fun `Downloads is left with the rest of On Demand`() {
+        assertEquals(Destination.DOWNLOADS, Destination.of(Routes.DOWNLOADS))
+        assertTrue(leavesOnDemand(route = Routes.DOWNLOADS, onDemand = false))
+        assertFalse(leavesOnDemand(route = Routes.DOWNLOADS, onDemand = true))
+    }
 }

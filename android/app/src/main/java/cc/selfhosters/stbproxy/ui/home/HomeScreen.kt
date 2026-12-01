@@ -81,6 +81,8 @@ import cc.selfhosters.stbproxy.ui.ondemand.OnDemandPlayStart
 import cc.selfhosters.stbproxy.ui.common.BrowseRequests
 import cc.selfhosters.stbproxy.ui.common.LiveRequest
 import cc.selfhosters.stbproxy.ui.common.NoticeBanner
+import cc.selfhosters.stbproxy.ui.common.LocalTunerMarks
+import cc.selfhosters.stbproxy.ui.common.allTunersBusyNotice
 import cc.selfhosters.stbproxy.ui.common.OnDemandRequest
 import cc.selfhosters.stbproxy.ui.common.backReturnsToTop
 import cc.selfhosters.stbproxy.ui.common.failedPortalsNotice
@@ -248,6 +250,7 @@ fun HomeScreen(
         }
     }
 
+    val tunersBusy = allTunersBusyNotice(LocalTunerMarks.current?.status)
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -278,6 +281,9 @@ fun HomeScreen(
         }
         failedPortalsNotice(state.failedPortals)?.let { notice ->
             item(key = "notice") { NoticeBanner(notice) }
+        }
+        tunersBusy?.let { notice ->
+            item(key = "tuners") { NoticeBanner(notice) }
         }
         if (state.continueWatching.isNotEmpty()) {
             item(key = "continue") {

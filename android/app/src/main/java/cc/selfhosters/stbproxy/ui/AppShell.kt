@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,7 @@ import androidx.compose.ui.zIndex
 import cc.selfhosters.stbproxy.R
 import cc.selfhosters.stbproxy.ui.common.MultiviewIcon
 import cc.selfhosters.stbproxy.ui.common.LiveTvIcon
+import cc.selfhosters.stbproxy.ui.ondemand.DownloadIcon
 import cc.selfhosters.stbproxy.ui.theme.Tokens
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -72,6 +74,7 @@ enum class Destination(val route: String, @StringRes val label: Int, val icon: I
     CHANNELS(Routes.PICKER, R.string.nav_channels, LiveTvIcon),
     GUIDE(Routes.GUIDE, R.string.nav_guide, Icons.Filled.DateRange),
     ON_DEMAND(Routes.ON_DEMAND, R.string.nav_on_demand, Icons.Filled.PlayArrow),
+    DOWNLOADS(Routes.DOWNLOADS, R.string.nav_downloads, DownloadIcon),
     MULTIVIEW(Routes.MULTIVIEW, R.string.nav_multiview, MultiviewIcon),
     SETTINGS(Routes.SETTINGS, R.string.nav_settings, Icons.Filled.Settings),
     ;
@@ -83,13 +86,23 @@ enum class Destination(val route: String, @StringRes val label: Int, val icon: I
 }
 
 /**
- * The destinations the nav shows: On Demand only when the lineup offers it (ADR 0004).
- * The phone bar leaves Multiview out (Live TV's header and the player open it); the TV rail has it.
+ * The destinations the nav shows: On Demand only when the lineup offers it (ADR 0004),
+ * Downloads only when [downloads] (see [cc.selfhosters.stbproxy.data.showDownloads]).
+ * The phone bar leaves Multiview out (Live TV's header and the player open it) and
+ * Downloads (On Demand's header opens it); the TV rail has both.
  */
-fun visibleDestinations(onDemand: Boolean, tv: Boolean): List<Destination> =
+fun visibleDestinations(onDemand: Boolean, tv: Boolean, downloads: Boolean = false): List<Destination> =
     Destination.entries.filter {
-        (it != Destination.ON_DEMAND || onDemand) && (it != Destination.MULTIVIEW || tv)
+        (it != Destination.ON_DEMAND || onDemand) &&
+            (it != Destination.MULTIVIEW || tv) &&
+            (it != Destination.DOWNLOADS || (tv && downloads && onDemand))
     }
+
+/**
+ * Opens the Downloads screen, where a screen offers it (the phone's On Demand header);
+ * null when Downloads isn't offered, or on TV (the rail has it).
+ */
+val LocalOpenDownloads = compositionLocalOf<(() -> Unit)?> { null }
 
 /** True when [route] is one of On Demand's screens and On Demand has gone: back to Channels. */
 fun leavesOnDemand(route: String?, onDemand: Boolean): Boolean =

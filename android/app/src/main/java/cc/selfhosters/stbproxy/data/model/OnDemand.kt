@@ -204,9 +204,31 @@ data class OnDemandDownload(
     /** Epoch seconds. */
     val createdAt: Double? = null,
     val finishedAt: Double? = null,
+    /** Why a queued one hasn't started; null unless [status] is queued (or from an older server). */
+    val waiting: OnDemandDownloadWaiting? = null,
+    /** Its portal's name, when the server sends it. */
+    val portalName: String? = null,
 ) {
     val brief: OnDemandDownloadBrief
         get() = OnDemandDownloadBrief(id = id, status = status, progress = progress, error = error, mine = mine)
+}
+
+/**
+ * Why a queued download waits: [reason] is [WATCHING] (someone is watching on its portal),
+ * [TURN] (another download runs there), [RETRY] (it broke off; tried again at [retryAt],
+ * epoch seconds) or [NO_FOLDER] (no downloads folder for its kind).
+ */
+@Serializable
+data class OnDemandDownloadWaiting(
+    val reason: String = "",
+    val retryAt: Double? = null,
+) {
+    companion object {
+        const val WATCHING = "watching"
+        const val TURN = "turn"
+        const val RETRY = "retry"
+        const val NO_FOLDER = "no_folder"
+    }
 }
 
 /** What a download names: a Movie's `{portal, id}` or an Episode's `{portal, seriesId, seasonId, episodeId}`. */
