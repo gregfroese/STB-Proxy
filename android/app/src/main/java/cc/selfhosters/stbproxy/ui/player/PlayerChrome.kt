@@ -127,25 +127,30 @@ internal fun PlayerInfoBar(
 
 /**
  * The "Channels" strip along the bottom of the player: the zap list as show tiles,
- * opening scrolled to (and on TV focused on) the channel playing. Choosing a card
- * switches channel; Back (or the Channels button) closes it.
+ * opening scrolled to (and on TV focused on) the channel playing, under a row of the
+ * [recent] channels when there are any. Choosing a card switches channel; Back (or the
+ * Channels button) closes it.
  */
 @Composable
 internal fun ChannelStrip(
     state: PlayerUiState,
     onSelectChannel: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** The recent channels, shown as a row above the list when there are any. */
+    recent: RecentStripActions? = null,
 ) {
     val tv = isTvDevice()
     val currentFocus = remember { FocusRequester() }
+    val showRecent = recent != null && recent.channels.isNotEmpty()
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (state.currentIndex - 1).coerceAtLeast(0))
     LaunchedEffect(Unit) { runCatching { currentFocus.requestFocus() } }
     Column(
         modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f), Color.Black.copy(alpha = 0.94f))))
-            .padding(top = 48.dp, bottom = if (tv) 24.dp else 12.dp),
+            .padding(top = if (showRecent) 32.dp else 48.dp, bottom = if (tv) 24.dp else 12.dp),
     ) {
+        if (recent != null && showRecent) RecentRow(recent, backTo = currentFocus, modifier = Modifier.padding(bottom = 4.dp))
         Row(Modifier.padding(horizontal = if (tv) 40.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Channels", color = Tokens.Text1, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             if (state.scopeLabel.isNotBlank()) {

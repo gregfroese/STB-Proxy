@@ -78,6 +78,7 @@ import cc.selfhosters.stbproxy.ui.common.VideoSurface
 import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.common.rememberAutoHideControls
 import cc.selfhosters.stbproxy.ui.picker.ChannelPickerOverlay
+import cc.selfhosters.stbproxy.data.RecentChannels
 import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import cc.selfhosters.stbproxy.ui.player.PlaybackError
 import cc.selfhosters.stbproxy.ui.player.buildStreamPlayer
@@ -101,10 +102,14 @@ fun MultiviewScreen(
             LocalAppContainer.current.apiClient,
             LocalAppContainer.current.sessionController,
             LocalAppContainer.current.viewerPreferences,
+            LocalAppContainer.current.epgRepository,
         ),
     ),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val container = LocalAppContainer.current
+    val accounts by container.accountStore.state.collectAsStateWithLifecycle()
+    val recentByAccount by container.recentChannels.byAccount.collectAsStateWithLifecycle()
     val configuration = LocalConfiguration.current
     val isTv = configuration.uiMode and Configuration.UI_MODE_TYPE_MASK ==
         Configuration.UI_MODE_TYPE_TELEVISION
@@ -301,8 +306,14 @@ fun MultiviewScreen(
             blocks = state.blocks,
             channels = state.channels,
             groupMode = state.groupMode,
+            nowNext = state.nowNext,
+            portalPref = state.portalPref,
+            onPortalChange = viewModel::onPortalChange,
+            onGroupModeChange = viewModel::onGroupModeChange,
             onSelect = viewModel::pick,
             onDismiss = viewModel::dismissPicker,
+            current = state.tiles.firstOrNull { it.slot == slot }?.channel,
+            recentKeys = recentByAccount[RecentChannels.accountKey(accounts.activeUsername)].orEmpty(),
         )
     }
 }

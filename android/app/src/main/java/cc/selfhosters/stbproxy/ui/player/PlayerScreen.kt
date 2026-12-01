@@ -290,6 +290,8 @@ fun PlayerScreen(
                     state = state,
                     onSelectChannel = viewModel::selectChannel,
                     modifier = Modifier.align(Alignment.BottomStart),
+                    // The recent strip hides while the guide is open: its channels lead the guide.
+                    recent = recent,
                 )
             }
         }
@@ -322,6 +324,8 @@ fun PlayerScreen(
                     state = state,
                     onSelectChannel = viewModel::selectChannel,
                     modifier = Modifier.align(Alignment.BottomStart),
+                    // The recent strip hides while the guide is open: its channels lead the guide.
+                    recent = recent,
                 )
             }
         }

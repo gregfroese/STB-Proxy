@@ -36,6 +36,7 @@ import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.recentKey
 import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
+import cc.selfhosters.stbproxy.ui.common.RemovalFocus
 import cc.selfhosters.stbproxy.ui.common.rememberRemovalFocus
 import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import coil.compose.AsyncImage
@@ -86,32 +87,80 @@ internal fun RecentStrip(recent: RecentStripActions, backTo: FocusRequester?) {
         ) {
             Text("↺ Previous", fontSize = 13.sp, maxLines = 1, softWrap = false)
         }
-        recent.channels.forEach { channel ->
-            val id = recentKey(channel)
-            key(id) {
-                val removable = removal.item(id) {
-                    if (tv) removal.moveOff(recent.channels.map(::recentKey), id, fallback = backTo)
-                    recent.onRemove(channel)
-                }
-                RecentTile(
-                    channel = channel,
-                    onClick = { recent.onPick(channel) },
-                    onLongClick = removable.onLongClick,
-                    modifier = removable.modifier,
-                )
+        RecentTiles(recent, removal, backTo = backTo, tv = tv)
+        ClearTile(
+            onClick = recent.onClear,
+            modifier = if (backTo != null) Modifier.focusProperties { right = backTo } else Modifier,
+        )
+    }
+}
+
+/**
+ * The player's guide on TV: the recent channels as a "Recent" row above the channel
+ * list (nothing when there are none). OK switches to one, holding OK removes it (focus
+ * moves to its neighbour, or to [backTo] in the list once the row empties), and Clear
+ * empties it. Up and Down move between this row and the list.
+ */
+@Composable
+internal fun RecentRow(recent: RecentStripActions, backTo: FocusRequester?, modifier: Modifier = Modifier) {
+    if (recent.channels.isEmpty()) return
+    val tv = isTvDevice()
+    val removal = rememberRemovalFocus()
+    // The title leads the row (not above it), to keep the guide low on the picture.
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = if (tv) 40.dp else 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Recent",
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(end = 8.dp),
+        )
+        RecentTiles(recent, removal, backTo = backTo, tv = tv)
+        ClearTile(onClick = {
+            backTo?.let { runCatching { it.requestFocus() } }
+            recent.onClear()
+        })
+    }
+}
+
+/** One tile per recent channel: OK picks it, a long press (holding OK) removes it. */
+@Composable
+private fun RecentTiles(recent: RecentStripActions, removal: RemovalFocus, backTo: FocusRequester?, tv: Boolean) {
+    recent.channels.forEach { channel ->
+        val id = recentKey(channel)
+        key(id) {
+            val removable = removal.item(id) {
+                if (tv) removal.moveOff(recent.channels.map(::recentKey), id, fallback = backTo)
+                recent.onRemove(channel)
             }
+            RecentTile(
+                channel = channel,
+                onClick = { recent.onPick(channel) },
+                onLongClick = removable.onLongClick,
+                modifier = removable.modifier,
+            )
         }
-        Box(
-            modifier = Modifier
-                .clip(TileShape)
-                .background(Color(0x66000000))
-                .then(if (backTo != null) Modifier.focusProperties { right = backTo } else Modifier)
-                .focusRing(TileShape)
-                .clickable(onClick = recent.onClear)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Text("✕ Clear", color = Color(0xFFB8C0CC), fontSize = 12.sp)
-        }
+    }
+}
+
+@Composable
+private fun ClearTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(TileShape)
+            .background(Color(0x66000000))
+            .focusRing(TileShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text("✕ Clear", color = Color(0xFFB8C0CC), fontSize = 12.sp)
     }
 }
 
