@@ -3071,9 +3071,10 @@ def roomFor(portalId, kind, starting=None, tuner=True, ignoring=None):
 @app.route("/play/<portalId>/<channelId>", methods=["GET"])
 def channel(portalId, channelId):
     viewer, _ = resolveViewer()
-    if viewer == "account" and request.args.get("web") != "true":
-        # Credentials-optional: only an Account's request is enforced, and only for streams
-        # (a web preview is the operator's own UI). The operator and no credentials are allowed.
+    if viewer == "account":
+        # Credentials-optional: only an Account's request is enforced; the operator and no
+        # credentials are allowed. An Account's ?web=true / ?recording= are ignored (see
+        # playChannel): previews and recordings are the operator's, so they don't skip this.
         portal = getPortals().get(portalId)
         if portal is not None and channelId not in plexLineup(portal, viewerBlocks()):
             return make_response("Not found", 404)
@@ -3191,6 +3192,10 @@ def playChannel(portalId, channelId):
     proxy = portal["proxy"]
     web = request.args.get("web")
     recording = request.args.get("recording")
+    if getattr(g, "viewer", None) == "account":
+        # Only the operator's UI makes previews and recordings: an Account asking for one is
+        # an ordinary player (no tile to stop another browser's, no recording's claim).
+        web = recording = None
     kind = "preview" if web else "recording" if recording else "client"
     ip = request.remote_addr
     account = viewerLabel()

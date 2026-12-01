@@ -33,6 +33,7 @@ STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/ST
 ### Fixed
 
 - Web viewer: an operator and an Account with the same username no longer share cached channels or guide data, and a converted live stream belongs only to the login that started it.
+- An Account can no longer play channels outside its Lineup by asking for a channel the way the operator's previews or recordings do. Its streams are always checked against its Lineup and count as an ordinary player.
 
 ## [1.34.0] - 2026-12-01
 
