@@ -60,6 +60,7 @@ class DownloaderTestCase(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.folder = os.path.join(self.dir.name, "movies")
+        self.adultFolder = os.path.join(self.dir.name, "adult movies")
         self.tvFolder = os.path.join(self.dir.name, "tv")
         self.now = 10_000.0
         self.streaming = set()  # portals someone else streams from
@@ -73,10 +74,15 @@ class DownloaderTestCase(unittest.TestCase):
 
     def make(self):
         return downloads.Downloader(
-            self.store, lambda kind: self.folder if kind == "movie" else self.tvFolder, busy=lambda portal: portal in self.streaming,
+            self.store, self.folderFor, busy=lambda portal: portal in self.streaming,
             admit=self.admit, mint=lambda rec, mac: "http://storage/" + rec["id"],
             openSession=self.open, log=LOG, clock=lambda: self.now, remux=self.remux,
             freeSpace=lambda folder: self.free)
+
+    def folderFor(self, kind, adult=False):
+        if kind == "movie":
+            return self.adultFolder if adult else self.folder
+        return self.tvFolder
 
     def admit(self, rec, stillQuiet):
         if not stillQuiet():
@@ -115,6 +121,27 @@ class DownloaderTestCase(unittest.TestCase):
 
 
 class QueueTest(DownloaderTestCase):
+    def test_an_adult_movie_lands_in_the_adult_folder(self):
+        rec, _ = self.downloader.request("viewer", "p1", {"id": "6"}, "movie", "Late",
+                                         {"name": "Late", "year": 1999}, {"cmd": "/media/6.mpg", "series": 0},
+                                         adult=True)
+        self.assertTrue(rec["adult"])
+        self.later()
+        self.runQueue()
+        path = os.path.join(self.adultFolder, "Late (1999)", "Late (1999).mp4")
+        self.assertEqual(self.store.get(rec["id"])["file"], path)
+        self.assertTrue(os.path.exists(path))
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "Late (1999)")))
+
+    def test_an_adult_download_waits_while_there_is_no_adult_folder(self):
+        self.adultFolder = ""
+        rec, _ = self.downloader.request("viewer", "p1", {"id": "6"}, "movie", "Late",
+                                         {"name": "Late", "year": 1999}, {"cmd": "/media/6.mpg", "series": 0},
+                                         adult=True)
+        self.later()
+        self.assertIsNone(self.runQueue())
+        self.assertEqual(self.store.get(rec["id"])["status"], "queued")
+
     def test_a_movie_waits_for_quiet_then_lands_in_the_library(self):
         rec = self.movie()
         self.assertEqual(rec["status"], "queued")

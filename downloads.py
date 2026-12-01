@@ -193,7 +193,8 @@ class DownloadStore:
 class Downloader:
     """Queues, runs, pauses and finishes downloads, one thread per running download.
 
-    folder(kind) gives the downloads folder for "movie" or "episode" ("" when those are off). busy(portal)
+    folder(kind, adult) gives the downloads folder for "movie" or "episode", adult or not ("" when
+    those are off). busy(portal)
     says whether anyone else streams from the portal. admit(rec, stillQuiet) takes a slot on
     the download's portal, atomically with the viewers' admission and only if stillQuiet()
     is still true then: (mac, release) or None. mint(rec, mac) returns the
@@ -237,7 +238,7 @@ class Downloader:
         want = identity(portal, key)
         return next((d for d in self.store.all() if identity(d["portal"], d["key"]) == want), None)
 
-    def request(self, account, portal, key, kind, title, names, play):
+    def request(self, account, portal, key, kind, title, names, play, adult=False):
         """Queue an item, unless it's already queued, running or downloaded (then that one
         is returned as it is). A failed download is queued again, keeping what it has; a
         finished one whose file has gone is downloaded again. Returns (download, queued)."""
@@ -253,7 +254,7 @@ class Downloader:
                 self.store.remove(existing["id"])
             rec = {
                 "id": uuid.uuid4().hex[:12], "account": account, "portal": portal, "key": dict(key),
-                "kind": kind, "title": title, "names": dict(names), "play": play,
+                "kind": kind, "adult": bool(adult), "title": title, "names": dict(names), "play": play,
                 "status": "queued", "progress": 0, "segments": None, "segmentsDone": 0, "bytes": 0,
                 "file": None, "size": None, "error": None, "attempts": 0, "retryAt": None,
                 "created": now, "updated": now, "finished": None,
@@ -362,10 +363,10 @@ class Downloader:
             if not self.quiet(portal, now):
                 continue
             rec = next((d for d in queued if d["portal"] == portal and (d["retryAt"] or 0) <= now
-                        and self.folder(d["kind"])), None)  # a kind with no folder waits
+                        and self.folder(d["kind"], d.get("adult", False))), None)  # no folder: it waits
             if rec is None:
                 continue
-            folder = self.folder(rec["kind"])
+            folder = self.folder(rec["kind"], rec.get("adult", False))
             try:
                 free = self.freeSpace(folder)
             except OSError:
@@ -537,7 +538,7 @@ class Downloader:
 
     def removePartial(self, rec, folder=None):
         id = rec["id"]
-        folder = folder or self.folder(rec["kind"])
+        folder = folder or self.folder(rec["kind"], rec.get("adult", False))
         if not folder:
             return
         try:

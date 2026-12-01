@@ -247,6 +247,24 @@
                         watches from its portal.</div>
                 </div>
 
+                <div class="col-md-6">
+                    <label class="form-label" for="downloads adult movies folder">Adult Movies folder</label>
+                    <input form="save" type="text" name="downloads adult movies folder" id="downloads adult movies folder"
+                        class="form-control" value="{{ settings['downloads adult movies folder'] }}" placeholder="/adult-movies">
+                    <div class="form-text">Where adult Movies (flagged adult by the portal, or in a category it flags
+                        adult) are saved instead of the Movies folder. Point a Plex library of its own at it and share
+                        that library only with whom you choose. Its last folder name must differ from the other
+                        folders' so Plex scans the right library. Empty means adult Movies can't be downloaded.</div>
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label" for="downloads adult tv folder">Adult TV Shows folder</label>
+                    <input form="save" type="text" name="downloads adult tv folder" id="downloads adult tv folder"
+                        class="form-control" value="{{ settings['downloads adult tv folder'] }}" placeholder="/adult-tv">
+                    <div class="form-text">The same for adult Series' Episodes. Empty means they can't be downloaded.
+                        Only Accounts with Adult On Demand on can see adult titles at all.</div>
+                </div>
+
             </div>
         </div>
     </div>

@@ -202,3 +202,66 @@ class AccountSwitchTest(DownloadTestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(self.app.getAccounts()[1]["downloads"])
         self.download({"portal": PORTAL, "id": "5"}, "other")
+
+
+class AdultTest(DownloadTestCase):
+    """Adult titles download only into the adult folders, never the ordinary ones."""
+
+    def setUp(self):
+        super().setUp()
+        from tests.test_app_ondemand_browse import movie
+        index = self.app.onDemandIndex()
+        index.setCategories(PORTAL, [{"id": "10", "title": "Action"}, {"id": "11", "title": "Hidden"},
+                                     {"id": "12", "title": "Late night", "censored": "1"}])
+        index.addItems(PORTAL, [
+            movie(20, "Flagged", "2026-10-01 10:00:00", censored="1", cmd="/media/5.mpg", has_files="0"),
+            movie(21, "In adult category", "2026-10-01 10:00:00", cat0="12", cmd="/media/5.mpg", has_files="0"),
+        ])
+        self.app.getAccounts()[0]["adult on demand"] = True  # "viewer" may see them
+        self.adultMovies = os.path.join(self.dir.name, "adult movies")
+        os.makedirs(self.adultMovies)
+
+    def detail(self, id):
+        return self.fetch("/api/ondemand/item/{}/{}".format(PORTAL, id)).get_json()
+
+    def test_without_an_adult_folder_adult_titles_cannot_be_downloaded(self):
+        for id in ("20", "21"):
+            self.assertFalse(self.detail(id)["canDownload"], id)
+            refused = self.download({"portal": PORTAL, "id": id}, status=503)
+            self.assertEqual(refused["code"], "downloads_unavailable")
+            self.assertIn("adult", str(refused).lower())
+        self.assertTrue(self.detail("5")["canDownload"])  # ordinary titles still can
+        self.assertEqual(self.listed()["items"], [])
+
+    def test_adult_titles_land_in_the_adult_folder_and_plex_scans_it(self):
+        self.app.getSettings()["downloads adult movies folder"] = self.adultMovies
+        self.app.getSettings().update({"plex url": "http://plex.test:32400", "plex token": "tok"})
+        self.assertTrue(self.detail("21")["canDownload"])
+        with mock.patch.object(self.app.plex, "scanFolder", return_value="x") as scan:
+            self.download({"portal": PORTAL, "id": "21"})
+            self.runQueue()
+        path = os.path.join(self.adultMovies, "In adult category (2020)", "In adult category (2020).mp4")
+        self.assertTrue(os.path.exists(path))
+        self.assertEqual(os.listdir(os.path.join(self.dir.name, "movies")), [])
+        scan.assert_called_once_with("http://plex.test:32400", "tok", "movie", self.adultMovies,
+                                     os.path.dirname(path))
+
+    def test_an_ordinary_title_ignores_the_adult_folder(self):
+        self.app.getSettings()["downloads adult movies folder"] = self.adultMovies
+        self.download({"portal": PORTAL, "id": "5"})
+        self.runQueue()
+        self.assertTrue(os.path.exists(os.path.join(self.dir.name, "movies", "Heat (2020)", "Heat (2020).mp4")))
+        self.assertEqual(os.listdir(self.adultMovies), [])
+
+    def test_the_adult_folders_are_settings_shown_to_the_operator(self):
+        auth = basic("admin", "12345")
+        form = {k: v for k, v in self.app.getSettings().items() if k != "api token"}
+        form["downloads adult movies folder"] = "  {}  ".format(self.adultMovies)
+        form["downloads adult tv folder"] = ""
+        self.client.post("/settings/save", data=form, headers=auth)
+        self.assertEqual(self.app.getSettings()["downloads adult movies folder"], self.adultMovies)
+        self.assertEqual(self.app.getSettings()["downloads adult tv folder"], "")
+        self.assertIn('name="downloads adult movies folder"',
+                      self.client.get("/settings", headers=auth).get_data(as_text=True))
+        page = self.client.get("/ondemand", headers=auth).get_data(as_text=True)
+        self.assertIn("Adult Movies go to <code>{}</code>".format(self.adultMovies), page)
