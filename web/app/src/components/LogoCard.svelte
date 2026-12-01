@@ -5,6 +5,7 @@
   // says when this login plays it on another screen (it joins free) or its portal has no
   // room left. A title that doesn't fit scrolls: on its own on touch screens (staggered by
   // `index`), on hover or focus elsewhere.
+  import { isStarred } from "../lib/channelListLogic";
   import { clock } from "../lib/clock";
   import { epg } from "../lib/epg";
   import { episodeLine } from "../lib/episode";
@@ -52,7 +53,7 @@
   <div class="art">
     <LogoPlate name={channel.name} logo={channel.logo} />
     {#if channel.number}<span class="num">{channel.number}</span>{/if}
-    {#if channel.favourite || channel.blockFavourites.length > 0}
+    {#if isStarred(channel)}
       <span class="fav" title="Favourite"><Icon name="star" size={14} /></span>
     {/if}
     {#if mark}<span class="tmark {mark.kind}" title={mark.text}>{mark.text}</span>{/if}

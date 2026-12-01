@@ -3,10 +3,12 @@
   // favourite if one is airing), then a shelf per Block or Genre with Favourites first; a
   // chip opens that group's grid, with the favourites filter. Search (channel name, number
   // or what's on now) and, with two or more portals, a portal filter stay in the sticky
-  // bar, and every card names its portal.
+  // bar, and every card names its portal. On a phone the channels are a list, one per row
+  // (ChannelList): a section of four per shelf, with "See all" for the rest.
   import { onMount, tick, untrack } from "svelte";
   import PortalDownNotice from "../components/PortalDownNotice.svelte";
   import AppShell from "../components/AppShell.svelte";
+  import ChannelList from "../components/ChannelList.svelte";
   import EpisodeLine from "../components/EpisodeLine.svelte";
   import Icon from "../components/Icon.svelte";
   import Logo from "../components/Logo.svelte";
@@ -14,6 +16,7 @@
   import PortalFilter from "../components/PortalFilter.svelte";
   import PortalTag from "../components/PortalTag.svelte";
   import Shelf from "../components/Shelf.svelte";
+  import { section } from "../lib/channelListLogic";
   import { clock } from "../lib/clock";
   import { epg, loadEpg } from "../lib/epg";
   import { brokenArt, markArtBroken, showArt } from "../lib/episode";
@@ -51,6 +54,7 @@
   import { scopeKeys, watchUrl } from "../lib/zapScope";
   import { allBusyNotice, tunersFreeLabel } from "../lib/tunerLogic";
   import { tuners, watchTuners } from "../lib/tuners";
+  import { phoneWidth } from "../lib/viewport";
 
   /** How many cards a shelf on the "All" view shows; "See all" opens the rest. */
   const SHELF_CARDS = 24;
@@ -190,6 +194,12 @@
   });
 
   const withPortal = (label: string) => (onPortal ? `${label} · ${onPortal}` : label);
+
+  /** What tapping a channel on one of the "All" view's shelves (or phone sections) does. */
+  function pickOnShelf(channel: Channel, shelfKey: string) {
+    if (shelfKey === FAVOURITES_GROUP) playInList(channel, favourites, withPortal("Favourites"));
+    else playInGroup(channel, shelfKey);
+  }
 
   /** Up and down in the player stay in this list. */
   function playInList(channel: Channel, list: Channel[], label: string) {
@@ -381,7 +391,15 @@
     </div>
   {/if}
 
-  {#if $lineupLoading && !$lineup}
+  {#if $lineupLoading && !$lineup && $phoneWidth}
+    <div class="chlistview">
+      <div class="chlist">
+        {#each [0, 1, 2, 3, 4, 5, 6, 7] as index (index)}<div class="chrow">
+            <span class="logo skeleton"></span>
+          </div>{/each}
+      </div>
+    </div>
+  {:else if $lineupLoading && !$lineup}
     <div class="postergrid">
       {#each [0, 1, 2, 3, 4, 5, 6, 7] as index (index)}<div class="logocard">
           <div class="art skeleton"></div>
@@ -392,6 +410,10 @@
       <div class="empty">
         {onPortal ? `No channels on ${onPortal}.` : "This account has no channels."}
       </div>
+    </div>
+  {:else if gridView && $phoneWidth && visible.length > 0}
+    <div class="chlistview">
+      <ChannelList channels={visible} onpick={pick} />
     </div>
   {:else if gridView}
     <div class="postergrid">
@@ -405,19 +427,27 @@
         {/each}
       {/if}
     </div>
+  {:else if $phoneWidth}
+    <div class="rows chsections" style="padding-top:28px">
+      {#each shelves as shelf (shelf.key)}
+        {@const part = section(shelf.channels)}
+        <section class="chsection">
+          <h2><span>{shelf.title}</span><span class="count">{shelf.channels.length}</span></h2>
+          <ChannelList channels={part.rows} onpick={(channel) => pickOnShelf(channel, shelf.key)} />
+          {#if part.seeAll != null}
+            <button class="seeall" onclick={() => open(shelf.key)}
+              >See all {part.seeAll} <Icon name="chevR" size={15} /></button
+            >
+          {/if}
+        </section>
+      {/each}
+    </div>
   {:else}
     <div class="rows" style="padding-top:28px">
       {#each shelves as shelf (shelf.key)}
         <Shelf title={shelf.title} count={shelf.channels.length} onseeall={() => open(shelf.key)}>
           {#each shelf.channels.slice(0, SHELF_CARDS) as channel, index (channelKey(channel))}
-            <LogoCard
-              {channel}
-              {index}
-              onpick={() =>
-                shelf.key === FAVOURITES_GROUP
-                  ? playInList(channel, favourites, withPortal("Favourites"))
-                  : playInGroup(channel, shelf.key)}
-            />
+            <LogoCard {channel} {index} onpick={() => pickOnShelf(channel, shelf.key)} />
           {/each}
         </Shelf>
       {/each}

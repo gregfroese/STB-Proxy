@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
   import { onMount, untrack } from "svelte";
+  import ChannelList from "../components/ChannelList.svelte";
   import LogoCard from "../components/LogoCard.svelte";
   import MultiviewTile from "../components/MultiviewTile.svelte";
   import PortalFilter from "../components/PortalFilter.svelte";
@@ -34,6 +35,7 @@
   import type { Channel } from "../lib/types";
   import { allBusyNotice, tunersFreeLabel } from "../lib/tunerLogic";
   import { tuners, watchTuners } from "../lib/tuners";
+  import { phoneWidth } from "../lib/viewport";
 
   let pickSlot = $state<number | null>(null);
   let pickQuery = $state("");
@@ -42,7 +44,7 @@
   let armed = $state<number | null>(null);
   let retryKeys = $state<Record<number, number>>({});
   let unmuted = $state(false);
-  let phone = $state(false);
+  const phone = $derived($phoneWidth);
   let portrait = $state(false);
   let rootEl: HTMLDivElement | undefined = $state();
 
@@ -74,20 +76,16 @@
   onMount(() => {
     void loadLineup();
     void loadEpg();
-    const phoneQuery = window.matchMedia("(max-width: 720px)");
     const portraitQuery = window.matchMedia("(orientation: portrait)");
     const sync = () => {
-      phone = phoneQuery.matches;
       portrait = portraitQuery.matches;
     };
     sync();
-    phoneQuery.addEventListener("change", sync);
     portraitQuery.addEventListener("change", sync);
     window.addEventListener("keydown", onKey);
     const stopTuners = watchTuners();
     return () => {
       stopTuners();
-      phoneQuery.removeEventListener("change", sync);
       portraitQuery.removeEventListener("change", sync);
       window.removeEventListener("keydown", onKey);
     };
@@ -157,6 +155,12 @@
         ? pickRecent
         : channelsInGroup(pickMode, pickChannels, pickBlock ?? "");
     return applyChannelFilter(base, pickFilter);
+  });
+
+  /** The channel the tile being picked for already shows (highlighted in the phone's list). */
+  const pickCurrent = $derived.by(() => {
+    const held = $tiles.find((tile) => tile.slot === pickSlot)?.channel;
+    return held ? channelKey(held) : null;
   });
 
   $effect(() => {
@@ -357,15 +361,21 @@
           {/each}
         </div>
       {/if}
-      <div class="postergrid mvpickgrid">
-        {#each pickVisible as channel, index (channelKey(channel))}
-          <LogoCard {channel} {index} onpick={choose} />
-        {:else}
-          <div class="empty">
-            {pickSearching ? `No channels match “${pickQuery.trim()}”` : "No channels here."}
-          </div>
-        {/each}
-      </div>
+      {#if phone && pickVisible.length > 0}
+        <div class="mvpicklist">
+          <ChannelList channels={pickVisible} current={pickCurrent} onpick={choose} />
+        </div>
+      {:else}
+        <div class="postergrid mvpickgrid">
+          {#each pickVisible as channel, index (channelKey(channel))}
+            <LogoCard {channel} {index} onpick={choose} />
+          {:else}
+            <div class="empty">
+              {pickSearching ? `No channels match “${pickQuery.trim()}”` : "No channels here."}
+            </div>
+          {/each}
+        </div>
+      {/if}
     </div>
   </div>
 {/if}

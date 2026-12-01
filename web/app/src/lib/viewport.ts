@@ -17,3 +17,9 @@ export function mediaQuery(query: string): Readable<boolean> {
     return () => list.removeEventListener("change", onChange);
   });
 }
+
+/** The phone layout's width: the same breakpoint as app.css's `@media (max-width: 720px)`. */
+export const PHONE_WIDTH = "(max-width: 720px)";
+
+/** True on a phone-width screen (bottom tab bar; channel lists instead of logo cards). */
+export const phoneWidth = mediaQuery(PHONE_WIDTH);
