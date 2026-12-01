@@ -303,3 +303,21 @@ export const LIVE_SHORTCUTS: { keys: string; does: string }[] = [
   { keys: "I", does: "What's on now and next, in full" },
   { keys: "?", does: "This list" },
 ];
+
+/**
+ * A phone held upright (or any window that narrow and tall): the players put the video
+ * at the top and what's on, and the channels, underneath. Tablets and wider are unchanged.
+ * (The On Demand player's portrait layout in app.css uses the same query.)
+ */
+export const PHONE_PORTRAIT = "(max-width: 720px) and (orientation: portrait)";
+
+export type PlayerLayout = "stacked" | "overlay";
+
+/**
+ * How the live player is laid out: "stacked" (video on top, what's on and the channel
+ * list below) on a phone in portrait, else "overlay" (the video fills the screen, the
+ * controls over it). Full screen is always the overlay player.
+ */
+export function playerLayout(phonePortrait: boolean, fullWindow: boolean): PlayerLayout {
+  return phonePortrait && !fullWindow ? "stacked" : "overlay";
+}

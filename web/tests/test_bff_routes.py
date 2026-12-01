@@ -618,6 +618,42 @@ def test_spa_page_is_revalidated_so_a_deploy_reaches_tv_browsers(client, tmp_pat
         assert response.headers["cache-control"] == "no-cache"
 
 
+def test_install_manifest_and_worker_are_served_for_installing(client, tmp_path, monkeypatch):
+    # "Add to Home screen": the manifest needs its own type, and both it and the service
+    # worker are re-checked on each load so an installed app picks up a new build.
+    dist = tmp_path / "dist"
+    (dist / "icons").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><title>app</title>")
+    (dist / "manifest.webmanifest").write_text('{"name": "STB Proxy"}')
+    (dist / "sw.js").write_text("self.addEventListener('fetch', () => {});")
+    (dist / "icons" / "icon-192.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    monkeypatch.setattr(config_module.config, "static_dir", dist)
+
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.status_code == 200
+    assert manifest.headers["content-type"].startswith("application/manifest+json")
+    assert manifest.headers["cache-control"] == "no-cache"
+    assert manifest.json() == {"name": "STB Proxy"}
+
+    worker = client.get("/sw.js")
+    assert worker.status_code == 200
+    assert worker.headers["content-type"].startswith("text/javascript")
+    assert worker.headers["cache-control"] == "no-cache"
+
+    icon = client.get("/icons/icon-192.png")
+    assert icon.status_code == 200
+    assert icon.headers["content-type"] == "image/png"
+
+    # No session is needed: the browser fetches the manifest without the login cookie.
+    assert "set-cookie" not in manifest.headers
+
+
+def test_csp_allows_the_install_manifest(client):
+    csp = client.get("/api/session").headers["content-security-policy"]
+    assert "manifest-src 'self'" in csp
+    assert "worker-src 'self'" in csp
+
+
 def test_immutable_static_files_mount_sets_the_header(tmp_path):
     from starlette.applications import Starlette
     from starlette.routing import Mount
