@@ -1,6 +1,7 @@
 """On Demand downloads through the app: the viewer API, the Account switch, the slot a
 running download holds and gives up, and the operator's controls. The fake portal and
 storage host are test_app_ondemand_play's; ffmpeg is stood in for by a plain copy."""
+import json
 import os
 import shutil
 import tempfile
@@ -62,7 +63,7 @@ class ApiTest(DownloadTestCase):
         self.assertTrue(detail["canDownload"])
         self.assertEqual((detail["download"]["status"], detail["download"]["mine"]), ("queued", True))
         other = self.fetch("/api/ondemand/item/{}/5".format(PORTAL), "other").get_json()
-        self.assertFalse(other["download"]["mine"])
+        self.assertIsNone(other["download"])  # it's not theirs (ADR 0008)
 
         self.runQueue()
         [done] = self.listed()["items"]
@@ -116,32 +117,192 @@ class ApiTest(DownloadTestCase):
         self.assertIn(os.path.join("Season 02", "Show"), rec["file"])
         self.assertTrue(rec["file"].endswith(" - S02E03.mp4"))
 
-    def test_other_accounts_see_it_but_only_its_owner_cancels(self):
+    def test_other_accounts_never_see_it_and_only_its_askers_cancel(self):
         [queued] = self.download({"portal": PORTAL, "id": "5"})["items"]
-        [seen] = self.listed("other")["items"]
-        self.assertFalse(seen["mine"])
+        self.assertEqual(self.listed("other")["items"], [])
         url = "/api/ondemand/downloads/" + queued["id"]
         self.assertEqual(self.client.delete(url, headers=basic("other", "secret")).status_code, 404)
+        self.assertEqual(self.downloader.get(queued["id"])["status"], "queued")
         self.assertEqual(self.client.delete(url, headers=basic("viewer", "secret")).status_code, 204)
         self.assertEqual(self.listed()["items"], [])
+        self.assertIsNone(self.downloader.get(queued["id"]))  # nobody wants it: cancelled
+        self.assertEqual(self.client.delete(url, headers=basic("viewer", "secret")).status_code, 404)
 
-    def test_a_finished_download_is_the_operators_to_delete(self):
+    def test_a_finished_download_leaves_the_list_and_only_the_operator_deletes_it(self):
         [queued] = self.download({"portal": PORTAL, "id": "5"})["items"]
         self.runQueue()
         url = "/api/ondemand/downloads/" + queued["id"]
-        self.assertEqual(self.client.delete(url, headers=basic("viewer", "secret")).status_code, 409)
-        file = self.downloader.get(queued["id"])["file"]
+        self.assertEqual(self.client.delete(url, headers=basic("viewer", "secret")).status_code, 204)
+        self.assertEqual(self.listed()["items"], [])
+        rec = self.downloader.get(queued["id"])
+        self.assertEqual((rec["status"], rec["accounts"]), ("done", []))
+        self.assertTrue(os.path.exists(rec["file"]))  # the file stays in the library
+        self.assertIsNone(self.fetch("/api/ondemand/item/{}/5".format(PORTAL)).get_json()["download"])
+        page = self.client.get("/ondemand", headers=basic("admin", "12345")).get_data(as_text=True)
+        self.assertIn("viewer, no longer listed", page)  # the operator still sees it
         response = self.client.post("/ondemand/downloads/delete", data={"id": queued["id"]},
                                     headers=basic("admin", "12345"))
         self.assertEqual(response.status_code, 302)
-        self.assertFalse(os.path.exists(file))
-        self.assertEqual(self.listed()["items"], [])
+        self.assertFalse(os.path.exists(rec["file"]))
 
-    def test_the_operator_page_lists_downloads(self):
+    def test_asking_again_after_leaving_puts_it_back_on_the_list(self):
+        [queued] = self.download({"portal": PORTAL, "id": "5"})["items"]
+        self.runQueue()
+        self.client.delete("/api/ondemand/downloads/" + queued["id"], headers=basic("viewer", "secret"))
+        [again] = self.download({"portal": PORTAL, "id": "5"})["items"]
+        self.assertEqual((again["id"], again["status"]), (queued["id"], "done"))
+        self.assertEqual([d["id"] for d in self.listed()["items"]], [queued["id"]])
+
+    def test_the_operator_page_lists_downloads_and_who_asked(self):
+        self.app.getAccounts()[1]["downloads"] = True
         self.download({"portal": PORTAL, "id": "5"})
+        self.download({"portal": PORTAL, "id": "5"}, "other")
         page = self.client.get("/ondemand", headers=basic("admin", "12345")).get_data(as_text=True)
         self.assertIn("<td>Heat</td>", page)
         self.assertIn("Queued", page)
+        self.assertIn("<td>viewer, other</td>", page)
+
+
+class SharedTest(DownloadTestCase):
+    """One download per item, belonging to every Account that asked for it (ADR 0008)."""
+
+    def setUp(self):
+        super().setUp()
+        self.app.getAccounts()[1]["downloads"] = True  # "other" may download too
+        self.clock = 5000.0
+        self.downloader.clock = lambda: self.clock
+
+    def test_a_second_account_joins_the_download(self):
+        [first] = self.download({"portal": PORTAL, "id": "5"})["items"]
+        self.clock += 60
+        [joined] = self.download({"portal": PORTAL, "id": "5"}, "other")["items"]
+        self.assertEqual(joined["id"], first["id"])
+        self.assertEqual(len(self.downloader.list()), 1)  # no second download
+        self.assertEqual(self.downloader.get(first["id"])["accounts"], ["viewer", "other"])
+        self.assertEqual((first["createdAt"], joined["createdAt"]), (5000.0, 5060.0))  # when each asked
+        [mine] = self.listed()["items"]
+        [theirs] = self.listed("other")["items"]
+        self.assertEqual((mine["createdAt"], theirs["createdAt"], mine["mine"], theirs["mine"]),
+                         (5000.0, 5060.0, True, True))
+        self.clock += 60
+        again = self.download({"portal": PORTAL, "id": "5"}, "other")["items"][0]
+        self.assertEqual(again["createdAt"], 5060.0)  # asking twice changes nothing
+        self.assertEqual(self.downloader.get(first["id"])["accounts"], ["viewer", "other"])
+
+    def test_it_is_cancelled_only_when_the_last_account_lets_go(self):
+        [rec] = self.download({"portal": PORTAL, "id": "5"})["items"]
+        self.download({"portal": PORTAL, "id": "5"}, "other")
+        url = "/api/ondemand/downloads/" + rec["id"]
+        self.assertEqual(self.client.delete(url, headers=basic("viewer", "secret")).status_code, 204)
+        self.assertEqual(self.listed()["items"], [])
+        self.assertIsNone(self.fetch("/api/ondemand/item/{}/5".format(PORTAL)).get_json()["download"])
+        self.assertEqual([d["id"] for d in self.listed("other")["items"]], [rec["id"]])
+        self.assertEqual(self.downloader.get(rec["id"])["status"], "queued")  # still wanted
+        self.runQueue()
+        self.assertEqual(self.downloader.get(rec["id"])["status"], "done")
+        self.assertEqual(self.client.delete(url, headers=basic("other", "secret")).status_code, 204)
+        self.assertEqual(self.downloader.get(rec["id"])["accounts"], [])  # done: the file stays
+
+    def test_a_failed_download_asked_for_again_is_retried_for_both(self):
+        [rec] = self.download({"portal": PORTAL, "id": "5"})["items"]
+        self.downloader.store.update(rec["id"], status="failed", error="The portal won't play that")
+        [failed] = self.listed()["items"]
+        self.assertEqual((failed["status"], failed["error"], failed["waiting"]),
+                         ("failed", "The portal won't play that", None))
+        [retried] = self.download({"portal": PORTAL, "id": "5"}, "other")["items"]
+        self.assertEqual((retried["id"], retried["status"]), (rec["id"], "queued"))
+        self.assertEqual(self.downloader.get(rec["id"])["accounts"], ["viewer", "other"])
+
+    def test_nothing_says_who_else_asked(self):
+        self.download({"portal": PORTAL, "id": "5"})
+        responses = [
+            self.download({"portal": PORTAL, "id": "5"}, "other"),
+            self.listed("other"),
+            self.fetch("/api/ondemand/item/{}/5".format(PORTAL), "other").get_json(),
+        ]
+        for body in responses:
+            self.assertNotIn("viewer", json.dumps(body))
+        self.assertEqual(set(responses[0]["items"][0]), {
+            "id", "kind", "item", "title", "poster", "status", "progress", "error", "waiting",
+            "sizeBytes", "mine", "createdAt", "finishedAt"})
+
+    def test_episode_rows_show_only_the_viewers_own(self):
+        self.download({"portal": PORTAL, "seriesId": "77", "seasonId": "31685"})
+        url = "/api/ondemand/series/{}/77/season/31685".format(PORTAL)
+        self.assertEqual(self.fetch(url).get_json()[0]["download"]["status"], "queued")
+        self.assertIsNone(self.fetch(url, "other").get_json()[0]["download"])
+
+    def test_the_streams_page_names_everyone_who_asked(self):
+        self.download({"portal": PORTAL, "id": "5"})
+        self.download({"portal": PORTAL, "id": "5"}, "other")
+        rec = self.downloader.list()[0]
+        mac, release = self.app.admitDownload(rec, lambda: True)
+        self.addCleanup(release)
+        [entry] = self.streaming()
+        self.assertEqual((entry["account"], entry["accounts"]), ("viewer", ["other", "viewer"]))
+
+
+class WaitingTest(DownloadTestCase):
+    """Why a queued download hasn't started, in words the apps can show, never whose."""
+
+    def waiting(self, username="viewer"):
+        [item] = self.listed(username)["items"]
+        return item["waiting"]
+
+    def test_it_waits_its_turn_when_nothing_stops_it(self):
+        self.download({"portal": PORTAL, "id": "5"})
+        self.assertEqual(self.waiting(), {"reason": "turn", "retryAt": None})
+
+    def test_it_waits_while_someone_watches_on_its_portal(self):
+        self.download({"portal": PORTAL, "id": "5"})
+        self.assertEqual(self.live("2").status_code, 200)
+        self.assertEqual(self.waiting(), {"reason": "watching", "retryAt": None})
+        self.stopAll()
+        self.assertEqual(self.waiting(), {"reason": "watching", "retryAt": None})  # for QUIET seconds
+        self.downloader.lastBusy[PORTAL] -= downloads.QUIET
+        self.assertEqual(self.waiting(), {"reason": "turn", "retryAt": None})
+
+    def test_it_waits_its_turn_behind_another_download_on_the_portal(self):
+        self.download({"portal": PORTAL, "id": "5"})
+        self.download({"portal": PORTAL, "id": "6"})
+        self.downloader.running[PORTAL] = {"id": "another", "stop": threading.Event(), "why": None}
+        self.addCleanup(self.downloader.running.pop, PORTAL, None)
+        waiting = [d["waiting"] for d in self.listed()["items"]]
+        self.assertEqual(waiting, [{"reason": "turn", "retryAt": None}] * 2)
+
+    def test_it_says_when_a_broken_download_is_tried_again(self):
+        [rec] = self.download({"portal": PORTAL, "id": "5"})["items"]
+        at = self.downloader.clock() + 600
+        self.downloader.store.update(rec["id"], retryAt=at, attempts=1)
+        self.assertEqual(self.waiting(), {"reason": "retry", "retryAt": at})
+
+    def test_it_says_there_is_no_downloads_folder(self):
+        self.download({"portal": PORTAL, "id": "5"})
+        self.app.getSettings()["downloads movies folder"] = ""
+        self.assertEqual(self.waiting(), {"reason": "no_folder", "retryAt": None})
+
+    def test_only_a_queued_download_waits(self):
+        self.download({"portal": PORTAL, "id": "5"})
+        self.runQueue()
+        self.assertIsNone(self.waiting())
+
+
+class MigrationTest(DownloadTestCase):
+    def test_a_download_saved_before_sharing_belongs_to_the_account_that_asked(self):
+        self.downloader.store.add({
+            "id": "old1", "account": "viewer", "portal": PORTAL, "key": {"id": "5"}, "kind": "movie",
+            "adult": False, "title": "Heat", "names": {"name": "Heat", "year": 2020},
+            "play": {"cmd": "/media/5.mpg", "series": 0}, "status": "queued", "progress": 0,
+            "segments": None, "segmentsDone": 0, "bytes": 0, "file": None, "size": None, "error": None,
+            "attempts": 0, "retryAt": None, "created": 1234.0, "updated": 1234.0, "finished": None,
+        })
+        self.app.downloaderHolder["downloader"] = None  # STB-Proxy starts again
+        self.downloader = self.app.getDownloader()
+        self.downloader.start = lambda: None
+        self.assertEqual(self.downloader.get("old1")["accounts"], ["viewer"])
+        [item] = self.listed()["items"]
+        self.assertEqual((item["id"], item["createdAt"]), ("old1", 1234.0))
+        self.assertEqual(self.listed("other")["items"], [])
 
 
 class GivingWayTest(DownloadTestCase):

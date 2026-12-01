@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import tempfile
@@ -386,6 +387,111 @@ class GivingWayTest(DownloaderTestCase):
         self.runQueue()
         self.assertEqual(self.sessions[0].fetched, ["s0.ts", "s1.ts", "s2.ts"])
         self.assertEqual(len(self.remuxed[0][1]), 3 * 50)
+
+
+class SharingTest(DownloaderTestCase):
+    """A download belongs to every Account that asked for it (ADR 0008)."""
+
+    def ask(self, account):
+        return self.downloader.request(account, "p1", {"id": "5"}, "movie", "Heat", {"name": "Heat", "year": 1995},
+                                       {"cmd": "/media/5.mpg", "series": 0})
+
+    def test_each_account_that_asks_joins_it_once(self):
+        first, queued = self.ask("viewer")
+        self.assertEqual((first["account"], first["accounts"], first["askedAt"], queued),
+                         ("viewer", ["viewer"], {"viewer": self.now}, True))
+        self.now += 30
+        joined, queued = self.ask("other")
+        self.assertEqual((joined["id"], joined["account"], joined["accounts"], queued),
+                         (first["id"], "viewer", ["viewer", "other"], False))
+        self.assertEqual(joined["askedAt"], {"viewer": self.now - 30, "other": self.now})
+        self.now += 30
+        again, _ = self.ask("other")
+        self.assertEqual(again["askedAt"]["other"], self.now - 30)  # the first time counts
+        self.assertEqual(self.store.get(first["id"])["accounts"], ["viewer", "other"])
+
+    def test_leaving_cancels_only_once_nobody_is_left(self):
+        rec, _ = self.ask("viewer")
+        self.ask("other")
+        self.assertFalse(self.downloader.leave(rec["id"], "stranger"))
+        self.assertTrue(self.downloader.leave(rec["id"], "viewer"))
+        kept = self.store.get(rec["id"])
+        self.assertEqual((kept["accounts"], list(kept["askedAt"]), kept["account"]), (["other"], ["other"], "viewer"))
+        self.assertFalse(self.downloader.leave(rec["id"], "viewer"))  # not theirs any more
+        self.assertTrue(self.downloader.leave(rec["id"], "other"))
+        self.assertIsNone(self.store.get(rec["id"]))
+        self.assertFalse(self.downloader.leave("nope", "other"))
+
+    def test_leaving_a_running_download_stops_it_once_nobody_is_left(self):
+        gate = threading.Event()
+        session = FakeSession()
+        session.onSegment = lambda name: gate.wait(5)
+        self.nextSession = lambda: session
+        rec, _ = self.ask("viewer")
+        self.later()
+        self.downloader.tick()
+        job = self.downloader.running["p1"]
+        self.assertEqual(self.slots, [("p1", "mac1")])
+        self.downloader.leave(rec["id"], "viewer")
+        self.assertEqual(self.slots, [])  # its slot is free at once
+        gate.set()
+        job["thread"].join(5)
+        self.assertEqual(self.store.all(), [])
+
+    def test_a_finished_download_stays_when_everyone_leaves(self):
+        rec, _ = self.ask("viewer")
+        self.later()
+        self.runQueue()
+        self.assertTrue(self.downloader.leave(rec["id"], "viewer"))
+        done = self.store.get(rec["id"])
+        self.assertEqual((done["status"], done["accounts"]), ("done", []))
+        self.assertTrue(os.path.exists(done["file"]))
+        again, queued = self.ask("other")
+        self.assertEqual((again["id"], again["accounts"], queued), (rec["id"], ["other"], False))
+
+    def test_a_file_that_has_gone_is_downloaded_again_for_everyone_who_had_it(self):
+        rec, _ = self.ask("viewer")
+        self.ask("other")
+        self.later()
+        self.runQueue()
+        os.remove(self.store.get(rec["id"])["file"])
+        again, queued = self.ask("third")
+        self.assertNotEqual(again["id"], rec["id"])
+        self.assertEqual((again["account"], again["accounts"], queued), ("viewer", ["viewer", "other", "third"], True))
+
+    def test_a_download_saved_before_sharing_is_the_askers(self):
+        path = os.path.join(self.dir.name, "old.json")
+        with open(path, "w") as f:
+            json.dump({"downloads": [{"id": "a", "account": "viewer", "created": 1.0},
+                                     {"id": "b", "account": None, "created": 2.0}]}, f)
+        store = downloads.DownloadStore(path, LOG)
+        self.assertEqual([(d["accounts"], d["askedAt"]) for d in store.all()], [(["viewer"], {}), ([], {})])
+
+
+class WaitingTest(DownloaderTestCase):
+    """Why a queued download hasn't started: never whose or what."""
+
+    def test_the_reasons(self):
+        rec = self.movie()
+        self.assertEqual(self.downloader.waiting(rec), {"reason": "turn", "retryAt": None})  # just started
+        self.streaming.add("p1")
+        self.assertEqual(self.downloader.waiting(rec), {"reason": "watching", "retryAt": None})
+        self.streaming.clear()
+        self.downloader.yieldPortal("p1")  # someone watched a moment ago
+        self.assertEqual(self.downloader.waiting(rec), {"reason": "watching", "retryAt": None})
+        self.later()
+        self.assertEqual(self.downloader.waiting(rec), {"reason": "turn", "retryAt": None})
+        rec = self.store.update(rec["id"], retryAt=self.now + 240, attempts=2)
+        self.assertEqual(self.downloader.waiting(rec), {"reason": "retry", "retryAt": self.now + 240})
+        self.later(240)
+        self.assertEqual(self.downloader.waiting(rec)["reason"], "turn")
+        self.folder = ""
+        self.assertEqual(self.downloader.waiting(rec), {"reason": "no_folder", "retryAt": None})
+
+    def test_only_queued_downloads_wait(self):
+        rec = self.movie()
+        for status in ("downloading", "done", "failed"):
+            self.assertIsNone(self.downloader.waiting(dict(rec, status=status)), status)
 
 
 class PlaylistTest(unittest.TestCase):
