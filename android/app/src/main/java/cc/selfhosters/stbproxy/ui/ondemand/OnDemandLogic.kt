@@ -240,3 +240,60 @@ private fun since(lastRefresh: Long?, now: Long): String {
         else -> "an hour"
     }
 }
+
+// ---- the All view: a hero and shelves, like Home ----
+
+/** Titles asked for per shelf. */
+const val SHELF_SIZE = 20
+
+const val CONTINUE_SHELF = "continue"
+const val RECENT_SHELF = "recent"
+
+enum class ShelfKind { CONTINUE, RECENT, CATEGORY }
+
+/**
+ * One shelf of the All view: Continue watching (the items already loaded), Recently added
+ * (every title, newest first) or one category ([category]).
+ */
+data class OnDemandShelf(val key: String, val title: String, val kind: ShelfKind, val category: String? = null)
+
+/** A shelf's titles as fetched; [items] is null until they arrive (or after [failed]). */
+data class ShelfLoad(val items: List<OnDemandItem>? = null, val failed: Boolean = false)
+
+/**
+ * The All view's shelves, as the web lays them out: Continue watching (when there is
+ * any), Recently added, then a shelf per category in the server's order.
+ */
+fun onDemandShelves(hasContinue: Boolean, categories: List<OnDemandCategory>): List<OnDemandShelf> = buildList {
+    if (hasContinue) add(OnDemandShelf(CONTINUE_SHELF, "Continue watching", ShelfKind.CONTINUE))
+    add(OnDemandShelf(RECENT_SHELF, "Recently added", ShelfKind.RECENT))
+    categories.forEach { add(OnDemandShelf("category:${it.id}", it.name, ShelfKind.CATEGORY, it.id)) }
+}
+
+/** The All view's hero: the newest title that has a poster (Recently added's first such). */
+fun heroTitle(recent: List<OnDemandItem>): OnDemandItem? = recent.firstOrNull { !it.poster.isNullOrBlank() }
+
+/**
+ * The All view (hero and shelves) shows until a search, a category's See all or
+ * Recently added's See all opens the title grid instead.
+ */
+fun showsShelves(selected: String, query: ListQuery, allGrid: Boolean): Boolean =
+    selected == ALL_ID && query.q == null && !allGrid
+
+/** The title grid's heading: "Search", "All titles" or the category's name. */
+fun gridTitle(query: ListQuery, categoryName: String): String = when {
+    query.q != null -> "Search"
+    query.category == null -> "All titles"
+    else -> categoryName
+}
+
+/**
+ * What one tap on a Continue watching card plays: a Movie from its Resume point, a
+ * Series' Up next Episode (from where it stopped). Null when only the title page knows
+ * (a Series with no Up next yet).
+ */
+fun quickPlayChoice(item: OnDemandItem): PlayChoice? = playButtons(item, null, null).primary.choice
+
+/** The hero's Play button text: the title's own ("Resume from 12:34", "Play S2 E3"), without the ▶. */
+fun heroPlayLabel(buttons: PlayButtons?): String =
+    buttons?.primary?.label?.removePrefix("▶")?.trim()?.ifEmpty { null } ?: "Play"

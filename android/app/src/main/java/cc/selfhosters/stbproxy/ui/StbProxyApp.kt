@@ -354,6 +354,7 @@ private fun AppNavHost(
                 onOpenLive = { navController.navigateTop(Routes.PICKER) },
                 onOpenTitle = { item -> navController.navigate(Routes.onDemandItem(item.portal, item.id, "Home")) },
                 onOpenOnDemand = { navController.navigateTop(Routes.ON_DEMAND) },
+                onPlayTitle = { navController.navigate(Routes.onDemandPlayer(it)) },
             )
         }
         composable(Routes.PICKER) {
@@ -372,6 +373,7 @@ private fun AppNavHost(
                     navController.navigate(route)
                 },
                 onOpenGuide = { navController.navigateTop(Routes.GUIDE) },
+                onOpenMultiview = { navController.navigate(Routes.MULTIVIEW) { launchSingleTop = true } },
             )
         }
         composable(

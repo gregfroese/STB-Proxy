@@ -77,6 +77,18 @@ import cc.selfhosters.stbproxy.ui.common.nowFraction
 import cc.selfhosters.stbproxy.ui.common.rememberRemovalFocus
 import cc.selfhosters.stbproxy.ui.common.removedFromRecentText
 import cc.selfhosters.stbproxy.ui.ondemand.ContinueRemoveDialog
+import cc.selfhosters.stbproxy.ui.ondemand.OnDemandPlayStart
+import cc.selfhosters.stbproxy.ui.common.BrowseRequests
+import cc.selfhosters.stbproxy.ui.common.LiveRequest
+import cc.selfhosters.stbproxy.ui.common.NoticeBanner
+import cc.selfhosters.stbproxy.ui.common.OnDemandRequest
+import cc.selfhosters.stbproxy.ui.common.backReturnsToTop
+import cc.selfhosters.stbproxy.ui.common.failedPortalsNotice
+import cc.selfhosters.stbproxy.ui.common.posterArtHeight
+import cc.selfhosters.stbproxy.ui.common.showTileArtHeight
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import cc.selfhosters.stbproxy.ui.ondemand.itemKey
 import cc.selfhosters.stbproxy.ui.ondemand.continueSubtitle
 import cc.selfhosters.stbproxy.ui.ondemand.factsLine
@@ -91,8 +103,10 @@ import java.time.Instant
 /**
  * The landing screen: a featured live programme up top, then rows — Continue
  * watching, favourites on now, recent channels, new On Demand, and on now per Block.
- * Rows with nothing to show are left out. A long press (holding OK on a remote) on a
- * Continue watching card offers "Remove…"; on a recent channel it leaves Recent at once.
+ * Rows with nothing to show are left out. A Continue watching card plays at once
+ * ([onPlayTitle]); a long press (holding OK on a remote) offers Details and "Remove…".
+ * On a recent channel a long press leaves Recent at once. Each "See all" opens Live TV
+ * or On Demand on what its row is a taste of. On TV, Back first returns to the hero.
  */
 @Composable
 fun HomeScreen(
@@ -101,6 +115,7 @@ fun HomeScreen(
     onOpenLive: () -> Unit,
     onOpenTitle: (OnDemandItem) -> Unit,
     onOpenOnDemand: () -> Unit,
+    onPlayTitle: (OnDemandPlayStart) -> Unit,
     viewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(
             LocalAppContainer.current.apiClient,
@@ -128,6 +143,11 @@ fun HomeScreen(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(viewModel, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.keepFresh() }
+    }
+    val playTitle by rememberUpdatedState(onPlayTitle)
+    LaunchedEffect(viewModel) { viewModel.quick.starts.collect { playTitle(it) } }
+    LaunchedEffect(viewModel) {
+        viewModel.quick.errors.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
 
     if (state.loading && state.channels.isEmpty()) {
@@ -170,6 +190,7 @@ fun HomeScreen(
                 }
             },
             onDismiss = { removing = null },
+            onDetails = { onOpenTitle(item) },
         )
     }
     fun removeRecent(channel: Channel) {
@@ -180,7 +201,42 @@ fun HomeScreen(
     var seeded by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    var heroFocused by remember { mutableStateOf(false) }
+    // "See all": the screen it opens picks the request up (see BrowseRequests).
+    fun openLive(request: LiveRequest) {
+        BrowseRequests.live.value = request
+        onOpenLive()
+    }
+    fun openRecentlyAdded() {
+        BrowseRequests.onDemand.value = OnDemandRequest.RecentlyAdded
+        onOpenOnDemand()
+    }
+    val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
+    // TV Back: first up to the hero (from anywhere down the rows); from the hero, leave.
+    BackHandler(enabled = isTv && backReturnsToTop(featured != null, atTop, heroFocused)) {
+        scope.launch {
+            // The hero may be scrolled away (not composed): bring it back, then focus it.
+            listState.scrollToItem(0)
+            for (attempt in 0 until 20) {
+                runCatching { heroFocus.requestFocus() }
+                if (heroFocused) break
+                delay(50)
+            }
+            // Focusing scrolls the button into view; put the whole hero back on screen.
+            delay(300)
+            listState.scrollToItem(0)
+        }
+    }
+    // The Continue watching card last played: Back from the player lands on it again (TV).
+    var played by rememberSaveable { mutableStateOf<String?>(null) }
     if (isTv) {
+        LaunchedEffect(Unit) {
+            val key = played?.takeIf { seeded } ?: return@LaunchedEffect
+            for (attempt in 0 until 20) {
+                if (continueRemoval.focus(key)) break
+                delay(50)
+            }
+        }
         LaunchedEffect(featured != null) {
             if (featured != null && !seeded) {
                 runCatching { heroFocus.requestFocus() }
@@ -200,6 +256,7 @@ fun HomeScreen(
     ) {
         item(key = "hero") {
             if (featured != null) {
+                Box(Modifier.onFocusChanged { heroFocused = it.hasFocus }) {
                 LiveHero(
                     channel = featured,
                     nowNext = nn(featured),
@@ -210,6 +267,7 @@ fun HomeScreen(
                     // Keep the whole hero in view while its buttons have focus.
                     onFocused = { scope.launch { listState.animateScrollToItem(0) } },
                 )
+                }
             } else {
                 Text(
                     "Home",
@@ -217,6 +275,9 @@ fun HomeScreen(
                     modifier = Modifier.statusBarsPadding().padding(start = designSizes().gutter, top = 24.dp),
                 )
             }
+        }
+        failedPortalsNotice(state.failedPortals)?.let { notice ->
+            item(key = "notice") { NoticeBanner(notice) }
         }
         if (state.continueWatching.isNotEmpty()) {
             item(key = "continue") {
@@ -226,7 +287,11 @@ fun HomeScreen(
                             item = item,
                             subtitle = continueSubtitle(item),
                             progress = rowProgress(item),
-                            onClick = { onOpenTitle(item) },
+                            // One tap plays from where you are; the title page is in the long press.
+                            onClick = {
+                                played = itemKey(item)
+                                if (!viewModel.quick.play(item)) onOpenTitle(item)
+                            },
                             onLongClick = { removing = item },
                             modifier = Modifier.focusRequester(continueRemoval.requesterFor(itemKey(item))),
                         )
@@ -236,7 +301,7 @@ fun HomeScreen(
         }
         if (favourites.isNotEmpty()) {
             item(key = "favs") {
-                Shelf("On now · Your favourites", onSeeAll = onOpenLive) {
+                Shelf("On now · Your favourites", onSeeAll = { openLive(LiveRequest.Favourites) }, seeAllHeight = showTileArtHeight()) {
                     items(favourites, key = { rowKey(it) }) { c ->
                         ShowTile(c, nn(c), onClick = { onPlayChannel(c, homeLaunchBlock(c)) }, now = now)
                     }
@@ -260,7 +325,7 @@ fun HomeScreen(
         }
         if (movies.isNotEmpty()) {
             item(key = "movies") {
-                Shelf("Recently added movies", onSeeAll = onOpenOnDemand) {
+                Shelf("Recently added movies", onSeeAll = ::openRecentlyAdded, seeAllHeight = posterArtHeight()) {
                     items(movies, key = { "${it.portal}:${it.id}" }) { item ->
                         PosterCard(item, onClick = { onOpenTitle(item) }, progress = rowProgress(item), facts = factsLine(item))
                     }
@@ -269,7 +334,7 @@ fun HomeScreen(
         }
         if (series.isNotEmpty()) {
             item(key = "series") {
-                Shelf("Series", onSeeAll = onOpenOnDemand) {
+                Shelf("Series", onSeeAll = ::openRecentlyAdded, seeAllHeight = posterArtHeight()) {
                     items(series, key = { "${it.portal}:${it.id}" }) { item ->
                         PosterCard(item, onClick = { onOpenTitle(item) }, progress = rowProgress(item), facts = factsLine(item))
                     }
@@ -278,7 +343,7 @@ fun HomeScreen(
         }
         byBlock.forEach { (block, channels) ->
             item(key = "block:$block") {
-                Shelf("On now · $block", onSeeAll = onOpenLive) {
+                Shelf("On now · $block", onSeeAll = { openLive(LiveRequest.Block(block)) }, seeAllHeight = showTileArtHeight()) {
                     items(channels, key = { rowKey(it) }) { c ->
                         ShowTile(c, nn(c), onClick = { onPlayChannel(c, block) }, now = now)
                     }

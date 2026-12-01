@@ -55,6 +55,8 @@ fun ContinueRemoveDialog(
     item: OnDemandItem,
     onRemove: suspend (RemoveAction) -> Unit,
     onDismiss: () -> Unit,
+    /** Given, "Details" heads the choices (a card's tap plays, so its page is here). */
+    onDetails: (() -> Unit)? = null,
 ) {
     RemoveTitleDialog(
         item = item,
@@ -62,6 +64,7 @@ fun ContinueRemoveDialog(
         palette = pickerPalette(),
         onRemove = onRemove,
         onDismiss = onDismiss,
+        onDetails = onDetails,
     )
 }
 
@@ -77,6 +80,7 @@ internal fun RemoveTitleDialog(
     palette: PickerPalette,
     onRemove: suspend (RemoveAction) -> Unit,
     onDismiss: () -> Unit,
+    onDetails: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -93,6 +97,19 @@ internal fun RemoveTitleDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Label(item.name, palette.onSurface, 17.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+            if (onDetails != null) {
+                OutlinedButton(
+                    onClick = {
+                        if (busy) return@OutlinedButton
+                        onDismiss()
+                        onDetails()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(first)
+                        .focusRing(),
+                ) { Text("Details") }
+            }
             actions.forEachIndexed { index, action ->
                 val clear = action == RemoveAction.CLEAR_HISTORY
                 Button(
@@ -120,7 +137,7 @@ internal fun RemoveTitleDialog(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
+                        .then(if (index == 0 && onDetails == null) Modifier.focusRequester(first) else Modifier)
                         .focusRing(),
                 ) { Text(removeActionLabel(action)) }
                 Label(removeActionHint(action, item.isSeries), palette.muted, 12.sp)

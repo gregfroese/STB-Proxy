@@ -1,9 +1,16 @@
 package cc.selfhosters.stbproxy.ui.ondemand
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.FocusRequester
+import kotlinx.coroutines.flow.distinctUntilChanged
 import cc.selfhosters.stbproxy.ui.common.designSizes
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.theme.Tokens
@@ -272,3 +279,43 @@ internal fun OnDemandDetail.asItem(): OnDemandItem = OnDemandItem(
     progress = progress,
     upNext = upNext,
 )
+
+/** A phone title list with infinite scroll: the next page loads as the end comes into view. */
+@Composable
+internal fun PhoneTitleList(
+    list: TitleListState,
+    emptyText: String,
+    palette: PickerPalette,
+    onRowVisible: (Int) -> Unit,
+    onRetry: () -> Unit,
+    onOpen: (OnDemandItem) -> Unit,
+) {
+    when {
+        list.total == null && list.error == null -> Centered { CircularProgressIndicator() }
+        list.total == 0 -> Centered { Label(emptyText, palette.muted, 14.sp) }
+        else -> {
+            val listState = rememberLazyListState()
+            LaunchedEffect(listState) {
+                snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                    .distinctUntilChanged()
+                    .collect(onRowVisible)
+            }
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(list.items, key = ::itemKey) { item ->
+                    TitleRow(
+                        item = item,
+                        palette = palette,
+                        continueRow = false,
+                        selected = false,
+                        onClick = { onOpen(item) },
+                    )
+                }
+                item(key = "__footer__") { ListFooter(list, palette, onRetry) }
+            }
+        }
+    }
+}

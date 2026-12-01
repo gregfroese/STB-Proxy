@@ -17,6 +17,7 @@ import cc.selfhosters.stbproxy.data.epg.olderThan
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.network.ApiClient
+import cc.selfhosters.stbproxy.ui.ondemand.QuickPlayer
 import cc.selfhosters.stbproxy.data.network.ApiException
 import cc.selfhosters.stbproxy.ui.ondemand.RemoveAction
 import cc.selfhosters.stbproxy.ui.ondemand.removeTitle
@@ -41,6 +42,8 @@ data class HomeUiState(
     val onDemand: Boolean = false,
     val continueWatching: List<OnDemandItem> = emptyList(),
     val recentlyAdded: List<OnDemandItem> = emptyList(),
+    /** Portals (their names) that didn't answer for the lineup: their channels are missing. */
+    val failedPortals: List<String> = emptyList(),
 )
 
 /**
@@ -58,6 +61,9 @@ class HomeViewModel(
 
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    /** Continue watching's one tap: plays from where the viewer is. */
+    val quick = QuickPlayer(apiClient, viewModelScope, session::reportUnauthorized)
 
     private var lineupFetchedAt: Instant? = null
     private var guideFetchedAt: Instant? = null
@@ -90,6 +96,7 @@ class HomeViewModel(
                         blocks = lineup.blocks,
                         channels = lineup.channels,
                         onDemand = lineup.onDemand,
+                        failedPortals = lineup.failedPortals,
                     )
                 }
                 if (lineup.onDemand) refreshOnDemand()

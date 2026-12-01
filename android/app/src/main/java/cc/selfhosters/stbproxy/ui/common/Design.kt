@@ -311,26 +311,70 @@ fun ShelfHeader(title: String, modifier: Modifier = Modifier, onSeeAll: (() -> U
     }
 }
 
-/** A titled horizontal shelf of cards. */
+/**
+ * A titled horizontal shelf of cards. A phone shows [onSeeAll] as "See all ›" in the
+ * header; a TV (where the header can't take focus) as a last card [seeAllHeight] tall,
+ * the height of the row's artwork.
+ */
 @Composable
 fun Shelf(
     title: String,
     modifier: Modifier = Modifier,
     onSeeAll: (() -> Unit)? = null,
     state: LazyListState = rememberLazyListState(),
+    seeAllHeight: Dp? = null,
+    /** Lets the screen put TV focus back on the See all card. */
+    seeAllFocus: FocusRequester? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val sizes = designSizes()
+    val seeAllCard = onSeeAll.takeIf { isTvDevice() && seeAllHeight != null }
     Column(modifier = modifier.fillMaxWidth()) {
         ShelfHeader(title, onSeeAll = onSeeAll)
         LazyRow(
             state = state,
             contentPadding = PaddingValues(horizontal = sizes.gutter, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(sizes.rowGap),
-            content = content,
-        )
+        ) {
+            content()
+            if (seeAllCard != null && seeAllHeight != null) {
+                item(key = "__see_all__") {
+                    SeeAllCard(
+                        seeAllCard,
+                        seeAllHeight,
+                        if (seeAllFocus != null) Modifier.focusRequester(seeAllFocus) else Modifier,
+                    )
+                }
+            }
+        }
     }
 }
+
+/** A TV shelf's last card: "See all ›", opening everything the row is a taste of. */
+@Composable
+fun SeeAllCard(onClick: () -> Unit, height: Dp, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier
+            .width(maxOf(height * 0.75f, 120.dp))
+            .height(height)
+            .focusLift(shape)
+            .clip(shape)
+            .background(Tokens.Surface2)
+            .clickable(onClickLabel = "See all", onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("See all ›", color = Tokens.Text1, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** The height of a [PosterCard]'s artwork, for its shelf's [SeeAllCard]. */
+@Composable
+fun posterArtHeight(): Dp = designSizes().posterWidth * 1.5f
+
+/** The height of a [ShowTile]'s artwork, for its shelf's [SeeAllCard]. */
+@Composable
+fun showTileArtHeight(): Dp = designSizes().liveWidth * 9f / 16f
 
 /** A filter/category chip: grey, white when selected. */
 @Composable

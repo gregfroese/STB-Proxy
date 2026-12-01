@@ -84,7 +84,7 @@ enum class Destination(val route: String, @StringRes val label: Int, val icon: I
 
 /**
  * The destinations the nav shows: On Demand only when the lineup offers it (ADR 0004).
- * The phone bar leaves Multiview out (it opens from Home and the player); the TV rail has it.
+ * The phone bar leaves Multiview out (Live TV's header and the player open it); the TV rail has it.
  */
 fun visibleDestinations(onDemand: Boolean, tv: Boolean): List<Destination> =
     Destination.entries.filter {
@@ -96,7 +96,7 @@ fun leavesOnDemand(route: String?, onDemand: Boolean): Boolean =
     !onDemand && route != null && Routes.isOnDemand(route)
 
 /**
- * The TV nav rail, for screens that send focus to it (Back from On Demand's panes).
+ * The TV nav rail, for screens that send focus to it (Back from Live TV's and On Demand's rows).
  * Requesting focus lands on the current destination. Null on phones.
  */
 val LocalNavRail = staticCompositionLocalOf<FocusRequester?> { null }

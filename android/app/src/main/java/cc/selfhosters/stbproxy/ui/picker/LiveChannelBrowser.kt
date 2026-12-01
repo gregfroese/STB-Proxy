@@ -59,6 +59,7 @@ import cc.selfhosters.stbproxy.ui.common.RoundIconButton
 import cc.selfhosters.stbproxy.ui.common.Shelf
 import cc.selfhosters.stbproxy.ui.common.ShowTile
 import cc.selfhosters.stbproxy.ui.common.designSizes
+import cc.selfhosters.stbproxy.ui.common.showTileArtHeight
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.common.showPortalFilter
 import cc.selfhosters.stbproxy.ui.theme.Tokens
@@ -93,6 +94,8 @@ internal fun LiveChannelFilters(
     palette: PickerPalette,
     recentChip: FocusRequester = remember { FocusRequester() },
     onClearRecent: (() -> Unit)? = null,
+    /** False under Live TV's All view: each group has its row there, with See all. */
+    showGroups: Boolean = true,
 ) {
     val isTv = isTvDevice()
     if (!isTv) {
@@ -116,7 +119,7 @@ internal fun LiveChannelFilters(
         portal = view.portal,
         onPortal = onPortal,
     )
-    if (!view.showingRecent) {
+    if (!view.showingRecent && showGroups) {
         PhoneBlockChips(
             rail = view.rail,
             activeBlock = view.activeGroup,
@@ -214,6 +217,8 @@ internal fun LazyGridScope.liveChannelItems(
     focus: LiveFocusTarget,
     shelfTile: @Composable (shelf: LiveShelf, channel: Channel, focusHere: Boolean) -> Unit,
     gridTile: @Composable (channel: Channel, focusHere: Boolean) -> Unit,
+    /** TV: the row whose See all card focus returns to (Back from its grid), with the requester. */
+    seeAllReturn: Pair<String, FocusRequester>? = null,
 ) {
     when {
         view.showAll && view.shelves.isEmpty() -> item(key = "__empty__", span = { GridItemSpan(maxLineSpan) }) {
@@ -227,11 +232,22 @@ internal fun LazyGridScope.liveChannelItems(
             val rowState = rememberLazyListState(
                 initialFirstVisibleItemIndex = if (i == focus.shelf) (focus.index - 1).coerceAtLeast(0) else 0,
             )
+            val seeAllFocus = seeAllReturn?.takeIf { it.first == shelf.group }?.second
+            if (seeAllFocus != null) {
+                // See all sits after the channels: bring it in so focus can land on it.
+                LaunchedEffect(Unit) {
+                    if (rowState.layoutInfo.visibleItemsInfo.none { it.index == shelf.channels.size }) {
+                        rowState.scrollToItem((shelf.channels.size - 2).coerceAtLeast(0))
+                    }
+                }
+            }
             Shelf(
-                title = "${shelf.title}  ·  ${shelf.channels.size}",
+                title = shelf.title,
                 modifier = Modifier.bleed(gutter).padding(top = 14.dp),
                 onSeeAll = shelf.group?.let { group -> { onSeeAll(group) } },
                 state = rowState,
+                seeAllHeight = showTileArtHeight(),
+                seeAllFocus = seeAllFocus,
             ) {
                 lazyItemsIndexed(shelf.channels, key = { _, c -> rowKey(c) }) { j, c ->
                     shelfTile(shelf, c, i == focus.shelf && j == focus.index)
