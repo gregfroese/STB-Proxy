@@ -23,11 +23,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.StbProxy">
 
+        <!-- Picture-in-picture (phones): the configChanges keep the activity, and so the
+             playing stream, alive as it shrinks into the small window and back. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:exported="true"
             android:label="@string/app_name"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Theme.StbProxy">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
