@@ -21,3 +21,14 @@ export function marqueeTiming(overflow: number): MarqueeTiming | null {
   const seconds = Math.max(3, Math.round((distance / SPEED + PAUSE) * 10) / 10);
   return { distance, seconds };
 }
+
+/** Seconds between neighbouring cards' start times, so a row doesn't scroll in lockstep. */
+const STAGGER = 0.6;
+/** The stagger repeats after this many cards. */
+const STAGGER_STEPS = 4;
+
+/** Seconds a card waits before its title starts scrolling on its own, by its place in a row. */
+export function marqueeDelay(index: number): number {
+  if (!Number.isFinite(index) || index < 0) return 0;
+  return Math.round((Math.floor(index) % STAGGER_STEPS) * STAGGER * 10) / 10;
+}

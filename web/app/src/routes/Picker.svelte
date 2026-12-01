@@ -9,8 +9,8 @@
   import AppShell from "../components/AppShell.svelte";
   import EpisodeLine from "../components/EpisodeLine.svelte";
   import Icon from "../components/Icon.svelte";
-  import LiveCard from "../components/LiveCard.svelte";
   import Logo from "../components/Logo.svelte";
+  import LogoCard from "../components/LogoCard.svelte";
   import PortalFilter from "../components/PortalFilter.svelte";
   import PortalTag from "../components/PortalTag.svelte";
   import Shelf from "../components/Shelf.svelte";
@@ -382,26 +382,26 @@
   {/if}
 
   {#if $lineupLoading && !$lineup}
-    <div class="cardgrid">
-      {#each [0, 1, 2, 3, 4, 5, 6, 7] as index (index)}<div class="livecard">
+    <div class="postergrid">
+      {#each [0, 1, 2, 3, 4, 5, 6, 7] as index (index)}<div class="logocard">
           <div class="art skeleton"></div>
         </div>{/each}
     </div>
   {:else if channels.length === 0 && !$lineupError}
-    <div class="cardgrid">
+    <div class="postergrid">
       <div class="empty">
         {onPortal ? `No channels on ${onPortal}.` : "This account has no channels."}
       </div>
     </div>
   {:else if gridView}
-    <div class="cardgrid">
+    <div class="postergrid">
       {#if visible.length === 0}
         <div class="empty">
           {searching ? `No channels match “${query.trim()}”` : "No channels here."}
         </div>
       {:else}
-        {#each visible as channel (channelKey(channel))}
-          <LiveCard {channel} onpick={pick} />
+        {#each visible as channel, index (channelKey(channel))}
+          <LogoCard {channel} {index} onpick={pick} />
         {/each}
       {/if}
     </div>
@@ -409,9 +409,10 @@
     <div class="rows" style="padding-top:28px">
       {#each shelves as shelf (shelf.key)}
         <Shelf title={shelf.title} count={shelf.channels.length} onseeall={() => open(shelf.key)}>
-          {#each shelf.channels.slice(0, SHELF_CARDS) as channel (channelKey(channel))}
-            <LiveCard
+          {#each shelf.channels.slice(0, SHELF_CARDS) as channel, index (channelKey(channel))}
+            <LogoCard
               {channel}
+              {index}
               onpick={() =>
                 shelf.key === FAVOURITES_GROUP
                   ? playInList(channel, favourites, withPortal("Favourites"))
