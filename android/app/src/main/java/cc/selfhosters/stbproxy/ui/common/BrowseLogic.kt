@@ -41,8 +41,14 @@ sealed interface LiveRequest {
 
 /** What a Home "See all" asks On Demand to open. */
 sealed interface OnDemandRequest {
-    /** Every title, newest first (the server can't keep to Movies or Series). */
+    /** Every title, in the Filter's sort (newest first unless changed). */
     data object RecentlyAdded : OnDemandRequest
+
+    /** The Movies tab. */
+    data object Movies : OnDemandRequest
+
+    /** The Series tab. */
+    data object Series : OnDemandRequest
 
     /** One category's titles (a title page's category chip, on TV). */
     data class Category(val id: String) : OnDemandRequest

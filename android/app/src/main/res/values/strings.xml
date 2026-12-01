@@ -11,6 +11,7 @@
     <string name="nav_on_demand">On Demand</string>
     <string name="nav_downloads">Downloads</string>
     <string name="nav_settings">Settings</string>
+    <string name="nav_search">Search</string>
     <string name="back">Back</string>
     <string name="picker_title">Live TV</string>
     <string name="player_title">Player</string>

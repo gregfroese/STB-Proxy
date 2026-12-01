@@ -4365,7 +4365,7 @@ def onDemandListItem(item, portals):
 @onDemandAuthorise
 def apiOnDemandItems():
     """Browse and search the merged catalogue of the enabled portals, a page at a time;
-    `?portal=` keeps to one of them."""
+    `?portal=` keeps to one of them, `?kind=movie|series` to Movies or Series."""
     portals = enabledOnDemandPortals()
     try:
         offset = int(request.args.get("offset", 0))
@@ -4380,9 +4380,12 @@ def apiOnDemandItems():
     q = request.args.get("q")
     if q is not None and len(q.strip()) < 2:
         return onDemandError(400, "bad_request", "Search for at least 2 characters")
+    kind = request.args.get("kind") or None
+    if kind is not None and kind not in ondemand.KINDS:
+        return onDemandError(400, "bad_request", "kind must be one of " + ", ".join(ondemand.KINDS))
     total, items = onDemandIndex().items(
         list(chosenOnDemandPortals(portals)), category=request.args.get("category") or None, q=q, sort=sort, offset=offset, limit=limit,
-        visible=viewerOnDemand().filter)
+        visible=viewerOnDemand().filter, kind=kind)
     return flask.jsonify({
         "items": [onDemandListItem(item, portals) for item in withOnDemandProgress(items)],
         "total": total, "offset": offset, "limit": limit,

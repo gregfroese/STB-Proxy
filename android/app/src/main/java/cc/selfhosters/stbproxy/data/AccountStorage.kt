@@ -49,6 +49,10 @@ interface AccountStorage {
     /** The players' remembered audio or subtitle choice ([kind] `audio` / `subtitles`), as encoded. */
     fun readTrackPreference(kind: String): String? = null
     fun writeTrackPreference(kind: String, encoded: String?) {}
+
+    /** One Account's recent searches on this device, as [encodeRecentSearches] writes them. */
+    fun readRecentSearches(account: String): String? = null
+    fun writeRecentSearches(account: String, encoded: String?) {}
 }
 
 /**
@@ -161,6 +165,16 @@ class AndroidAccountStorage(context: Context) : AccountStorage {
             if (encoded.isNullOrEmpty()) remove(trackKey(kind)) else putString(trackKey(kind), encoded)
         }.apply()
     }
+
+    override fun readRecentSearches(account: String): String? = prefs.getString(searchesKey(account), null)
+
+    override fun writeRecentSearches(account: String, encoded: String?) {
+        prefs.edit().apply {
+            if (encoded.isNullOrEmpty()) remove(searchesKey(account)) else putString(searchesKey(account), encoded)
+        }.apply()
+    }
+
+    private fun searchesKey(account: String): String = "recent_searches:$account"
 
     private fun trackKey(kind: String): String = "track_pref:$kind"
 

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import cc.selfhosters.stbproxy.ui.common.HeaderIcon
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
@@ -118,6 +120,8 @@ fun HomeScreen(
     onOpenTitle: (OnDemandItem) -> Unit,
     onOpenOnDemand: () -> Unit,
     onPlayTitle: (OnDemandPlayStart) -> Unit,
+    /** Phone: Home's gear opens Settings (null on TV, whose rail has it). */
+    onOpenSettings: (() -> Unit)? = null,
     viewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(
             LocalAppContainer.current.apiClient,
@@ -209,8 +213,8 @@ fun HomeScreen(
         BrowseRequests.live.value = request
         onOpenLive()
     }
-    fun openRecentlyAdded() {
-        BrowseRequests.onDemand.value = OnDemandRequest.RecentlyAdded
+    fun openOnDemand(request: OnDemandRequest) {
+        BrowseRequests.onDemand.value = request
         onOpenOnDemand()
     }
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
@@ -270,13 +274,21 @@ fun HomeScreen(
                     // Keep the whole hero in view while its buttons have focus.
                     onFocused = { scope.launch { listState.animateScrollToItem(0) } },
                 )
+                // Phone: Settings is Home's gear (the bottom bar has no room for it).
+                if (onOpenSettings != null) {
+                    Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 4.dp, end = 6.dp)) {
+                        HeaderIcon(Icons.Filled.Settings, "Settings", onOpenSettings)
+                    }
+                }
                 }
             } else {
-                Text(
-                    "Home",
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.statusBarsPadding().padding(start = designSizes().gutter, top = 24.dp),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(start = designSizes().gutter, top = 24.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Home", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                    if (onOpenSettings != null) HeaderIcon(Icons.Filled.Settings, "Settings", onOpenSettings)
+                }
             }
         }
         failedPortalsNotice(state.failedPortals)?.let { notice ->
@@ -331,7 +343,7 @@ fun HomeScreen(
         }
         if (movies.isNotEmpty()) {
             item(key = "movies") {
-                Shelf("Recently added movies", onSeeAll = ::openRecentlyAdded, seeAllHeight = posterArtHeight()) {
+                Shelf("Recently added movies", onSeeAll = { openOnDemand(OnDemandRequest.Movies) }, seeAllHeight = posterArtHeight()) {
                     items(movies, key = { "${it.portal}:${it.id}" }) { item ->
                         PosterCard(item, onClick = { onOpenTitle(item) }, progress = rowProgress(item), facts = factsLine(item))
                     }
@@ -340,7 +352,7 @@ fun HomeScreen(
         }
         if (series.isNotEmpty()) {
             item(key = "series") {
-                Shelf("Series", onSeeAll = ::openRecentlyAdded, seeAllHeight = posterArtHeight()) {
+                Shelf("Series", onSeeAll = { openOnDemand(OnDemandRequest.Series) }, seeAllHeight = posterArtHeight()) {
                     items(series, key = { "${it.portal}:${it.id}" }) { item ->
                         PosterCard(item, onClick = { onOpenTitle(item) }, progress = rowProgress(item), facts = factsLine(item))
                     }

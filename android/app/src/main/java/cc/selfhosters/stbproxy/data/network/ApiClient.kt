@@ -227,7 +227,7 @@ class ApiClient(
     /**
      * One page of browse or search. A null [category] is All; [q] ranks by relevance,
      * and [sort] (`added`, `name`, `year`, `rating`) is sent only when chosen; a [portal]
-     * keeps to that portal's titles.
+     * keeps to that portal's titles, a [kind] (`movie`, `series`) to Movies or Series.
      */
     suspend fun fetchOnDemandItems(
         category: String?,
@@ -236,9 +236,11 @@ class ApiClient(
         offset: Int,
         limit: Int,
         portal: String? = null,
+        kind: String? = null,
     ): OnDemandPage = withContext(Dispatchers.IO) {
         val url = onDemandUrl("items").newBuilder().apply {
             if (!portal.isNullOrEmpty()) addQueryParameter("portal", portal)
+            if (!kind.isNullOrEmpty()) addQueryParameter("kind", kind)
             if (!category.isNullOrEmpty()) addQueryParameter("category", category)
             if (!q.isNullOrEmpty()) addQueryParameter("q", q)
             if (!sort.isNullOrEmpty()) addQueryParameter("sort", sort)

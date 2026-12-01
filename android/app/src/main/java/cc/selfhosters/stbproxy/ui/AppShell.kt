@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +78,7 @@ enum class Destination(val route: String, @StringRes val label: Int, val icon: I
     DOWNLOADS(Routes.DOWNLOADS, R.string.nav_downloads, DownloadIcon),
     MULTIVIEW(Routes.MULTIVIEW, R.string.nav_multiview, MultiviewIcon),
     SETTINGS(Routes.SETTINGS, R.string.nav_settings, Icons.Filled.Settings),
+    SEARCH(Routes.SEARCH, R.string.nav_search, Icons.Filled.Search),
     ;
 
     companion object {
@@ -88,15 +90,24 @@ enum class Destination(val route: String, @StringRes val label: Int, val icon: I
 /**
  * The destinations the nav shows: On Demand only when the lineup offers it (ADR 0004),
  * Downloads only when [downloads] (see [cc.selfhosters.stbproxy.data.showDownloads]).
- * The phone bar leaves Multiview out (Live TV's header and the player open it) and
- * Downloads (On Demand's header opens it); the TV rail has both.
+ * The TV rail opens with Search, then Home, Live TV, Guide, On Demand, Downloads,
+ * Multiview and Settings. The phone bar is Home, Live TV, Guide, On Demand and Search:
+ * Multiview opens from Live TV's header (and the player), Downloads from On Demand's,
+ * Settings from Home's gear.
  */
-fun visibleDestinations(onDemand: Boolean, tv: Boolean, downloads: Boolean = false): List<Destination> =
-    Destination.entries.filter {
-        (it != Destination.ON_DEMAND || onDemand) &&
-            (it != Destination.MULTIVIEW || tv) &&
-            (it != Destination.DOWNLOADS || (tv && downloads && onDemand))
+fun visibleDestinations(onDemand: Boolean, tv: Boolean, downloads: Boolean = false): List<Destination> {
+    val order = if (tv) {
+        listOf(
+            Destination.SEARCH, Destination.HOME, Destination.CHANNELS, Destination.GUIDE, Destination.ON_DEMAND,
+            Destination.DOWNLOADS, Destination.MULTIVIEW, Destination.SETTINGS,
+        )
+    } else {
+        listOf(Destination.HOME, Destination.CHANNELS, Destination.GUIDE, Destination.ON_DEMAND, Destination.SEARCH)
     }
+    return order.filter {
+        (it != Destination.ON_DEMAND || onDemand) && (it != Destination.DOWNLOADS || (downloads && onDemand))
+    }
+}
 
 /**
  * Opens the Downloads screen, where a screen offers it (the phone's On Demand header);

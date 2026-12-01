@@ -405,7 +405,7 @@ private fun Color.compositeOver(background: Color): Color {
 
 /** A programme's details over the Guide, with Watch now while it airs. */
 @Composable
-private fun ProgrammeDetails(
+internal fun ProgrammeDetails(
     channel: Channel,
     programme: GuideProgramme,
     nowSec: Long,

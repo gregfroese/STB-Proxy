@@ -7,6 +7,7 @@ import cc.selfhosters.stbproxy.data.model.OnDemandPortalStatus
 import cc.selfhosters.stbproxy.data.model.OnDemandProgress
 import cc.selfhosters.stbproxy.data.model.OnDemandSeason
 import cc.selfhosters.stbproxy.data.network.ApiException
+import cc.selfhosters.stbproxy.ui.common.BrowseTab
 import cc.selfhosters.stbproxy.ui.common.PortalOption
 import cc.selfhosters.stbproxy.ui.common.distinctPortals
 import kotlin.math.roundToInt
@@ -34,6 +35,19 @@ const val CONTINUE_ID = "\u0000continue"
 /** The categories pane's All entry: no `category=`. */
 const val ALL_ID = ""
 
+/** On Demand's Movies tab: every Movie (`kind=movie`). Not an id a category can have. */
+const val MOVIES_ID = "\u0000movies"
+
+/** On Demand's Series tab: every Series (`kind=series`). */
+const val SERIES_ID = "\u0000series"
+
+/** The `kind=` a tab keeps to: Movies or Series, null for everything else. */
+fun kindOf(selected: String?): String? = when (selected) {
+    MOVIES_ID -> "movie"
+    SERIES_ID -> "series"
+    else -> null
+}
+
 /** The four sorts, as the server names them and as the chips read. */
 enum class OnDemandSort(val param: String, val label: String) {
     ADDED("added", "Recently added"),
@@ -42,12 +56,16 @@ enum class OnDemandSort(val param: String, val label: String) {
     RATING("rating", "Rating"),
 }
 
-/** What one title list asks `/items` for; [portal] keeps it to one portal's titles. */
+/**
+ * What one title list asks `/items` for; [portal] keeps it to one portal's titles, [kind]
+ * (`movie`, `series`) to Movies or Series.
+ */
 data class ListQuery(
     val category: String?,
     val q: String?,
     val sort: OnDemandSort?,
     val portal: String? = null,
+    val kind: String? = null,
 ) {
     /** The chip shown selected: Recently added while browsing, none for best match. */
     val shownSort: OnDemandSort? get() = sort ?: if (q == null) OnDemandSort.ADDED else null
@@ -58,11 +76,33 @@ data class ListQuery(
  * the portal filter's portal (null = all).
  */
 fun listQuery(category: String?, search: String, sort: OnDemandSort?, portal: String? = null): ListQuery = ListQuery(
-    category = category?.takeIf { it != ALL_ID && it != CONTINUE_ID },
+    category = category?.takeIf { it != ALL_ID && it != CONTINUE_ID && kindOf(it) == null },
     q = search.trim().takeIf { it.length >= MIN_SEARCH_LENGTH },
     sort = sort,
     portal = portal,
+    kind = kindOf(category),
 )
+
+/** On Demand's fixed tabs: All (the hero and shelves), Movies, Series. */
+fun onDemandFixedTabs(): List<BrowseTab> = listOf(
+    BrowseTab(ALL_ID, "All"),
+    BrowseTab(MOVIES_ID, "Movies"),
+    BrowseTab(SERIES_ID, "Series"),
+)
+
+/** A tab per category, in the server's order, with its title count (for the More list). */
+fun onDemandCategoryTabs(categories: List<OnDemandCategory>): List<BrowseTab> =
+    categories.map { BrowseTab(it.id, it.name, it.count) }
+
+/**
+ * On Demand's title line: "312 titles" under All (once known), a grid's "48 titles ·
+ * Recently added" with its sort; null while the count isn't known.
+ */
+fun onDemandMeta(total: Int?, sort: OnDemandSort?): String? {
+    total ?: return null
+    val titles = if (total == 1) "1 title" else "$total titles"
+    return sort?.let { "$titles · ${it.label}" } ?: titles
+}
 
 /** The portals with On Demand, in the server's order: what the portal filter offers. */
 fun onDemandPortals(statuses: List<OnDemandPortalStatus>): List<PortalOption> =
@@ -319,6 +359,8 @@ fun showsShelves(selected: String, query: ListQuery, allGrid: Boolean): Boolean 
 /** The title grid's heading: "Search", "All titles" or the category's name. */
 fun gridTitle(query: ListQuery, categoryName: String): String = when {
     query.q != null -> "Search"
+    query.kind == "movie" -> "Movies"
+    query.kind == "series" -> "Series"
     query.category == null -> "All titles"
     else -> categoryName
 }
