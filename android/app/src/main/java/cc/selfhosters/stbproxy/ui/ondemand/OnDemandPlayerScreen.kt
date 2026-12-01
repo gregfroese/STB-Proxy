@@ -231,7 +231,15 @@ fun OnDemandPlayerScreen(start: OnDemandPlayStart, onBack: () -> Unit) {
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { controller.onStop() }
-    LaunchedEffect(state.finished) { if (state.finished) onBack() }
+    LaunchedEffect(state.finished) {
+        if (state.finished) {
+            // Finished inside the PiP window: close the window too, or it would go on
+            // showing the details page the player returns to.
+            val activity = context.findActivity()
+            if (activity?.isInPictureInPictureMode == true) activity.moveTaskToBack(false)
+            onBack()
+        }
+    }
     LaunchedEffect(state.toast) {
         state.toast?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
