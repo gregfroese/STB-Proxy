@@ -7,6 +7,8 @@ import cc.selfhosters.stbproxy.ui.common.focusLift
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.theme.Tokens
 import android.content.res.Configuration
+import android.widget.Toast
+import cc.selfhosters.stbproxy.ui.common.removedFromRecentText
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -196,6 +198,10 @@ fun PlayerScreen(
         onPrevious = viewModel::previous,
         onPick = viewModel::jumpTo,
         onClear = viewModel::clearRecents,
+        onRemove = { channel ->
+            viewModel.removeFromRecents(channel)
+            Toast.makeText(context, removedFromRecentText(channel.name), Toast.LENGTH_SHORT).show()
+        },
         focus = recentFocus,
     )
 

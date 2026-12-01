@@ -16,6 +16,8 @@ import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.network.ApiClient
 import cc.selfhosters.stbproxy.data.network.ApiException
 import cc.selfhosters.stbproxy.data.recentChannels as resolveRecents
+import cc.selfhosters.stbproxy.data.recentKey
+import cc.selfhosters.stbproxy.data.removeRecent
 import cc.selfhosters.stbproxy.ui.picker.channelsInGroup
 import cc.selfhosters.stbproxy.ui.picker.effectiveGroupMode
 import cc.selfhosters.stbproxy.ui.picker.launchGroupFor
@@ -195,6 +197,12 @@ class PlayerViewModel(
     fun clearRecents() {
         recentChannels.clear(account())
         zappedFrom = null
+    }
+
+    /** A long press on a recent tile: [channel] leaves the history (and stays out of a quick-zap restore). */
+    fun removeFromRecents(channel: Channel) {
+        recentChannels.remove(account(), channel)
+        zappedFrom = zappedFrom?.let { removeRecent(it, recentKey(channel)) }
     }
 
     private fun select(target: Channel, zapped: Boolean) {

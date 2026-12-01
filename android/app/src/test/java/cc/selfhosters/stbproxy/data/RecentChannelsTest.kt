@@ -74,6 +74,44 @@ class RecentChannelsTest {
     }
 
     @Test
+    fun `removing one key keeps the rest in order`() {
+        val keys = listOf("p1/3", "p1/2", "p1/1")
+        assertEquals(listOf("p1/3", "p1/1"), removeRecent(keys, "p1/2"))
+        assertEquals(keys, removeRecent(keys, "p1/9"))
+        assertEquals(emptyList<String>(), removeRecent(listOf("p1/1"), "p1/1"))
+    }
+
+    @Test
+    fun `removing a key leaves the same channel id on another portal`() {
+        assertEquals(listOf("backup/1"), removeRecent(listOf("main/1", "backup/1"), "main/1"))
+    }
+
+    @Test
+    fun `remove takes one channel out of one account's history and persists`() {
+        val storage = FakeAccountStorage(usernames = listOf("a", "b"))
+        val store = RecentChannels(storage)
+        listOf("1", "2", "3").forEach { store.record("a", ch(it)) }
+        store.record("b", ch("2"))
+        store.remove("a", ch("2"))
+
+        assertEquals(listOf("p1/3", "p1/1"), store.keys("a"))
+        assertEquals(listOf("p1/3", "p1/1"), store.byAccount.value["a"])
+        assertEquals(listOf("p1/3", "p1/1"), RecentChannels(storage).keys("a"))
+        assertEquals(listOf("p1/2"), RecentChannels(storage).keys("b"))
+        // The next channel in line shows up in its place.
+        assertEquals(listOf("3", "1"), recentChannels(store.keys("a"), lineup).map { it.channelId })
+    }
+
+    @Test
+    fun `removing the last one empties the history`() {
+        val storage = FakeAccountStorage(usernames = listOf("a"))
+        val store = RecentChannels(storage)
+        store.record("a", ch("1"))
+        store.remove("a", ch("1"))
+        assertEquals(emptyList<String>(), RecentChannels(storage).keys("a"))
+    }
+
+    @Test
     fun `restore puts back the history from before a quick zap`() {
         val store = RecentChannels(FakeAccountStorage(usernames = listOf("a")))
         store.record("a", ch("1"))

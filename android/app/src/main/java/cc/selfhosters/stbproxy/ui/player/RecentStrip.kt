@@ -1,7 +1,9 @@
 package cc.selfhosters.stbproxy.ui.player
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,7 +33,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.selfhosters.stbproxy.data.model.Channel
+import cc.selfhosters.stbproxy.data.recentKey
 import cc.selfhosters.stbproxy.ui.common.focusRing
+import cc.selfhosters.stbproxy.ui.common.isTvDevice
+import cc.selfhosters.stbproxy.ui.common.rememberRemovalFocus
 import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import coil.compose.AsyncImage
 
@@ -41,6 +47,8 @@ class RecentStripActions(
     val onPrevious: () -> Unit,
     val onPick: (Channel) -> Unit,
     val onClear: () -> Unit,
+    /** A long press on a tile (holding OK on a remote): that one channel leaves Recent. */
+    val onRemove: (Channel) -> Unit,
     /** The Previous button, which TV focus reaches with Left from the top buttons. */
     val focus: FocusRequester,
 )
@@ -52,10 +60,14 @@ private val TileShape = RoundedCornerShape(10.dp)
 
 /**
  * Along the bottom of the player while its controls show: Previous, the last few
- * channels as tiles, and Clear. On TV, Right past Clear goes back to [backTo].
+ * channels as tiles, and Clear. On TV, Right past Clear goes back to [backTo]. A long
+ * press on a tile removes it; TV focus moves to its neighbour, or [backTo] once the
+ * strip empties (and hides).
  */
 @Composable
 internal fun RecentStrip(recent: RecentStripActions, backTo: FocusRequester?) {
+    val tv = isTvDevice()
+    val removal = rememberRemovalFocus()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -75,7 +87,19 @@ internal fun RecentStrip(recent: RecentStripActions, backTo: FocusRequester?) {
             Text("↺ Previous", fontSize = 13.sp, maxLines = 1, softWrap = false)
         }
         recent.channels.forEach { channel ->
-            RecentTile(channel) { recent.onPick(channel) }
+            val id = recentKey(channel)
+            key(id) {
+                val removable = removal.item(id) {
+                    if (tv) removal.moveOff(recent.channels.map(::recentKey), id, fallback = backTo)
+                    recent.onRemove(channel)
+                }
+                RecentTile(
+                    channel = channel,
+                    onClick = { recent.onPick(channel) },
+                    onLongClick = removable.onLongClick,
+                    modifier = removable.modifier,
+                )
+            }
         }
         Box(
             modifier = Modifier
@@ -91,15 +115,21 @@ internal fun RecentStrip(recent: RecentStripActions, backTo: FocusRequester?) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RecentTile(channel: Channel, onClick: () -> Unit) {
+private fun RecentTile(
+    channel: Channel,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(92.dp)
             .clip(TileShape)
             .background(Color(0x66000000))
             .focusRing(TileShape)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

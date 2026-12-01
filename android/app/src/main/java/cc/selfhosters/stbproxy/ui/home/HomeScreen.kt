@@ -32,6 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -51,6 +53,7 @@ import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.recentChannels
+import cc.selfhosters.stbproxy.data.recentKey
 import cc.selfhosters.stbproxy.di.LocalAppContainer
 import cc.selfhosters.stbproxy.ui.common.ChannelCircle
 import cc.selfhosters.stbproxy.ui.common.ChannelLogoTile
@@ -67,6 +70,10 @@ import cc.selfhosters.stbproxy.ui.common.clock
 import cc.selfhosters.stbproxy.ui.common.designSizes
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.common.nowFraction
+import cc.selfhosters.stbproxy.ui.common.rememberRemovalFocus
+import cc.selfhosters.stbproxy.ui.common.removedFromRecentText
+import cc.selfhosters.stbproxy.ui.ondemand.ContinueRemoveDialog
+import cc.selfhosters.stbproxy.ui.ondemand.itemKey
 import cc.selfhosters.stbproxy.ui.ondemand.continueSubtitle
 import cc.selfhosters.stbproxy.ui.ondemand.factsLine
 import cc.selfhosters.stbproxy.ui.ondemand.rowProgress
@@ -80,7 +87,8 @@ import java.time.Instant
 /**
  * The landing screen: a featured live programme up top, then rows — Continue
  * watching, favourites on now, recent channels, new On Demand, and on now per Block.
- * Rows with nothing to show are left out.
+ * Rows with nothing to show are left out. A long press (holding OK on a remote) on a
+ * Continue watching card offers "Remove…"; on a recent channel it leaves Recent at once.
  */
 @Composable
 fun HomeScreen(
@@ -104,6 +112,7 @@ fun HomeScreen(
     val recentByAccount by container.recentChannels.byAccount.collectAsStateWithLifecycle()
     val recentKeys = recentByAccount[RecentChannels.accountKey(accounts.activeUsername)].orEmpty()
     val isTv = isTvDevice()
+    val context = LocalContext.current
     // Re-evaluate "now" every minute so progress bars and the hero move on.
     val now by produceState(Instant.now()) {
         while (true) {
@@ -137,6 +146,28 @@ fun HomeScreen(
     fun nn(c: Channel): NowNext? = c.epgId?.let { state.nowNext[it] }
 
     val heroFocus = remember { FocusRequester() }
+    // TV: where focus goes when a long press removes the focused card (its neighbour,
+    // else the hero), so it is never lost.
+    val continueRemoval = rememberRemovalFocus()
+    val recentRemoval = rememberRemovalFocus()
+    var removing by remember { mutableStateOf<OnDemandItem?>(null) }
+    removing?.let { item ->
+        ContinueRemoveDialog(
+            item = item,
+            onRemove = { action ->
+                viewModel.remove(item, action)
+                if (isTv) {
+                    continueRemoval.moveOff(state.continueWatching.map(::itemKey), itemKey(item), fallback = heroFocus)
+                }
+            },
+            onDismiss = { removing = null },
+        )
+    }
+    fun removeRecent(channel: Channel) {
+        if (isTv) recentRemoval.moveOff(recent.map(::recentKey), recentKey(channel), fallback = heroFocus)
+        container.recentChannels.remove(accounts.activeUsername, channel)
+        Toast.makeText(context, removedFromRecentText(channel.name), Toast.LENGTH_SHORT).show()
+    }
     var seeded by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -187,6 +218,8 @@ fun HomeScreen(
                             subtitle = continueSubtitle(item),
                             progress = rowProgress(item),
                             onClick = { onOpenTitle(item) },
+                            onLongClick = { removing = item },
+                            modifier = Modifier.focusRequester(continueRemoval.requesterFor(itemKey(item))),
                         )
                     }
                 }
@@ -205,7 +238,13 @@ fun HomeScreen(
             item(key = "recent") {
                 Shelf("Recent channels") {
                     items(recent, key = { rowKey(it) }) { c ->
-                        ChannelCircle(c, onClick = { onPlayChannel(c, homeLaunchBlock(c)) })
+                        val removable = recentRemoval.item(recentKey(c)) { removeRecent(c) }
+                        ChannelCircle(
+                            c,
+                            onClick = { onPlayChannel(c, homeLaunchBlock(c)) },
+                            onLongClick = removable.onLongClick,
+                            modifier = removable.modifier,
+                        )
                     }
                 }
             }

@@ -61,7 +61,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import android.widget.Toast
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +79,9 @@ import cc.selfhosters.stbproxy.R
 import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.RecentChannels
 import cc.selfhosters.stbproxy.data.recentChannels
+import cc.selfhosters.stbproxy.data.recentKey
+import cc.selfhosters.stbproxy.ui.common.rememberRemovalFocus
+import cc.selfhosters.stbproxy.ui.common.removedFromRecentText
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.network.NO_CHANNELS_NOTICE
@@ -214,6 +219,16 @@ fun PickerScreen(
     val scope = rememberCoroutineScope()
     val heroFocus = remember { FocusRequester() }
     val cardFocus = remember { FocusRequester() }
+    // Recent: a long press (holding OK) takes that channel out; TV focus moves to the
+    // next card (or the one before), or back to the Recent chip once none are left.
+    val recentChip = remember { FocusRequester() }
+    val recentRemoval = rememberRemovalFocus()
+    val context = LocalContext.current
+    fun removeRecent(channel: Channel) {
+        if (isTv) recentRemoval.moveOff(gridChannels.map(::recentKey), recentKey(channel), fallback = recentChip)
+        container.recentChannels.remove(accounts.activeUsername, channel)
+        Toast.makeText(context, removedFromRecentText(channel.name), Toast.LENGTH_SHORT).show()
+    }
     var seeded by remember { mutableStateOf(false) }
     var contentFocused by remember { mutableStateOf(false) }
     val ready = !state.loading && state.error == null && state.channels.isNotEmpty()
@@ -314,6 +329,7 @@ fun PickerScreen(
                 onFilter = viewModel::onFilterChange,
                 palette = palette,
                 options = ChannelFilter.entries,
+                recentChip = recentChip,
                 // Right after the Recent chip, so a remote reaches it with one Right.
                 onClearRecent = if (showingRecent && recentKeys.isNotEmpty()) {
                     { container.recentChannels.clear(accounts.activeUsername) }
@@ -456,14 +472,19 @@ fun PickerScreen(
                     )
                 }
                 else -> itemsIndexed(gridChannels, key = { _, c -> rowKey(c) }) { j, c ->
+                    // Recent only: a long press takes the channel out of it.
+                    val removable = if (showingRecent) recentRemoval.item(recentKey(c)) { removeRecent(c) } else null
                     ShowTile(
                         channel = c,
                         nowNext = nn(c),
                         onClick = { launch(c, liveLaunchScope(mode, c, activeBlock, portal)) },
                         width = Dp.Unspecified,
                         now = now,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(removable?.modifier ?: Modifier),
                         focusRequester = if (isTv && j == targetCard) cardFocus else null,
+                        onLongClick = removable?.onLongClick,
                     )
                 }
             }
@@ -741,6 +762,8 @@ private fun FilterRow(
     onFilter: (ChannelFilter) -> Unit,
     palette: PickerPalette,
     options: List<ChannelFilter> = ChannelFilter.entries - ChannelFilter.RECENT,
+    /** On the Recent chip: Clear, and removing the last recent channel, focus it. */
+    recentChip: FocusRequester = remember { FocusRequester() },
     onClearRecent: (() -> Unit)? = null,
     groupMode: GroupMode? = null,
     onGroupMode: (GroupMode) -> Unit = {},
@@ -756,7 +779,6 @@ private fun FilterRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Clear vanishes once pressed: the remote's focus goes back to Recent, not the nav rail.
-        val recentChip = remember { FocusRequester() }
         options.forEach { option ->
             AppChip(
                 label = option.label,
