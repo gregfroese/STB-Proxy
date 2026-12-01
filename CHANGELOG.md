@@ -12,6 +12,16 @@ STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/ST
 - A title counts as adult when the portal flags it, or when it's in a category the portal flags adult. That's the same rule that hides it from Accounts without **Adult On Demand**. Portals' flags aren't perfect, so a few ordinary titles may count as adult and the odd adult one may not.
 - The On Demand page's Downloads section names the adult folders too.
 
+### Multiview's channel picker looks like Live TV
+
+- **Web:** picking a channel for a tile opens a sheet of show tiles (what's on, time left, what's next and the portal), with search, the portal filter, All / Favourites / Block faves and the Block or Genre chips, which list only the groups with channels from the chosen portal. The portal choice is the one Live TV uses, so picking a portal in either applies to both. On phones the sheet fills the screen.
+- **Android app (1.21.0):** the same in the TV and phone apps, by D-pad or touch. On TV, focus starts on the tile's current channel. The picker also shows your Recent channels.
+
+### Recent channels up front in the Android app (1.21.0)
+
+- **OK while watching (TV):** the channel guide it opens now has a **Recent** row above the channel list. Up and Down move between them; holding OK on a recent channel removes it, and **✕ Clear** empties the row. Before, the recent strip disappeared whenever the guide was open.
+- **Live TV:** a **Recent** row comes first, above Favourites, following the portal filter. A long press (hold OK on TV) removes a channel. The Recent chip still lists them all.
+
 ## [1.32.0] - 2026-11-30
 
 ### Remove one item from Recent channels or Continue watching
