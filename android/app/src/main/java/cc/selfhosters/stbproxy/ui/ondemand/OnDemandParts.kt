@@ -124,7 +124,7 @@ internal fun TitleRow(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
-    /** A long press (phone Continue watching: "Remove…"). */
+    /** A long press, or holding OK on a remote (Continue watching: "Remove…"). */
     onLongClick: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }

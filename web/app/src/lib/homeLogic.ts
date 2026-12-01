@@ -89,6 +89,11 @@ export function pushRecent(keys: string[], key: string, max = 12): string[] {
   return [key, ...keys.filter((existing) => existing !== key)].slice(0, max);
 }
 
+/** The recent list without `key` (removed by the viewer). */
+export function withoutRecent(keys: string[], key: string): string[] {
+  return keys.filter((existing) => existing !== key);
+}
+
 /** The channels named by `keys`, in that order, skipping any no longer in the lineup. */
 export function recentChannels(channels: Channel[], keys: string[]): Channel[] {
   const byKey = new Map(channels.map((channel) => [channelKey(channel), channel]));

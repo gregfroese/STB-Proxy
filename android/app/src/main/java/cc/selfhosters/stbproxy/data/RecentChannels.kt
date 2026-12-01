@@ -19,6 +19,9 @@ fun recentKey(channel: Channel): String = "${channel.portal}/${channel.channelId
 fun pushRecent(keys: List<String>, key: String): List<String> =
     (listOf(key) + keys.filter { it != key }).take(RECENT_KEPT)
 
+/** [key] taken out of the history; the rest keep their order. */
+fun removeRecent(keys: List<String>, key: String): List<String> = keys.filter { it != key }
+
 /**
  * The history as channels still in [lineup], newest first, leaving out [current]
  * (the one playing), at most [RECENT_SHOWN]. Channels gone from the lineup are skipped.
@@ -59,6 +62,9 @@ class RecentChannels(
 
     /** Puts back an earlier history (a channel zapped past too quickly to count). */
     fun restore(account: String?, keys: List<String>) = set(account, keys.take(RECENT_KEPT))
+
+    /** Takes [channel] out of [account]'s history (a long press on it). */
+    fun remove(account: String?, channel: Channel) = set(account, removeRecent(keys(account), recentKey(channel)))
 
     fun clear(account: String?) = set(account, emptyList())
 

@@ -2,6 +2,17 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.32.0] - 2026-11-30
+
+### Remove one item from Recent channels or Continue watching
+
+- **Web: Recent channels on Home.** Each channel has a ✕ in its corner. It shows on hover or keyboard focus, and always on touch screens. A right-click or a long press works too. The channel leaves the list straight away, with nothing to confirm: nothing is lost, and watching it again brings it back.
+- **Android app (1.20.0): a long press removes one item.** On a TV remote, hold OK.
+  - **Recent channels** leave at once, with a short "Removed … from Recent" message. This works on Home's Recent channels row, in Live TV's Recent list and in the player's recent strip. **✕ Clear** still clears them all.
+  - **Continue watching** asks first, as before, because it loses your place. This works on Home's Continue watching row (new: it had no remove since the redesign), the TV On Demand Continue watching list and the phone On Demand strip.
+  - **Focus on TV** moves to the next item after a removal, or the one before. Holding OK removes only the item you started on.
+- Continue watching on the web already had its ✕, right-click and long press.
+
 ## [1.31.1] - 2026-11-30
 
 ### Fixed

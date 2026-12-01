@@ -14,6 +14,8 @@ import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.network.ApiClient
 import cc.selfhosters.stbproxy.data.network.ApiException
+import cc.selfhosters.stbproxy.ui.ondemand.RemoveAction
+import cc.selfhosters.stbproxy.ui.ondemand.removeTitle
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -89,6 +91,13 @@ class HomeViewModel(
             }
         }
     }
+
+    /**
+     * Continue watching's long press: [item] off the row or its history cleared. Throws
+     * on failure (the dialog shows it); on success the row refetches via [onDemandChanges].
+     */
+    suspend fun remove(item: OnDemandItem, action: RemoveAction) =
+        removeTitle(apiClient, onDemandChanges, item, action, session::reportUnauthorized)
 
     private fun refreshOnDemand() {
         viewModelScope.launch {

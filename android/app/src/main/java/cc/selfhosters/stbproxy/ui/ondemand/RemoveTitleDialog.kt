@@ -29,6 +29,7 @@ import androidx.compose.ui.window.Dialog
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.picker.PickerPalette
+import cc.selfhosters.stbproxy.ui.picker.pickerPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -43,6 +44,25 @@ internal fun removeActionHint(action: RemoveAction, series: Boolean): String = w
 internal fun removeActionLabel(action: RemoveAction): String = when (action) {
     RemoveAction.FROM_CONTINUE -> "Remove from Continue watching"
     RemoveAction.CLEAR_HISTORY -> "Clear watch history"
+}
+
+/**
+ * [RemoveTitleDialog] for a Continue watching card's long press (On Demand's strip and
+ * list, Home's row): the choices come from the card itself (its detail isn't loaded).
+ */
+@Composable
+fun ContinueRemoveDialog(
+    item: OnDemandItem,
+    onRemove: suspend (RemoveAction) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    RemoveTitleDialog(
+        item = item,
+        actions = removeActions(item, null).ifEmpty { listOf(RemoveAction.CLEAR_HISTORY) },
+        palette = pickerPalette(),
+        onRemove = onRemove,
+        onDismiss = onDismiss,
+    )
 }
 
 /**

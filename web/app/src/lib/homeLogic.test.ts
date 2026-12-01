@@ -5,6 +5,7 @@ import {
   minutesLeftLabel,
   pushRecent,
   recentChannels,
+  withoutRecent,
 } from "./homeLogic";
 import type { Channel, Epg, Programme } from "./types";
 
@@ -103,6 +104,12 @@ describe("featuredChannel", () => {
 });
 
 describe("recent channels", () => {
+  it("removes one key and keeps the rest in order", () => {
+    expect(withoutRecent(["a", "b", "c"], "b")).toEqual(["a", "c"]);
+    expect(withoutRecent(["a"], "z")).toEqual(["a"]);
+    expect(withoutRecent([], "a")).toEqual([]);
+  });
+
   it("moves a key to the front without duplicates and caps the list", () => {
     expect(pushRecent(["a", "b", "c"], "b")).toEqual(["b", "a", "c"]);
     expect(pushRecent(["a", "b"], "c", 2)).toEqual(["c", "a"]);
