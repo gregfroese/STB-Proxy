@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import AppShell from "../components/AppShell.svelte";
+  import EpisodeLine from "../components/EpisodeLine.svelte";
   import GuideGrid from "../components/GuideGrid.svelte";
   import Icon from "../components/Icon.svelte";
   import Logo from "../components/Logo.svelte";
@@ -396,6 +397,7 @@
               <Logo name={hit.channelName} logo={hit.logo} size={44} />
               <span class="mid">
                 <span class="tt">{hit.title}</span>
+                <EpisodeLine programme={hit} />
                 <span class="cc">
                   {hit.channelNumber ? `CH ${hit.channelNumber} · ` : ""}{hit.channelName}
                 </span>
@@ -420,7 +422,10 @@
                 {#each timelines[channelKey(channel)] ?? [] as programme (`${programme.start}`)}
                   <div class="tlrow" class:airing={programmeAiring(programme)}>
                     <span class="t">{hhmm(programme.start)}</span>
-                    <span class="n">{programme.title}</span>
+                    <span class="n"
+                      >{programme.title}
+                      <EpisodeLine {programme} /></span
+                    >
                     {#if programmeAiring(programme)}
                       <span class="prog live"
                         ><i style="width:{Math.round(progressOf(programme) * 100)}%"></i></span

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { get } from "svelte/store";
+  import EpisodeLine from "../components/EpisodeLine.svelte";
   import Icon from "../components/Icon.svelte";
   import LiveCard from "../components/LiveCard.svelte";
   import Logo from "../components/Logo.svelte";
@@ -622,6 +623,7 @@
           <section>
             <span class="lbl"><span class="badge-live">LIVE</span> {timeRange(resolved.now)}</span>
             <h3>{resolved.now.title}</h3>
+            <EpisodeLine programme={resolved.now} />
             {#if resolved.now.description}<p>{resolved.now.description}</p>{:else}<p class="none">
                 No description.
               </p>{/if}
@@ -630,6 +632,7 @@
             <section>
               <span class="lbl">Up next · {timeRange(resolved.next)}</span>
               <h3>{resolved.next.title}</h3>
+              <EpisodeLine programme={resolved.next} />
               {#if resolved.next.description}<p>{resolved.next.description}</p>{/if}
             </section>
           {/if}
@@ -698,6 +701,7 @@
           {#if resolved?.now}<span>{timeRange(resolved.now)}</span>{/if}
         </div>
         <h2>{resolved?.now?.title ?? channel?.name ?? ""}</h2>
+        <EpisodeLine programme={resolved?.now} class="playerep" />
         {#if resolved?.now}
           <div class="scrub">
             <div class="prog live"><i style="width:{Math.round(progress * 100)}%"></i></div>

@@ -2,9 +2,11 @@
   // The timeline Guide: channels down the side, half-hour columns along the top, a cell per
   // programme and a red line at now. Fetches its window (from now, or from `start` when the
   // viewer pages ahead) from /api/guide/grid in batches whenever the channel list or the
-  // window changes. A cell opens its details, in full; a channel plays.
+  // window changes. A cell opens its details, in full; a channel plays. TVmaze's episode data,
+  // when the server has it, adds a NEW mark and S/E to a cell and the episode to its details.
   import { onDestroy } from "svelte";
   import { ApiError } from "../lib/api";
+  import { episodeLabel } from "../lib/episode";
   import { formatTime } from "../lib/format";
   import { loadGuideGrid } from "../lib/guide";
   import {
@@ -18,6 +20,7 @@
   } from "../lib/guideGridLogic";
   import { channelKey } from "../lib/pickerLogic";
   import type { Channel, GuideProgramme } from "../lib/types";
+  import EpisodeLine from "./EpisodeLine.svelte";
   import Icon from "./Icon.svelte";
   import Logo from "./Logo.svelte";
   import PortalTag from "./PortalTag.svelte";
@@ -163,6 +166,7 @@
         <div class="gcells">
           {#each cells as cell (cell.programme.start)}
             {@const live = airing(cell.programme)}
+            {@const label = episodeLabel(cell.programme)}
             <button
               class="gcell"
               class:air={live}
@@ -173,8 +177,16 @@
                 : 0}%"
               onclick={(event) => details(event, channel, cell.programme)}
             >
-              <span class="pt">{cell.programme.title}</span>
-              <span class="pm">{hhmm(cell.programme.start)} – {hhmm(cell.programme.stop)}</span>
+              <span class="pt"
+                >{cell.programme.title}{#if cell.programme.episodeTitle}<span class="ept"
+                    >{` · ${cell.programme.episodeTitle}`}</span
+                  >{/if}</span
+              >
+              <span class="pm"
+                >{#if cell.programme.isNew}<span class="newmark">NEW</span>{/if}{label
+                  ? `${label} · `
+                  : ""}{hhmm(cell.programme.start)} – {hhmm(cell.programme.stop)}</span
+              >
             </button>
           {:else}
             {#if !loading}<span class="gnone">No guide data</span>{/if}
@@ -208,6 +220,7 @@
       {#if live}<span class="badge-live">LIVE</span>{/if}
     </div>
     <h3>{p.title}</h3>
+    <EpisodeLine programme={p} />
     <div class="meta">
       <span>{hhmm(p.start)} – {hhmm(p.stop)}</span><span class="dot"></span><span
         >{Math.round((p.stop - p.start) / 60)} min</span
@@ -219,6 +232,11 @@
       </div>
     {/if}
     {#if p.desc}<p>{p.desc}</p>{/if}
+    {#if p.tvmazeId != null}
+      <a class="credit" href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer"
+        >Episode data from TVmaze</a
+      >
+    {/if}
     <div class="actions">
       {#if live}
         <button class="btn primary sm" onclick={() => onplay(open!.channel)}>

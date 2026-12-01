@@ -37,7 +37,22 @@ export interface ApiErrorBody {
 
 // EPG — server-side now/next keyed by epgId (spec 2.6).
 
-export interface Programme {
+/**
+ * TVmaze's episode data on a Programme, when the server matched it (all optional): season
+ * and episode number (both or neither), the episode's title, whether this airing is its
+ * first (new), the show's poster, and TVmaze's id for the show.
+ */
+export interface EpisodeFields {
+  season?: number | null;
+  number?: number | null;
+  episodeTitle?: string | null;
+  isNew?: boolean | null;
+  showImage?: string | null;
+  tvmazeId?: number | null;
+  genres?: string[] | null;
+}
+
+export interface Programme extends EpisodeFields {
   title: string;
   start: Date;
   stop: Date | null;
@@ -52,7 +67,7 @@ export interface NowNext {
 export type Epg = Record<string, NowNext>;
 
 /** The wire shape of GET /api/epg (dates are ISO strings). */
-export interface RawProgramme {
+export interface RawProgramme extends EpisodeFields {
   title: string;
   start: string;
   stop: string | null;
@@ -68,7 +83,7 @@ export type RawEpg = Record<string, RawNowNext>;
 
 // Guide — the account-scoped schedule the server serves (ADR 0002). Times are epoch seconds.
 
-export interface GuideProgramme {
+export interface GuideProgramme extends EpisodeFields {
   start: number;
   stop: number;
   title: string;

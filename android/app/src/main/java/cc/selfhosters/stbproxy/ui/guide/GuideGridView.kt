@@ -55,10 +55,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import cc.selfhosters.stbproxy.data.epg.ClockFormat
+import cc.selfhosters.stbproxy.data.epg.episodeLine
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.GuideProgramme
 import cc.selfhosters.stbproxy.ui.common.ChannelLogoTile
+import cc.selfhosters.stbproxy.ui.common.EpisodeLine
 import cc.selfhosters.stbproxy.ui.common.LiveBadge
+import cc.selfhosters.stbproxy.ui.common.NewMark
+import cc.selfhosters.stbproxy.ui.common.TvmazeCredit
 import cc.selfhosters.stbproxy.ui.common.PillButton
 import cc.selfhosters.stbproxy.ui.common.PortalTag
 import cc.selfhosters.stbproxy.ui.common.ProgressBar
@@ -306,7 +310,11 @@ private fun GridRow(
                     cells.forEachIndexed { i, cell ->
                         GridCellBox(
                             title = cell.programme.title,
-                            subtitle = "${label(cell.programme.start)} – ${label(cell.programme.stop)}",
+                            subtitle = listOfNotNull(
+                                "${label(cell.programme.start)} – ${label(cell.programme.stop)}",
+                                cell.programme.episodeLine,
+                            ).joinToString(" · "),
+                            isNew = cell.programme.isNew,
                             x = ppm * cell.startMin,
                             width = ppm * (cell.endMin - cell.startMin),
                             airing = cell.airing,
@@ -334,6 +342,7 @@ private fun GridCellBox(
     progress: Float,
     focusRequester: FocusRequester?,
     onClick: () -> Unit,
+    isNew: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
@@ -360,14 +369,17 @@ private fun GridCellBox(
         contentAlignment = Alignment.CenterStart,
     ) {
         Column {
-            Text(
-                title,
-                color = if (focused) Color.Black else Tokens.Text1,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isNew) NewMark(Modifier.padding(end = 5.dp))
+                Text(
+                    title,
+                    color = if (focused) Color.Black else Tokens.Text1,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (subtitle.isNotEmpty()) {
                 Text(
                     subtitle,
@@ -426,6 +438,7 @@ private fun ProgrammeDetails(
                 if (airing) LiveBadge()
             }
             Text(programme.title, color = Tokens.Text1, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            EpisodeLine(programme.isNew, programme.episodeLine, Tokens.Text1, 14.sp)
             Text(
                 "${label(programme.start)} – ${label(programme.stop)} · ${(programme.stop - programme.start) / 60} min",
                 color = Tokens.Text2,
@@ -436,6 +449,7 @@ private fun ProgrammeDetails(
                 // The whole description: a long one scrolls (TV: focus it, then Up/Down).
                 ScrollingText(programme.desc, color = Tokens.Text2, fontSize = 14.sp, lineHeight = 20.sp, maxHeight = 240.dp)
             }
+            if (programme.tvmazeId != null) TvmazeCredit()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 PillButton(
                     if (airing) "Watch now" else "Watch channel",

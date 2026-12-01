@@ -16,6 +16,11 @@ function mapProgramme(raw: RawProgramme | null): Programme | null {
     start: new Date(raw.start),
     stop: raw.stop ? new Date(raw.stop) : null,
     description: raw.description,
+    season: raw.season ?? null,
+    number: raw.number ?? null,
+    episodeTitle: raw.episodeTitle ?? null,
+    isNew: raw.isNew ?? null,
+    showImage: raw.showImage ?? null,
   };
 }
 

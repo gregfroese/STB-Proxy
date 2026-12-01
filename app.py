@@ -5,6 +5,7 @@ import availability
 import plex
 import jellyfin
 import guide
+import tvmaze
 import logos
 import recordings
 import ondemand
@@ -104,6 +105,9 @@ defaultSettings = {
     "downloads tv folder": "",
     "downloads adult movies folder": "",
     "downloads adult tv folder": "",
+    # Episode numbers, titles, "New" and show art for the Guide, from TVmaze's schedules.
+    "tvmaze": "true",
+    "tvmaze countries": "US,CA",
 }
 
 defaultPortal = {
@@ -1863,7 +1867,65 @@ def loadGuide(force=False):
             "failed": failed,
             "partial": partial,
         }
+        annotateGuide()
         return guideCache
+
+
+# TVmaze's episode data for the guide's Programmes (see tvmaze.py and ADR 0009). Matching
+# runs on what is already in memory; downloads happen in the background, so TVmaze being
+# slow or down only means Programmes without it.
+TVMAZE = tvmaze.TvMaze(
+    cachePath=os.path.join(os.path.dirname(os.path.abspath(configFile)), "tvmaze-shows.json"), log=logger
+)
+# {(portal, channelId, start): fields} for the current guideCache.
+tvmazeAnnotations = {}
+
+
+def tvmazeOn():
+    return getSettings().get("tvmaze", "true") == "true"
+
+
+def annotateGuide():
+    """Match the guide's Programmes against TVmaze's data again (after either changes)."""
+    global tvmazeAnnotations
+    if not tvmazeOn():
+        tvmazeAnnotations = {}
+        return
+    cache = guideCache
+    names = cache["channels"]
+
+    def channelName(portal, channelId):
+        return (names.get((portal, channelId)) or {}).get("name", "")
+
+    try:
+        tvmazeAnnotations = TVMAZE.annotate(cache["programmes"], channelName)
+    except Exception as e:
+        logger.error("TVmaze matching failed ({})".format(e))
+        tvmazeAnnotations = {}
+
+
+TVMAZE.onChange = annotateGuide
+
+
+def episodeData():
+    """TVmaze's fields by (portal, channelId, start) for the guide's Programmes; empty when
+    switched off. Starts a background refresh when one is due, never waiting for it."""
+    if not tvmazeOn():
+        return {}
+    try:
+        TVMAZE.refreshIfDue(getSettings().get("tvmaze countries", ""))
+    except Exception as e:
+        logger.error("TVmaze refresh failed to start ({})".format(e))
+    return tvmazeAnnotations
+
+
+def programmeJson(p, episodes):
+    """A guide.py Programme tuple as the clients get it, with TVmaze's fields when known."""
+    out = {"start": p[0], "stop": p[1], "title": p[2], "desc": p[3]}
+    extra = episodes.get((p[4], p[5], p[0]))
+    if extra:
+        out.update(extra)
+    return out
 
 
 # One channel's schedule, for the player and the channel lists. The portal's per-channel
@@ -1918,9 +1980,8 @@ def channelGuide():
         return flask.jsonify({"error": "Unknown portal"}), 404
     now = int(time.time())
     upcoming = [p for p in channelProgrammes(portalId, channelId) if p[1] > now][:60]
-    return flask.jsonify(
-        {"programmes": [{"start": p[0], "stop": p[1], "title": p[2], "desc": p[3]} for p in upcoming]}
-    )
+    episodes = episodeData()
+    return flask.jsonify({"programmes": [programmeJson(p, episodes) for p in upcoming]})
 
 
 @app.route("/guide", methods=["GET"])
@@ -2125,11 +2186,13 @@ def guideSearch():
         matches, total = guide.search(cache["programmes"], query, int(time.time()), keep, onNow, mode=mode)
 
     results = []
+    episodes = episodeData()
     for start, stop, title, desc, portal, channelId in matches:
         channel = cache["channels"][(portal, channelId)]
         p = portals[portal]
         results.append(
             {
+                **episodes.get((portal, channelId, start), {}),
                 "start": start,
                 "stop": stop,
                 "title": title,
@@ -2242,6 +2305,7 @@ def apiGuideSearch():
         matches, total = guide.search(cache["programmes"], query, int(time.time()), keep, onNow, limit, mode)
 
     results = []
+    episodes = episodeData()
     for start, stop, title, desc, portal, channelId in matches:
         hit = guideChannelFields(portal, channelId, cache, portals)
         results.append(
@@ -2252,6 +2316,7 @@ def apiGuideSearch():
                 "stop": stop,
                 "title": title,
                 "desc": desc,
+                **episodes.get((portal, channelId, start), {}),
                 **hit,
             }
         )
@@ -2286,11 +2351,12 @@ def apiGuideChannel():
     upcoming = sorted(
         p for p in cache["programmes"] if p[4] == portal and p[5] == channelId and p[1] > now
     )
+    episodes = episodeData()
     return flask.jsonify(
         {
             "portal": portal,
             "channelId": channelId,
-            "programmes": [{"start": p[0], "stop": p[1], "title": p[2], "desc": p[3]} for p in upcoming],
+            "programmes": [programmeJson(p, episodes) for p in upcoming],
         }
     )
 
@@ -2355,13 +2421,12 @@ def apiGuideGrid():
             continue
         byChannel.setdefault(key, []).append(p)
 
+    episodes = episodeData()
     channels = [
         {
             "portal": portal,
             "channelId": channelId,
-            "programmes": [
-                {"start": p[0], "stop": p[1], "title": p[2], "desc": p[3]} for p in sorted(progs)
-            ],
+            "programmes": [programmeJson(p, episodes) for p in sorted(progs)],
         }
         for (portal, channelId), progs in byChannel.items()
     ]
@@ -2401,12 +2466,15 @@ def save():
         settings["plex token"] = getSettings()["plex token"]
 
     settings["recordings folder"] = request.form.get("recordings folder", "").strip()
+    countries = tvmaze.parseCountries(request.form.get("tvmaze countries", ""))
+    settings["tvmaze countries"] = ",".join(countries) or defaultSettings["tvmaze countries"]
     settings["downloads movies folder"] = request.form.get("downloads movies folder", "").strip()
     settings["downloads tv folder"] = request.form.get("downloads tv folder", "").strip()
     settings["downloads adult movies folder"] = request.form.get("downloads adult movies folder", "").strip()
     settings["downloads adult tv folder"] = request.form.get("downloads adult tv folder", "").strip()
 
     saveSettings(settings)
+    annotateGuide()
     logger.info("Settings saved!")
     flash("Settings saved!", "success")
     return redirect("/settings", code=302)
@@ -2543,10 +2611,27 @@ def xmltv():
         return buildXmltv()
 
 
+def xmltvEpisode(programmeEle, episode):
+    """TVmaze's data in XMLTV's own elements (after <desc>, in the DTD's order): the show's
+    image, the season and episode (xmltv_ns counts from 0) and <new/> for a first airing."""
+    if episode.get("showImage"):
+        ET.SubElement(programmeEle, "icon", src=episode["showImage"])
+    if episode.get("season") and episode.get("number"):
+        ET.SubElement(programmeEle, "episode-num", system="xmltv_ns").text = "{}.{}.".format(
+            episode["season"] - 1, episode["number"] - 1
+        )
+        ET.SubElement(programmeEle, "episode-num", system="onscreen").text = "S{} E{}".format(
+            episode["season"], episode["number"]
+        )
+    if episode.get("isNew"):
+        ET.SubElement(programmeEle, "new")
+
+
 def buildXmltv():
     channels = ET.Element("tv")
     programmes = ET.Element("tv")
     portals = getPortals()
+    episodes = episodeData()
     for portal in portals:
         if portals[portal]["enabled"] == "true":
             enabledChannels = plexLineup(portals[portal], viewerBlocks())
@@ -2617,9 +2702,16 @@ def buildXmltv():
                                         ET.SubElement(
                                             programmeEle, "title"
                                         ).text = p.get("name")
+                                        episode = episodes.get(
+                                            (portal, str(channelId), int(p.get("start_timestamp")))
+                                        )
+                                        if episode and episode.get("episodeTitle"):
+                                            ET.SubElement(programmeEle, "sub-title").text = episode["episodeTitle"]
                                         ET.SubElement(
                                             programmeEle, "desc"
                                         ).text = p.get("descr")
+                                        if episode:
+                                            xmltvEpisode(programmeEle, episode)
                                     except:
                                         pass
                         except:

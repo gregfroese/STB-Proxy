@@ -17,7 +17,9 @@ import java.time.format.DateTimeParseException
  * start tag, so a programme is classified as *now* (`start <= now < stop`) or
  * *next* (`start > now`) from its attributes alone; everything else is skipped
  * without reading its title/description. Only the kept programmes have their
- * `<title>` read.
+ * `<title>` read, with the episode data the server adds from TVmaze when it has it:
+ * `<sub-title>`, `<episode-num>` (xmltv_ns preferred over onscreen), `<new/>` and
+ * `<icon src>` (the show's image).
  *
  * The pull-parser is injected so the pure logic can be unit-tested on the JVM
  * with any `XmlPullParser` implementation.
@@ -54,6 +56,11 @@ class XmltvParser(
                                 start = start,
                                 stop = stop,
                                 description = info.description,
+                                season = info.season,
+                                number = info.number,
+                                episodeTitle = info.episodeTitle,
+                                isNew = info.isNew,
+                                showImage = info.showImage,
                             )
                             if (isNow) {
                                 val existing = nowByChannel[channel]
@@ -89,6 +96,11 @@ class XmltvParser(
     private fun readProgrammeInfo(parser: XmlPullParser): ProgrammeInfo {
         var title: String? = null
         var description: String? = null
+        var episodeTitle: String? = null
+        var xmltvNs: Pair<Int, Int>? = null
+        var onscreen: Pair<Int, Int>? = null
+        var isNew = false
+        var showImage: String? = null
         var depth = 1
         while (depth > 0) {
             when (parser.next()) {
@@ -96,13 +108,40 @@ class XmltvParser(
                     when {
                         depth == 1 && parser.name == TAG_TITLE -> title = readElementText(parser)
                         depth == 1 && parser.name == TAG_DESC -> description = readElementText(parser)
+                        depth == 1 && parser.name == TAG_SUB_TITLE -> episodeTitle = readElementText(parser)
+                        depth == 1 && parser.name == TAG_EPISODE_NUM -> {
+                            val system = parser.getAttributeValue(null, ATTR_SYSTEM)
+                            val text = readElementText(parser)
+                            when (system) {
+                                SYSTEM_XMLTV_NS -> xmltvNs = xmltvNs ?: parseXmltvNs(text)
+                                SYSTEM_ONSCREEN -> onscreen = onscreen ?: parseOnscreen(text)
+                            }
+                        }
+                        depth == 1 && parser.name == TAG_ICON -> {
+                            val src = parser.getAttributeValue(null, ATTR_SRC)
+                            if (showImage == null && src != null && src.startsWith("https://")) showImage = src
+                            depth++
+                        }
+                        depth == 1 && parser.name == TAG_NEW -> {
+                            isNew = true
+                            depth++
+                        }
                         else -> depth++
                     }
                 }
                 XmlPullParser.END_TAG -> depth--
             }
         }
-        return ProgrammeInfo(title = title, description = description)
+        val numbers = xmltvNs ?: onscreen
+        return ProgrammeInfo(
+            title = title,
+            description = description,
+            episodeTitle = episodeTitle,
+            season = numbers?.first,
+            number = numbers?.second,
+            isNew = isNew,
+            showImage = showImage,
+        )
     }
 
     /** Reads text of the element the parser is currently on, consuming its end tag. */
@@ -123,17 +162,53 @@ class XmltvParser(
         const val TAG_PROGRAMME = "programme"
         const val TAG_TITLE = "title"
         const val TAG_DESC = "desc"
+        const val TAG_SUB_TITLE = "sub-title"
+        const val TAG_EPISODE_NUM = "episode-num"
+        const val TAG_ICON = "icon"
+        const val TAG_NEW = "new"
+        const val ATTR_SYSTEM = "system"
+        const val ATTR_SRC = "src"
+        const val SYSTEM_XMLTV_NS = "xmltv_ns"
+        const val SYSTEM_ONSCREEN = "onscreen"
         const val ATTR_START = "start"
         const val ATTR_STOP = "stop"
         const val ATTR_CHANNEL = "channel"
     }
 }
 
-/** The bits of a kept `<programme>` read from its body: title and description. */
+/** The bits of a kept `<programme>` read from its body: title, description and episode. */
 private data class ProgrammeInfo(
     val title: String?,
     val description: String?,
+    val episodeTitle: String? = null,
+    val season: Int? = null,
+    val number: Int? = null,
+    val isNew: Boolean = false,
+    val showImage: String? = null,
 )
+
+/**
+ * Season and episode (1-based) from an xmltv_ns `episode-num`: "1.4." is S2 E5. Each
+ * part may be "n/total"; a missing season or episode, or a malformed value, gives null.
+ */
+fun parseXmltvNs(raw: String?): Pair<Int, Int>? {
+    val parts = raw?.split('.') ?: return null
+    if (parts.size < 2) return null
+    val season = parts[0].substringBefore('/').trim().toIntOrNull() ?: return null
+    val episode = parts[1].substringBefore('/').trim().toIntOrNull() ?: return null
+    if (season < 0 || episode < 0) return null
+    return (season + 1) to (episode + 1)
+}
+
+private val ONSCREEN_EPISODE = Regex("""\s*S(\d+)\s*E(\d+)\s*""", RegexOption.IGNORE_CASE)
+
+/** Season and episode from an onscreen `episode-num` such as "S2 E5" or "S02E05"; else null. */
+fun parseOnscreen(raw: String?): Pair<Int, Int>? {
+    val match = ONSCREEN_EPISODE.matchEntire(raw ?: return null) ?: return null
+    val season = match.groupValues[1].toIntOrNull() ?: return null
+    val episode = match.groupValues[2].toIntOrNull() ?: return null
+    return if (season > 0 && episode > 0) season to episode else null
+}
 
 private val XMLTV_TIME_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("uuuuMMddHHmmss[ Z]")

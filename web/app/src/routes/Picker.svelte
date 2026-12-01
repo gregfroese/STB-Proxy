@@ -7,6 +7,7 @@
   import { onMount, tick, untrack } from "svelte";
   import PortalDownNotice from "../components/PortalDownNotice.svelte";
   import AppShell from "../components/AppShell.svelte";
+  import EpisodeLine from "../components/EpisodeLine.svelte";
   import Icon from "../components/Icon.svelte";
   import LiveCard from "../components/LiveCard.svelte";
   import Logo from "../components/Logo.svelte";
@@ -15,6 +16,7 @@
   import Shelf from "../components/Shelf.svelte";
   import { clock } from "../lib/clock";
   import { epg, loadEpg } from "../lib/epg";
+  import { brokenArt, markArtBroken, showArt } from "../lib/episode";
   import { formatTime } from "../lib/format";
   import { featuredChannel, liveInfo } from "../lib/homeLogic";
   import {
@@ -147,6 +149,8 @@
       : null,
   );
   const featuredInfo = $derived(featured ? liveInfo(featured, $epg, $clock) : null);
+  // The show's poster (TVmaze) behind the banner and in place of the logo, when known.
+  const featuredArt = $derived(showArt(featuredInfo?.now, $brokenArt));
   const featuredHue = $derived(
     featured ? [...featured.name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360 : 205,
   );
@@ -239,8 +243,20 @@
 <AppShell active="live" overlay={showHero}>
   {#if showHero && featured && featuredInfo?.now}
     <section class="hero" style="--h:{featuredHue}">
-      <div class="bd"></div>
-      <div class="art"><Logo name={featured.name} logo={featured.logo} size={220} /></div>
+      <div class="bd">
+        {#if featuredArt}<img
+            src={featuredArt}
+            alt=""
+            onerror={() => markArtBroken(featuredArt)}
+          />{/if}
+      </div>
+      <div class="art">
+        {#if featuredArt}<img class="poster" src={featuredArt} alt="" />{:else}<Logo
+            name={featured.name}
+            logo={featured.logo}
+            size={220}
+          />{/if}
+      </div>
       <div class="copy">
         <div class="eyebrow">
           <span class="badge-live">LIVE</span>
@@ -248,6 +264,7 @@
           <PortalTag portal={featured.portal} name={featured.portalName} onart />
         </div>
         <h1>{featuredInfo.now.title}</h1>
+        <EpisodeLine programme={featuredInfo.now} class="heroep" />
         <div class="liveprog">
           <span>{formatTime(featuredInfo.now.start)}</span>
           <div class="prog live"><i style="width:{featuredInfo.progress * 100}%"></i></div>
