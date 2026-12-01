@@ -47,29 +47,70 @@ groupMode.subscribe((mode) => {
   }
 });
 
-const RECENT_KEY = "stbproxy.recentChannels";
+/** Before 1.33.1 one list served every Account signed in on this browser. */
+const LEGACY_RECENT_KEY = "stbproxy.recentChannels";
 
-function readRecent(): string[] {
+/** Where an Account's Recent channels live on this device (null: the operator login). */
+export function recentStorageKey(account: string | null): string {
+  return `${LEGACY_RECENT_KEY}:${account ?? "(operator)"}`;
+}
+
+function readRecent(storageKey: string): string[] | null {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    const raw = localStorage.getItem(storageKey);
+    if (raw == null) return null;
+    const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed)
       ? parsed.filter((key): key is string => typeof key === "string")
       : [];
   } catch {
-    return [];
+    return null;
   }
 }
 
-/** The Channels watched on this device, newest first (`portal:channelId` keys). */
-export const recentChannelKeys = writable<string[]>(readRecent());
+/** The storage key in use, or null while nobody is signed in (nothing is saved then). */
+let recentKey: string | null = null;
 
-recentChannelKeys.subscribe((keys) => {
+/** The signed-in Account's Channels watched on this device, newest first
+ * (`portal:channelId` keys). Empty until `useRecentFor` names the Account. */
+export const recentChannelKeys = writable<string[]>([]);
+
+/** Switches Recent channels to `account`'s list on this device. The first Account to sign
+ * in after the update inherits the old shared list. */
+export function useRecentFor(account: string | null): void {
+  const storageKey = recentStorageKey(account);
+  if (storageKey === recentKey) return;
+  recentKey = null; // don't write the old list under the new key while swapping
+  let keys = readRecent(storageKey);
+  if (keys == null) {
+    keys = readRecent(LEGACY_RECENT_KEY);
+    try {
+      localStorage.removeItem(LEGACY_RECENT_KEY);
+    } catch {
+      /* storage disabled */
+    }
+  }
+  recentChannelKeys.set(keys ?? []);
+  recentKey = storageKey;
+  persistRecent(keys ?? []);
+}
+
+/** Signed out: show no one's Recent channels. */
+export function forgetRecentAccount(): void {
+  recentKey = null;
+  recentChannelKeys.set([]);
+}
+
+function persistRecent(keys: string[]): void {
+  if (recentKey == null) return;
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(keys));
+    localStorage.setItem(recentKey, JSON.stringify(keys));
   } catch {
     /* private mode / storage disabled: keep the in-memory value */
   }
-});
+}
+
+recentChannelKeys.subscribe(persistRecent);
 
 const LIVE_PORTAL_KEY = "stbproxy.livePortal";
 const ON_DEMAND_PORTAL_KEY = "stbproxy.onDemandPortal";

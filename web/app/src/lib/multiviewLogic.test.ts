@@ -115,6 +115,15 @@ describe("status derivation", () => {
     });
   });
 
+  it("a busy tile keeps STB-Proxy's reason", () => {
+    expect(
+      tileStatus(
+        { slot: 0, channel: a },
+        { kind: "all_tuners_busy", message: "Backup is at its limit of 3 streams" },
+      ),
+    ).toEqual({ kind: "tuner_busy", message: "Backup is at its limit of 3 streams" });
+  });
+
   it("a non-503 error is a per-tile failure", () => {
     expect(tileStatus({ slot: 0, channel: a }, { kind: "unreachable" })).toEqual({
       kind: "failed",

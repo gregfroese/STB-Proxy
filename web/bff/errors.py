@@ -37,8 +37,8 @@ def proxy_error() -> ApiError:
     return ApiError(502, "proxy_error", "STB-Proxy returned an error.")
 
 
-def all_tuners_busy() -> ApiError:
-    return ApiError(503, "all_tuners_busy", "All tuners are busy.")
+def all_tuners_busy(message: str | None = None) -> ApiError:
+    return ApiError(503, "all_tuners_busy", message or "All tuners are busy.")
 
 
 def not_found(message: str = "Channel not found.") -> ApiError:

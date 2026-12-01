@@ -83,13 +83,15 @@ export function effectiveAudioSlot(
 export type TileStatus =
   | { kind: "empty" }
   | { kind: "live" }
-  | { kind: "tuner_busy" }
+  | { kind: "tuner_busy"; message?: string }
   | { kind: "failed"; error: PlaybackError };
 
 /** Derives a Tile's status from its own last error (reactive 503 folds into busy). */
 export function tileStatus(tile: MultiviewTile, error: PlaybackError | null): TileStatus {
   if (tile.channel == null) return { kind: "empty" };
-  if (error?.kind === "all_tuners_busy") return { kind: "tuner_busy" };
+  if (error?.kind === "all_tuners_busy") {
+    return error.message ? { kind: "tuner_busy", message: error.message } : { kind: "tuner_busy" };
+  }
   if (error != null) return { kind: "failed", error };
   return { kind: "live" };
 }
