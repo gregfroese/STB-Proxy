@@ -289,7 +289,8 @@ async def epg(request: Request):
 async def _fetch_epg(request: Request, session: Session) -> dict:
     client: httpx.AsyncClient = request.app.state.client
     try:
-        upstream = await client.get("/xmltv", auth=_basic(request, session))
+        # episodes=1: with TVmaze's episode details, which plain /xmltv (Plex's) leaves out.
+        upstream = await client.get("/xmltv", params={"episodes": "1"}, auth=_basic(request, session))
     except httpx.HTTPError:
         raise proxy_unreachable()
 

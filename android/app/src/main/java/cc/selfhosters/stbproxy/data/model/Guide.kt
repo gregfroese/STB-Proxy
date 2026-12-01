@@ -12,6 +12,14 @@ data class GuideProgramme(
     val stop: Long,
     val title: String,
     val desc: String = "",
+    /** TVmaze's episode data, when the server matched this programme (all optional). */
+    val season: Int? = null,
+    val number: Int? = null,
+    val episodeTitle: String? = null,
+    val isNew: Boolean = false,
+    val showImage: String? = null,
+    val tvmazeId: Int? = null,
+    val genres: List<String> = emptyList(),
 )
 
 /** One programme in a search hit, joined to the Channel it airs on. */
@@ -27,6 +35,14 @@ data class GuideHit(
     val stop: Long,
     val title: String,
     val desc: String = "",
+    /** TVmaze's episode data, when the server matched this programme (all optional). */
+    val season: Int? = null,
+    val number: Int? = null,
+    val episodeTitle: String? = null,
+    val isNew: Boolean = false,
+    val showImage: String? = null,
+    val tvmazeId: Int? = null,
+    val genres: List<String> = emptyList(),
 )
 
 /** Response of `GET /api/guide/search`. */

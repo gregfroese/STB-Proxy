@@ -29,6 +29,7 @@ COPY /availability.py /app/availability.py
 COPY /plex.py /app/plex.py
 COPY /jellyfin.py /app/jellyfin.py
 COPY /guide.py /app/guide.py
+COPY /tvmaze.py /app/tvmaze.py
 COPY /logos.py /app/logos.py
 COPY /recordings.py /app/recordings.py
 COPY /ondemand.py /app/ondemand.py

@@ -41,7 +41,7 @@ class EpgRepositoryRetryTest {
             val guide = repositoryFor(server).fetch()
             assertEquals("News at Noon", guide.getValue("p1.1").now?.title)
             assertEquals(2, server.requestCount)
-            assertEquals("/xmltv", server.takeRequest().path)
+            assertEquals("/xmltv?episodes=1", server.takeRequest().path)
         } finally {
             server.shutdown()
         }

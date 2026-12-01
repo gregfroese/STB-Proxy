@@ -27,8 +27,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cc.selfhosters.stbproxy.data.epg.episodeLine
 import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.ui.common.ChannelLogoTile
+import cc.selfhosters.stbproxy.ui.common.EpisodeLine
 import cc.selfhosters.stbproxy.ui.common.LiveBadge
 import cc.selfhosters.stbproxy.ui.common.ShowTile
 import cc.selfhosters.stbproxy.ui.common.Pill
@@ -95,6 +97,9 @@ internal fun PlayerInfoBar(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                if (programme != null && !compact) {
+                    EpisodeLine(programme.isNew, programme.episodeLine, Tokens.Text2, 13.sp, Modifier.padding(top = 2.dp))
+                }
             }
         }
         val fraction = nowFraction(nowNext, state.now)

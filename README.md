@@ -204,6 +204,14 @@ The operator's **Guide** page is described below. The **companion app** and **we
 - The guide is fetched from the portal the first time you search (about 15 seconds) and kept for an hour. **Reload guide** fetches it again.
 - If a portal has no bulk guide, only the channels in your lineup are searched.
 
+## Episode data from TVmaze
+
+With **Settings → Guide → Episode data from TVmaze** on (the default), STB-Proxy matches the guide against [TVmaze](https://www.tvmaze.com)'s TV schedules for the **TVmaze countries** (default `US,CA`; two-letter codes, comma-separated). A programme with the same title as a new episode in those schedules, starting within 15 minutes of it, gets its season and episode number, its episode title, a **New** mark and the show's poster. A channel that runs the schedule one to three hours later (a Central, Mountain or Pacific feed) matches too, but only its first airing of the episode; a repeat later the same day is not new. The companion app and web viewer show this in the Guide, the player's info panel, the live cards and Home. Plex, Jellyfin and other players get the portal's guide unchanged: the plain `/xmltv` never carries it (the apps ask for `/xmltv?episodes=1`, which adds `sub-title`, `episode-num`, `new` and `icon`).
+
+- Shows that come up often but aren't in the schedules (repeats, sports talk) are looked up a few an hour for their poster and genres only; they are never marked new.
+- Only the countries, dates and show titles are sent, with a generic `STB-Proxy` user agent; nothing about you or your viewers. Schedules are fetched in the background a few times a day; if TVmaze is slow or down, the guide simply goes without. Show lookups are kept in `tvmaze-shows.json` next to the config.
+- TVmaze's data is shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the apps credit it in the Guide.
+
 # Dead channels
 
 - Preview a channel and click **Mark dead** if it doesn't work, or click ⊘ next to a channel in any list to mark it dead (or working again) without playing it. Dead channels are left out of the playlist, XMLTV, HDHomeRun lineup and Plex, even if they're enabled or in a block that's on.

@@ -46,6 +46,8 @@ import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.ZapScope
 import cc.selfhosters.stbproxy.data.epg.ClockFormat
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.episodeLine
+import cc.selfhosters.stbproxy.data.epg.episodeTeaser
 import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.GuideHit
@@ -55,6 +57,7 @@ import cc.selfhosters.stbproxy.ui.common.HeaderAction
 import cc.selfhosters.stbproxy.ui.common.ScreenGutter
 import cc.selfhosters.stbproxy.ui.common.PageHeader
 import cc.selfhosters.stbproxy.ui.common.AppChip
+import cc.selfhosters.stbproxy.ui.common.NewMark
 import cc.selfhosters.stbproxy.ui.common.designSizes
 import cc.selfhosters.stbproxy.ui.common.RoundIconButton
 import cc.selfhosters.stbproxy.ui.common.ScreenHeader
@@ -490,7 +493,13 @@ private fun GuideChannelRow(
             M3Text(
                 text = buildString {
                     channel.number?.let { append("CH $it · ") }
-                    if (now != null) append("${now.title} ${now.timeRange(ZoneId.systemDefault())}") else append("No guide data")
+                    if (now != null) {
+                        append(now.title)
+                        episodeTeaser(now.isNew, now.episodeLine)?.let { append(" · $it") }
+                        append(" ${now.timeRange(ZoneId.systemDefault())}")
+                    } else {
+                        append("No guide data")
+                    }
                 },
                 color = palette.muted,
                 fontSize = 11.sp,
@@ -540,7 +549,16 @@ private fun GuideResultRow(
             M3Text(hhmm(hit.stop), color = palette.muted, fontSize = 11.sp)
         }
         Column(modifier = Modifier.weight(1f)) {
-            M3Text(hit.title, color = palette.onSurface, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (hit.isNew) NewMark(Modifier.padding(end = 6.dp))
+                M3Text(
+                    listOfNotNull(hit.title, hit.episodeLine).joinToString(" · "),
+                    color = palette.onSurface,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PortalTag(portalName, Modifier.padding(end = 6.dp))
                 M3Text(
@@ -596,14 +614,16 @@ private fun GuideTimeline(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 M3Text(hhmm(programme.start), color = palette.muted, fontSize = 11.sp, modifier = Modifier.width(if (ClockFormat.is24Hour) 46.dp else 62.dp))
-                M3Text(
-                    text = programme.title,
-                    color = palette.onSurface,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    if (programme.isNew) NewMark(Modifier.padding(end = 6.dp))
+                    M3Text(
+                        text = listOfNotNull(programme.title, programme.episodeLine).joinToString(" · "),
+                        color = palette.onSurface,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (airing) {
                     M3Text("● ON NOW", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
                 }

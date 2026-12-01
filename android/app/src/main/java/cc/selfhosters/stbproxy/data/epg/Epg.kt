@@ -24,13 +24,19 @@ object ClockFormat {
 
 /**
  * One XMLTV programme (spec 2.8). [stop] is nullable: the `getShortEpg`
- * fallback may omit it.
+ * fallback may omit it. The episode fields come from TVmaze when the server matched
+ * the programme (`<sub-title>`, `<episode-num>`, `<new/>`, `<icon>`); null otherwise.
  */
 data class Programme(
     val title: String,
     val start: Instant,
     val stop: Instant? = null,
     val description: String? = null,
+    val season: Int? = null,
+    val number: Int? = null,
+    val episodeTitle: String? = null,
+    val isNew: Boolean = false,
+    val showImage: String? = null,
 ) {
     /** `start–stop` (or just the start when [stop] is missing) in [zone]. */
     fun timeRange(zone: ZoneId): String {

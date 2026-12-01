@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.selfhosters.stbproxy.data.epg.ClockFormat
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.episodeLine
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.di.LocalAppContainer
@@ -601,6 +602,11 @@ fun ShowTile(
                     else Modifier.clickable(onClick = onClick),
                 ),
         ) {
+            // The show's own artwork (TVmaze) over the channel's tint, when there is some.
+            ShowArt(
+                nowNext?.now?.showImage,
+                scrim = Brush.verticalGradient(0f to Color(0x55000000), 0.45f to Color(0x88000000), 1f to Color(0xE6000000)),
+            )
             Row(
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -619,14 +625,27 @@ fun ShowTile(
                     modifier = Modifier.align(Alignment.TopEnd).padding(9.dp).size(15.dp),
                 )
             }
-            ShowHeadline(
-                text = showTileHeadline(channel, nowNext),
-                focused = focused,
-                fontSize = if (tv) 16.sp else 17.sp,
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 12.dp, end = 12.dp, bottom = 17.dp),
-            )
+            ) {
+                nowNext?.now?.let { programme ->
+                    EpisodeLine(
+                        programme.isNew,
+                        programme.episodeLine,
+                        Tokens.Text2,
+                        11.sp,
+                        Modifier.padding(bottom = 3.dp),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                ShowHeadline(
+                    text = showTileHeadline(channel, nowNext),
+                    focused = focused,
+                    fontSize = if (tv) 16.sp else 17.sp,
+                )
+            }
             if (fraction != null) {
                 ProgressBar(
                     fraction,

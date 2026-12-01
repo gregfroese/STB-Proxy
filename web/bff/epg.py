@@ -40,6 +40,34 @@ def _text(elem: ET.Element) -> str | None:
     return text or None
 
 
+_XMLTV_NS_RE = re.compile(r"^\s*(\d+)\s*(?:/\s*\d+\s*)?\.\s*(\d+)")
+
+
+def _episode(programme: ET.Element) -> dict:
+    """The episode details STB-Proxy adds from TVmaze, when it has them: episode title
+    (``sub-title``), season and number (``episode-num``, xmltv_ns counts from 0), first
+    airing (``new``) and the show's image (``icon``). Absent keys mean unknown."""
+    out: dict = {}
+    for child in programme:
+        name = _localname(child.tag)
+        if name == "sub-title" and "episodeTitle" not in out:
+            text = _text(child)
+            if text:
+                out["episodeTitle"] = text
+        elif name == "episode-num" and child.get("system") == "xmltv_ns" and "season" not in out:
+            match = _XMLTV_NS_RE.match(child.text or "")
+            if match:
+                out["season"] = int(match.group(1)) + 1
+                out["number"] = int(match.group(2)) + 1
+        elif name == "new":
+            out["isNew"] = True
+        elif name == "icon" and "showImage" not in out:
+            src = (child.get("src") or "").strip()
+            if src.startswith("https://"):
+                out["showImage"] = src
+    return out
+
+
 def parse_now_next(xml_bytes: bytes, now: datetime) -> dict[str, dict]:
     """``{"<epgId>": {"now": Programme|None, "next": Programme|None}}``."""
     now_by: dict[str, tuple[datetime, dict]] = {}
@@ -82,6 +110,7 @@ def parse_now_next(xml_bytes: bytes, now: datetime) -> dict[str, dict]:
                         "start": start.isoformat(),
                         "stop": stop.isoformat() if stop else None,
                         "description": description,
+                        **_episode(elem),
                     }
                     if is_now:
                         existing = now_by.get(channel)

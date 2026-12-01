@@ -72,7 +72,7 @@ class HeavyWorkTest(unittest.TestCase):
     def test_xmltv_and_guide_never_parse_the_bulk_epg_at_once(self):
         app = loadApp(self, {"portals": {PORTAL: portalConfig()}})
         seen = []
-        with mock.patch.object(app, "buildXmltv", side_effect=lambda: seen.append(app.guideLock.locked()) or ""):
+        with mock.patch.object(app, "buildXmltv", side_effect=lambda *args: seen.append(app.guideLock.locked()) or ""):
             app.app.test_client().get("/xmltv")
         self.assertEqual(seen, [True])
 

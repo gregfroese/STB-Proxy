@@ -13,6 +13,8 @@ devices.json
 *.tmp
 # Downloaded channel logo index (lives next to config.json).
 logo-index.json
+# TVmaze show lookups for the Guide (lives next to config.json).
+tvmaze-shows.json
 # The Android APK offered for download (dropped in at deploy time, not committed).
 static/*.apk
 # On Demand index and its SQLite side files (live next to config.json).

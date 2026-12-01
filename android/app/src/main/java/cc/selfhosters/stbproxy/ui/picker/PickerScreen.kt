@@ -92,6 +92,8 @@ import cc.selfhosters.stbproxy.data.recentKey
 import cc.selfhosters.stbproxy.ui.common.rememberRemovalFocus
 import cc.selfhosters.stbproxy.ui.common.removedFromRecentText
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.episodeLine
+import cc.selfhosters.stbproxy.data.epg.episodeTeaser
 import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.network.NO_CHANNELS_NOTICE
@@ -589,7 +591,9 @@ internal fun ChannelRow(
             } else {
                 channel.blocks.joinToString(" · ")
             }
-            val teaser = nowNext?.now?.title?.let { "Now: $it" } ?: "No guide data"
+            val teaser = nowNext?.now
+                ?.let { p -> "Now: " + listOfNotNull(p.title, episodeTeaser(p.isNew, p.episodeLine)).joinToString(" · ") }
+                ?: "No guide data"
             BasicLabel(
                 listOfNotNull(teaser, tags.ifBlank { null }).joinToString("   •   "),
                 palette.muted,

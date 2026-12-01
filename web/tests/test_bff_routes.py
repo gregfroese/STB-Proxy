@@ -29,6 +29,8 @@ def _auth(user: str, password: str) -> str:
 
 
 _upstream_calls: dict[str, int] = {}
+# The query each /xmltv request sent upstream.
+_xmltv_params: list[dict[str, str]] = []
 
 
 def _upstream(request: httpx.Request) -> httpx.Response:
@@ -78,6 +80,7 @@ def _upstream(request: httpx.Request) -> httpx.Response:
             return httpx.Response(404)
         return httpx.Response(401, json={"error": "no"})
     if path == "/xmltv":
+        _xmltv_params.append(dict(request.url.params))
         return httpx.Response(200, content=_xmltv())
     if path == "/api/guide/search":
         if request.headers.get("authorization") != _auth("katie", "pw"):
@@ -365,6 +368,8 @@ def test_epg_is_now_next_by_epg_id(client):
     epg = client.get("/api/epg")
     assert epg.status_code == 200
     assert epg.json()["bbc.uk"]["now"]["title"] == "News"
+    # The apps' variant, with TVmaze's episode details; plain /xmltv is Plex's.
+    assert _xmltv_params[-1] == {"episodes": "1"}
 
 
 def test_guide_routes_require_a_session(client):

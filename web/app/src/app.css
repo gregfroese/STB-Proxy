@@ -637,6 +637,117 @@ a.btn {
   }
 }
 
+/* ---------- TVmaze episode data on a Programme (EpisodeLine.svelte, lib/episode.ts) ---------- */
+
+.newmark {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  flex: none;
+  vertical-align: middle;
+}
+
+.epline {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--t2);
+}
+
+.epline .eptext {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* inside a one-line row the line runs on after the title */
+.tlrow .n .epline {
+  display: inline-flex;
+  margin-left: 8px;
+  vertical-align: middle;
+  font-weight: 400;
+}
+
+.gcell .ept {
+  font-weight: 400;
+  color: var(--t2);
+}
+
+.gcell .pm .newmark {
+  margin-right: 6px;
+}
+
+.gpop .credit {
+  font-size: 11.5px;
+  color: var(--t3);
+  text-decoration: none;
+}
+
+.gpop .credit:hover {
+  color: var(--t2);
+  text-decoration: underline;
+}
+
+.hero .epline.heroep {
+  font-size: 16px;
+  margin: -6px 0 12px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.pbottom .epline.playerep {
+  margin: -4px 0 8px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* the show's poster behind a live card, under a scrim so the title stays legible */
+.livecard .showart {
+  position: absolute;
+  inset: 0;
+}
+
+.livecard .showart img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  display: block;
+}
+
+.livecard .showart::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    0deg,
+    rgba(8, 8, 11, 0.88) 0%,
+    rgba(8, 8, 11, 0.45) 55%,
+    rgba(8, 8, 11, 0.55) 100%
+  );
+}
+
+.livecard .show,
+.livecard .epline.cardep {
+  position: relative;
+}
+
+.livecard .epline.cardep {
+  margin-top: 4px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
 .pill {
   display: inline-flex;
   align-items: center;

@@ -11,7 +11,7 @@ import java.io.IOException
 import java.time.Instant
 
 /**
- * Best-effort XMLTV source for the now/next teaser (spec 2.8). Fetches `/xmltv`
+ * Best-effort XMLTV source for the now/next teaser (spec 2.8). Fetches `/xmltv?episodes=1`
  * with the active account's Basic (attached by the shared OkHttp client) and
  * parses it into an in-memory `Map<epgId, NowNext>`.
  *
@@ -32,7 +32,8 @@ class EpgRepository(
 
     suspend fun fetch(): Map<String, NowNext> = withContext(Dispatchers.IO) {
         val base = baseUrlProvider() ?: return@withContext emptyMap()
-        val request = Request.Builder().url("$base/xmltv").build()
+        // episodes=1: with TVmaze's episode details (plain /xmltv, Plex's, leaves them out).
+        val request = Request.Builder().url("$base/xmltv?episodes=1").build()
 
         repeat(retryDelaysMs.size + 1) { attempt ->
             try {

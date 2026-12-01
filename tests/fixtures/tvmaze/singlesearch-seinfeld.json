@@ -1,0 +1,17 @@
+{
+ "id": 530,
+ "name": "Seinfeld",
+ "genres": [
+  "Comedy"
+ ],
+ "image": {
+  "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/83/207960.jpg"
+ },
+ "network": {
+  "name": "NBC",
+  "country": {
+   "code": "US"
+  }
+ },
+ "webChannel": null
+}

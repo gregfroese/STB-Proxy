@@ -1,0 +1,143 @@
+[
+ {
+  "id": 3833260,
+  "name": "Pedro Pascal, Dallas Cowboys Cheerleaders",
+  "season": 2026,
+  "number": 239,
+  "airstamp": "2026-12-01T12:00:00+00:00",
+  "show": {
+   "id": 8566,
+   "name": "Good Morning America",
+   "genres": [],
+   "image": {
+    "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/449/1122639.jpg"
+   },
+   "network": {
+    "name": "ABC",
+    "country": {
+     "code": "US"
+    }
+   },
+   "webChannel": null
+  }
+ },
+ {
+  "id": 3802694,
+  "name": "Episode 235",
+  "season": 2026,
+  "number": 235,
+  "airstamp": "2026-12-01T14:00:00+00:00",
+  "show": {
+   "id": 10354,
+   "name": "The 700 Club",
+   "genres": [],
+   "image": {
+    "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/475/1188585.jpg"
+   },
+   "network": {
+    "name": "Syndication",
+    "country": {
+     "code": "US"
+    }
+   },
+   "webChannel": null
+  }
+ },
+ {
+  "id": 3797312,
+  "name": "Dancing with the Holidays",
+  "season": 35,
+  "number": null,
+  "airstamp": "2026-12-02T01:00:00+00:00",
+  "show": {
+   "id": 71,
+   "name": "Dancing with the Stars",
+   "genres": [
+    "Family"
+   ],
+   "image": {
+    "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/641/1603519.jpg"
+   },
+   "network": {
+    "name": "ABC",
+    "country": {
+     "code": "US"
+    }
+   },
+   "webChannel": null
+  }
+ },
+ {
+  "id": 3802885,
+  "name": "Lucky Shot",
+  "season": 24,
+  "number": 7,
+  "airstamp": "2026-12-02T01:00:00+00:00",
+  "show": {
+   "id": 60,
+   "name": "NCIS",
+   "genres": [
+    "Drama",
+    "Action",
+    "Crime"
+   ],
+   "image": {
+    "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/644/1611234.jpg"
+   },
+   "network": {
+    "name": "CBS",
+    "country": {
+     "code": "US"
+    }
+   },
+   "webChannel": null
+  }
+ },
+ {
+  "id": 3823384,
+  "name": "Sixteen Sticks of Payback",
+  "season": 16,
+  "number": 9,
+  "airstamp": "2026-12-02T01:00:00+00:00",
+  "show": {
+   "id": 524,
+   "name": "Moonshiners",
+   "genres": [],
+   "image": {
+    "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/613/1533044.jpg"
+   },
+   "network": {
+    "name": "Discovery",
+    "country": {
+     "code": "US"
+    }
+   },
+   "webChannel": null
+  }
+ },
+ {
+  "id": 3811741,
+  "name": "When It Rains...",
+  "season": 3,
+  "number": 9,
+  "airstamp": "2026-12-02T02:00:00+00:00",
+  "show": {
+   "id": 67884,
+   "name": "Doc",
+   "genres": [
+    "Drama",
+    "Medical"
+   ],
+   "image": {
+    "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/639/1597647.jpg"
+   },
+   "network": {
+    "name": "FOX",
+    "country": {
+     "code": "US"
+    }
+   },
+   "webChannel": null
+  }
+ }
+]

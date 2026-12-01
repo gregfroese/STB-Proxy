@@ -14,7 +14,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.text.style.TextOverflow
 import cc.selfhosters.stbproxy.data.epg.Programme
+import cc.selfhosters.stbproxy.data.epg.episodeLine
 import cc.selfhosters.stbproxy.data.epg.resolvedFor
+import cc.selfhosters.stbproxy.ui.common.EpisodeLine
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.ui.multiview.StallDetector
 import java.time.ZoneId
@@ -869,6 +871,14 @@ private fun ProgrammeInfo(label: String, programme: Programme, zone: ZoneId) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 2.dp),
+        )
+        EpisodeLine(
+            programme.isNew,
+            programme.episodeLine,
+            Tokens.Text1,
+            16.sp,
+            Modifier.padding(top = 4.dp),
+            fontWeight = FontWeight.SemiBold,
         )
         programme.description?.takeIf { it.isNotBlank() }?.let {
             Text(
