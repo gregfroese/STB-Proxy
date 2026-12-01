@@ -11,11 +11,14 @@
   import { groupMode } from "../lib/prefs";
   import { navigate } from "../lib/router";
   import { accountLabel, clearSession, session } from "../lib/session";
+  import { downloadsInfo } from "../lib/downloads";
+  import { downloadsShown } from "../lib/downloadsLogic";
 
   let busy = $state(false);
 
   const label = $derived(accountLabel($session));
   const showOnDemand = $derived(onDemandShown($lineup, $onDemandRevoked));
+  const showDownloads = $derived(downloadsShown(showOnDemand, $downloadsInfo));
 
   // Opened directly, Settings still needs the lineup to know whether On Demand is on.
   onMount(() => void loadLineup());
@@ -98,6 +101,19 @@
       <section class="sgroup">
         <h3>On Demand</h3>
         <div class="scard">
+          {#if showDownloads}
+            <div class="srow">
+              <div class="l">
+                <b>Downloads</b>
+                <span
+                  >The Movies and Episodes you asked STB-Proxy to save, and how far along they are.</span
+                >
+              </div>
+              <button class="btn sm" onclick={() => navigate("/downloads")}
+                ><Icon name="download" size={16} /> Open</button
+              >
+            </div>
+          {/if}
           <div class="srow">
             <div class="l">
               <b>Watch history</b>

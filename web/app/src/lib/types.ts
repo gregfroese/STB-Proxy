@@ -136,6 +136,10 @@ export interface OnDemandItem {
   rating: number | null;
   added: string | null;
   poster: string | null;
+  /** The portal marks it HD (absent from STB-Proxy before 1.35.0). */
+  hd?: boolean;
+  /** How many votes `rating` stands on, when the portal says. */
+  votes?: number | null;
   /** Movies only; null when never played. */
   progress?: OnDemandProgress | null;
   /** Series only; null when there is none. */
@@ -217,7 +221,16 @@ export interface OnDemandDownloadBrief {
   mine?: boolean;
 }
 
-/** One download of GET /api/ondemand/downloads (and POST's answer). */
+/** Why a queued download hasn't started (absent from STB-Proxy before 1.35.0). */
+export interface OnDemandDownloadWaiting {
+  /** Someone is watching on its portal; another download runs there; it broke off and is
+   * tried again at `retryAt`; or there's no downloads folder for it. */
+  reason: "watching" | "turn" | "retry" | "no_folder";
+  /** Epoch seconds, for `retry`. */
+  retryAt: number | null;
+}
+
+/** One download of GET /api/ondemand/downloads (and POST's answer): one this login asked for. */
 export interface OnDemandDownload extends OnDemandDownloadBrief {
   kind: "movie" | "episode";
   item: OnDemandKey;
@@ -227,6 +240,8 @@ export interface OnDemandDownload extends OnDemandDownloadBrief {
   mine: boolean;
   createdAt: number;
   finishedAt: number | null;
+  /** Set while it's queued. */
+  waiting?: OnDemandDownloadWaiting | null;
 }
 
 /** One Episode of GET /api/ondemand/series/<portal>/<seriesId>/season/<seasonId>. */
@@ -250,6 +265,17 @@ export interface OnDemandSession {
   type: "hls";
   url: string;
   durationSec: number | null;
+}
+
+/** GET /api/tuners: free Tuners (counts only) and the channels this login plays now. */
+export interface Tuners {
+  total: number;
+  used: number;
+  free: number;
+  /** Each switched-on portal's room for a new channel. */
+  portals: { portal: string; name: string; free: number }[];
+  /** Channels this login plays now, on any device or Tile (joining one needs no Tuner). */
+  mine: { portal: string; channelId: string }[];
 }
 
 /** GET /api/guide/grid: many Channels' Programmes in one window (epoch seconds). */

@@ -5,6 +5,7 @@ import { writable } from "svelte/store";
 import { ASPECTS, type AspectMode } from "./onDemandPlayerLogic";
 import type { GroupMode } from "./pickerLogic";
 import { DEFAULT_SOUND, parseSound, type Sound } from "./soundLogic";
+import { DEFAULT_TRACK_PREFS, parseTrackPrefs, type TrackPrefs } from "./tracks";
 
 const GROUP_MODE_KEY = "stbproxy.groupMode";
 
@@ -162,3 +163,25 @@ livePortal.subscribe((portal) => persistString(LIVE_PORTAL_KEY, portal));
 /** The portal On Demand keeps to (a portal id), or null for every portal. */
 export const onDemandPortal = writable<string | null>(readString(ON_DEMAND_PORTAL_KEY));
 onDemandPortal.subscribe((portal) => persistString(ON_DEMAND_PORTAL_KEY, portal));
+
+const TRACKS_KEY = "stbproxy.tracks";
+
+function readTrackPrefs(): TrackPrefs {
+  try {
+    const raw = localStorage.getItem(TRACKS_KEY);
+    return raw ? parseTrackPrefs(JSON.parse(raw)) : DEFAULT_TRACK_PREFS;
+  } catch {
+    return DEFAULT_TRACK_PREFS;
+  }
+}
+
+/** The audio and subtitle languages chosen last on this device (both players share it). */
+export const trackPrefs = writable<TrackPrefs>(readTrackPrefs());
+
+trackPrefs.subscribe((value) => {
+  try {
+    localStorage.setItem(TRACKS_KEY, JSON.stringify(value));
+  } catch {
+    /* private mode / storage disabled: keep the in-memory value */
+  }
+});

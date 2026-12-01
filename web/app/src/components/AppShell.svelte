@@ -1,5 +1,6 @@
 <script lang="ts" module>
-  export type Section = "home" | "live" | "guide" | "ondemand" | "multiview" | "settings";
+  export type Section =
+    "home" | "live" | "guide" | "ondemand" | "downloads" | "multiview" | "settings";
 </script>
 
 <script lang="ts">
@@ -9,6 +10,8 @@
   import { onMount } from "svelte";
   import { lineup, loadLineup, onDemandRevoked } from "../lib/lineup";
   import { onDemandShown } from "../lib/onDemandLogic";
+  import { downloadsInfo, loadDownloadsInfo } from "../lib/downloads";
+  import { downloadsShown } from "../lib/downloadsLogic";
   import { navigate } from "../lib/router";
   import { accountLabel, session } from "../lib/session";
   import Icon, { type IconName } from "./Icon.svelte";
@@ -38,6 +41,11 @@
   });
 
   const showOnDemand = $derived(onDemandShown($lineup, $onDemandRevoked));
+  // Downloads shows once this login may download, or has downloads.
+  $effect(() => {
+    if (showOnDemand) void loadDownloadsInfo();
+  });
+  const showDownloads = $derived(downloadsShown(showOnDemand, $downloadsInfo));
   const label = $derived(accountLabel($session));
   const initial = $derived(($session?.account ?? "•").slice(0, 1).toUpperCase());
 
@@ -54,11 +62,16 @@
       { key: "live", label: "Live TV", path: "/live", icon: "tv" },
       { key: "guide", label: "Guide", path: "/guide", icon: "guide" },
       { key: "ondemand", label: "On Demand", path: "/ondemand", icon: "film" },
+      { key: "downloads", label: "Downloads", path: "/downloads", icon: "download" },
       { key: "multiview", label: "Multiview", path: "/multiview", icon: "grid" },
-    ].filter((item) => item.key !== "ondemand" || showOnDemand) as NavItem[],
+    ].filter(
+      (item) =>
+        (item.key !== "ondemand" || showOnDemand) && (item.key !== "downloads" || showDownloads),
+    ) as NavItem[],
   );
+  // Phones: five tabs at most; Downloads opens from On Demand and Settings there.
   const tabs = $derived<NavItem[]>([
-    ...items.filter((item) => item.key !== "multiview"),
+    ...items.filter((item) => item.key !== "multiview" && item.key !== "downloads"),
     { key: "settings", label: "Settings", path: "/settings", icon: "gear" },
   ]);
 </script>
@@ -100,11 +113,8 @@
 
   <nav class="tabbar" aria-label="Sections">
     {#each tabs as tab (tab.key)}
-      <button
-        class:on={tab.key === active}
-        aria-current={tab.key === active ? "page" : undefined}
-        onclick={() => navigate(tab.path)}
-      >
+      {@const on = tab.key === (active === "downloads" ? "ondemand" : active)}
+      <button class:on aria-current={on ? "page" : undefined} onclick={() => navigate(tab.path)}>
         <Icon name={tab.icon} size={23} />
         <span>{tab.label}</span>
       </button>

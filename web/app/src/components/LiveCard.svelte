@@ -1,11 +1,14 @@
 <script lang="ts">
   // A 16:9 show tile for a live channel: what's on now drawn big on the channel's tint (like
   // a poster with no art), the logo and number in the corner and a thin progress line; under
-  // it the channel, time left and what's next, and the portal it comes from. Long lines
-  // scroll while the card is hovered or focused.
+  // it the channel, time left and what's next, and the portal it comes from. A pill says when
+  // this login plays it on another screen (it joins free) or its portal has no room left.
+  // Long lines scroll while the card is hovered or focused.
   import { clock } from "../lib/clock";
   import { epg } from "../lib/epg";
   import { liveInfo, minutesLeftLabel } from "../lib/homeLogic";
+  import { channelMark } from "../lib/tunerLogic";
+  import { localPlays, tuners } from "../lib/tuners";
   import type { Channel } from "../lib/types";
   import Icon from "./Icon.svelte";
   import Logo from "./Logo.svelte";
@@ -19,6 +22,8 @@
   }: { channel: Channel; current?: boolean; onpick: (channel: Channel) => void } = $props();
 
   const info = $derived(liveInfo(channel, $epg, $clock));
+  // Re-reckoned on each poll (and as this tab starts or stops a stream).
+  const mark = $derived(channelMark($tuners, channel, $localPlays, Date.now()));
   const hue = $derived([...channel.name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360);
   const detail = $derived(
     info.now
@@ -43,6 +48,7 @@
     {#if channel.favourite || channel.blockFavourites.length > 0}
       <span class="fav" title="Favourite"><Icon name="star" size={15} /></span>
     {/if}
+    {#if mark}<span class="tmark {mark.kind}">{mark.text}</span>{/if}
     <span class="show">{info.now?.title ?? channel.name}</span>
     {#if info.now}<span class="prog"><i style="width:{info.progress * 100}%"></i></span>{/if}
   </div>

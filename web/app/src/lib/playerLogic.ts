@@ -239,6 +239,7 @@ export type LiveKeyAction =
   | { type: "guide" }
   | { type: "previous" }
   | { type: "help" }
+  | { type: "info" }
   | { type: "volume"; by: number }
   | { type: "digit"; digit: string }
   | { type: "erase" }
@@ -282,6 +283,9 @@ export function liveKey(key: string, entering: boolean): LiveKeyAction | null {
       return { type: "guide" };
     case "l":
       return { type: "previous" };
+    case "i":
+    case "info":
+      return { type: "info" };
   }
   return null;
 }
@@ -296,5 +300,6 @@ export const LIVE_SHORTCUTS: { keys: string; does: string }[] = [
   { keys: "F", does: "Full screen" },
   { keys: "C", does: "Channels" },
   { keys: "G", does: "Guide" },
+  { keys: "I", does: "What's on now and next, in full" },
   { keys: "?", does: "This list" },
 ];

@@ -52,7 +52,9 @@
     type PlayerKeyAction,
     type PlayerOverlay,
   } from "../lib/onDemandPlayerLogic";
-  import { readAspect, saveAspect, sound } from "../lib/prefs";
+  import { readAspect, saveAspect, sound, trackPrefs } from "../lib/prefs";
+  import { NO_TRACKS, afterChoice, type TrackKind, type TrackState } from "../lib/tracks";
+  import TrackMenu from "../components/TrackMenu.svelte";
   import { clampVolume, stepVolume, toggleMute as toggledSound } from "../lib/soundLogic";
   import VolumeControl from "../components/VolumeControl.svelte";
   import { navigate, route } from "../lib/router";
@@ -133,6 +135,14 @@
     );
   }
   let aspect = $state<AspectMode>("auto");
+  // The stream's audio / subtitle / quality choices, and whether their menu is open.
+  let tracks = $state<TrackState>(NO_TRACKS);
+  let tracksOpen = $state(false);
+
+  function selectTrack(kind: TrackKind, id: number) {
+    trackPrefs.update((prefs) => afterChoice(prefs, kind, id, tracks));
+    handle?.selectTrack(kind, id);
+  }
 
   let overlay = $state<PlayerOverlay | null>(null);
   let overlayMessage = $state<string | null>(null);
@@ -154,12 +164,13 @@
   const controlsUp = $derived(
     !card &&
       !overlay &&
-      controlsShown({
-        playing: !paused,
-        busy: opening || waiting,
-        dragging: dragPos != null,
-        sinceInputMs: nowMs - lastInput,
-      }),
+      (tracksOpen ||
+        controlsShown({
+          playing: !paused,
+          busy: opening || waiting,
+          dragging: dragPos != null,
+          sinceInputMs: nowMs - lastInput,
+        })),
   );
   const heading = $derived(
     detail
@@ -268,6 +279,8 @@
       startSec,
       onFatal: () => void failed(fresh),
       onMutedAutoplay: () => (autoMuted = true),
+      onTracks: (state) => (tracks = state),
+      trackPrefs: () => get(trackPrefs),
     });
   }
 
@@ -756,6 +769,16 @@
                 size={22}
               />
             {/if}
+            <TrackMenu
+              {tracks}
+              prefs={$trackPrefs}
+              buttonClass="odp-btn"
+              onselect={selectTrack}
+              onopen={(open) => {
+                tracksOpen = open;
+                input();
+              }}
+            />
             <button class="odp-btn" onclick={cycleAspect}>Aspect: {ASPECT_LABELS[aspect]}</button>
             <button
               class="odp-btn"

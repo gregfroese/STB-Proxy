@@ -1,17 +1,20 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
+  import { get } from "svelte/store";
   import Icon from "../components/Icon.svelte";
   import LiveCard from "../components/LiveCard.svelte";
   import Logo from "../components/Logo.svelte";
   import PortalTag from "../components/PortalTag.svelte";
   import VolumeControl from "../components/VolumeControl.svelte";
+  import TrackMenu from "../components/TrackMenu.svelte";
+  import { NO_TRACKS, afterChoice, type TrackKind, type TrackState } from "../lib/tracks";
   import { clampVolume, stepVolume, toggleMute as toggledSound } from "../lib/soundLogic";
   import { epg, loadEpg } from "../lib/epg";
   import { formatTime, timeRange } from "../lib/format";
   import { lineup, loadLineup } from "../lib/lineup";
   import { attachStream, type StreamHandle } from "../lib/stream";
   import { channelKey, effectiveGroupMode, launchGroupFor } from "../lib/pickerLogic";
-  import { groupMode, recentChannelKeys, sound } from "../lib/prefs";
+  import { groupMode, recentChannelKeys, sound, trackPrefs } from "../lib/prefs";
   import { minutesLeftLabel, pushRecent } from "../lib/homeLogic";
   import { createFullscreen, type FullscreenController } from "../lib/fullscreen";
   import {
@@ -33,6 +36,8 @@
   import { navigate, route } from "../lib/router";
   import { parseScope, watchUrl } from "../lib/zapScope";
   import type { Channel } from "../lib/types";
+  import { allBusyNotice, tunersFreeLabel } from "../lib/tunerLogic";
+  import { tuners, watchTuners } from "../lib/tuners";
 
   let videoEl: HTMLVideoElement | undefined = $state();
   let stageEl: HTMLDivElement | undefined = $state();
@@ -53,6 +58,11 @@
   let entryNote = $state<string | null>(null);
   let entryNoteTimer: number | undefined;
   let helpOpen = $state(false);
+  // What's on now and next, in full (the INFO panel).
+  let infoOpen = $state(false);
+  // The stream's audio / subtitle / quality choices (none while mpegts.js plays it).
+  let tracks = $state<TrackState>(NO_TRACKS);
+  let tracksOpen = $state(false);
   let retryKey = $state(0);
   // "Wait for a free tuner": the channel being waited for and since when.
   let waiting = $state<{ key: string; since: number } | null>(null);
@@ -129,6 +139,8 @@
       },
       onReconnecting: () => (tuning = true),
       onMutedAutoplay: () => (autoMuted = true),
+      onTracks: (state) => (tracks = state),
+      trackPrefs: () => get(trackPrefs),
     });
     return () => {
       handle?.destroy();
@@ -149,6 +161,11 @@
     if (lastKey) previousKey = lastKey;
     lastKey = key;
   });
+
+  function selectTrack(kind: TrackKind, id: number) {
+    trackPrefs.update((prefs) => afterChoice(prefs, kind, id, tracks));
+    handle?.selectTrack(kind, id);
+  }
 
   function toggleMute() {
     if (autoMuted) {
@@ -191,11 +208,18 @@
   let stripOpen = $state(false);
   let idleTimer: number | undefined;
 
+  // The Channels strip shows the free Tuners, polled only while it's open.
+  $effect(() => {
+    if (stripOpen) return watchTuners();
+  });
+  const tunerLabel = $derived(tunersFreeLabel($tuners));
+  const busyNotice = $derived(allBusyNotice($tuners));
+
   function poke() {
     uiVisible = true;
     window.clearTimeout(idleTimer);
     idleTimer = window.setTimeout(() => {
-      if (!error && !stripOpen) uiVisible = false;
+      if (!error && !stripOpen && !infoOpen && !tracksOpen) uiVisible = false;
     }, IDLE_MS);
   }
 
@@ -366,9 +390,10 @@
     if (event.target instanceof HTMLElement && event.target.matches("input,textarea")) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     poke();
-    if (event.key === "Escape" && (helpOpen || entry)) {
+    if (event.key === "Escape" && (helpOpen || entry || infoOpen)) {
       event.preventDefault();
       helpOpen = false;
+      infoOpen = false;
       entry = "";
       window.clearTimeout(entryTimer);
       return;
@@ -430,6 +455,9 @@
         break;
       case "help":
         helpOpen = !helpOpen;
+        break;
+      case "info":
+        infoOpen = !infoOpen;
         break;
     }
   }
@@ -536,7 +564,13 @@
   });
 </script>
 
-<div class="player" class:full={fullWindow} class:idle={!uiVisible} class:strip={stripOpen}>
+<div
+  class="player"
+  class:full={fullWindow}
+  class:idle={!uiVisible}
+  class:strip={stripOpen}
+  class:info={infoOpen}
+>
   <div
     class="stage"
     bind:this={stageEl}
@@ -573,6 +607,33 @@
             <dd>{shortcut.does}</dd>
           {/each}
         </dl>
+      </div>
+    {/if}
+
+    {#if infoOpen && resolved?.now}
+      <div class="infopanel" role="dialog" aria-label="What's on">
+        <div class="h">
+          <b>{channel?.name ?? ""}</b>
+          <button class="iconbtn" title="Close" onclick={() => (infoOpen = false)}
+            ><Icon name="x" /></button
+          >
+        </div>
+        <div class="ipbody">
+          <section>
+            <span class="lbl"><span class="badge-live">LIVE</span> {timeRange(resolved.now)}</span>
+            <h3>{resolved.now.title}</h3>
+            {#if resolved.now.description}<p>{resolved.now.description}</p>{:else}<p class="none">
+                No description.
+              </p>{/if}
+          </section>
+          {#if resolved.next}
+            <section>
+              <span class="lbl">Up next · {timeRange(resolved.next)}</span>
+              <h3>{resolved.next.title}</h3>
+              {#if resolved.next.description}<p>{resolved.next.description}</p>{/if}
+            </section>
+          {/if}
+        </div>
       </div>
     {/if}
 
@@ -663,6 +724,23 @@
           />
           {#if autoMuted}<span class="tapnote">Tap to unmute</span>{/if}
           <div class="spacer"></div>
+          <TrackMenu
+            {tracks}
+            prefs={$trackPrefs}
+            onselect={selectTrack}
+            onopen={(open) => (tracksOpen = open)}
+          />
+          {#if resolved?.now}
+            <button
+              class="labelbtn"
+              class:on={infoOpen}
+              aria-pressed={infoOpen}
+              title="What's on now and next (I)"
+              onclick={() => (infoOpen = !infoOpen)}
+            >
+              <Icon name="info" /><span>Info</span>
+            </button>
+          {/if}
           <button class="labelbtn" onclick={() => void openStrip()}>
             <Icon name="list" /><span>Channels</span>
           </button>
@@ -708,10 +786,13 @@
       <div class="h">
         <b>{scopeLabel}</b>
         <span>Channel up and down stay in this list</span>
+        {#if tunerLabel}<span class="tunerpill" class:none={busyNotice != null}>{tunerLabel}</span
+          >{/if}
         <button class="iconbtn" title="Close" onclick={() => (stripOpen = false)}
           ><Icon name="x" /></button
         >
       </div>
+      {#if stripOpen && busyNotice}<div class="stripnote" role="status">{busyNotice}</div>{/if}
       <div class="track">
         {#if stripOpen}
           {#each zapChannels as item (channelKey(item))}

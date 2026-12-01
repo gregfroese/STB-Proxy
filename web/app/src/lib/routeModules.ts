@@ -19,6 +19,7 @@ export const ROUTE_LOADERS: Record<LazyRoute, Loader> = {
   ondemand: () => import("../routes/OnDemand.svelte"),
   ondemandTitle: () => import("../routes/OnDemandTitle.svelte"),
   ondemandWatch: () => import("../routes/OnDemandWatch.svelte"),
+  downloads: () => import("../routes/Downloads.svelte"),
 };
 
 export function isLazyRoute(name: RouteName): name is LazyRoute {
