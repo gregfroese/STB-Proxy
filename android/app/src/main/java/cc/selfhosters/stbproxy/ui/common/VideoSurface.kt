@@ -37,6 +37,8 @@ fun VideoSurface(
     modifier: Modifier = Modifier,
     useTextureView: Boolean = false,
     aspect: AspectMode = AspectMode.AUTO,
+    /** Draw the stream's subtitles and captions over the picture (the players; not Multiview). */
+    showSubtitles: Boolean = false,
 ) {
     val presentation = rememberPresentationState(player)
     val shape = when (aspect) {
@@ -51,16 +53,23 @@ fun VideoSurface(
             .clipToBounds(),
         contentAlignment = Alignment.Center,
     ) {
-        PlayerSurface(
-            player = player,
-            modifier = Modifier.resizeWithContentScale(
-                contentScale = if (aspect == AspectMode.ZOOM) ContentScale.Crop else ContentScale.Fit,
-                sourceSizeDp = shape,
-            ),
-            surfaceType = if (useTextureView) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
+        val fit = Modifier.resizeWithContentScale(
+            contentScale = if (aspect == AspectMode.ZOOM) ContentScale.Crop else ContentScale.Fit,
+            sourceSizeDp = shape,
         )
+        val surfaceType = if (useTextureView) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW
+        if (showSubtitles) {
+            // Subtitles sit on the picture itself, except when zoomed (its edges are off screen).
+            Box(fit) {
+                PlayerSurface(player = player, modifier = Modifier.matchParentSize(), surfaceType = surfaceType)
+                if (aspect != AspectMode.ZOOM) SubtitleOverlay(player, Modifier.matchParentSize())
+            }
+        } else {
+            PlayerSurface(player = player, modifier = fit, surfaceType = surfaceType)
+        }
         if (presentation.coverSurface) {
             Box(modifier = Modifier.matchParentSize().background(Color.Black))
         }
+        if (showSubtitles && aspect == AspectMode.ZOOM) SubtitleOverlay(player, Modifier.matchParentSize())
     }
 }

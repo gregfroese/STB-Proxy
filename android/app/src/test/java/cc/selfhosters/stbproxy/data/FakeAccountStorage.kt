@@ -44,5 +44,12 @@ class FakeAccountStorage(
         if (portal == null) portalFilters.remove(screen) else portalFilters[screen] = portal
     }
 
+    private val trackPreferences = mutableMapOf<String, String>()
+
+    override fun readTrackPreference(kind: String): String? = trackPreferences[kind]
+    override fun writeTrackPreference(kind: String, encoded: String?) {
+        if (encoded == null) trackPreferences.remove(kind) else trackPreferences[kind] = encoded
+    }
+
     fun passwordCount(): Int = passwords.size
 }
