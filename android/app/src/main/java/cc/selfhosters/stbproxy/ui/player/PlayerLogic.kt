@@ -127,8 +127,8 @@ fun playerMessageShown(state: PlayerUiState): Boolean = playerMessageKey(state) 
  * so on TV the new message's first button takes focus again.
  */
 fun playerMessageKey(state: PlayerUiState): String? = when {
-    state.loading -> null
-    state.lineupError != null -> "lineup"
+    state.loading && state.streamUrl == null -> null
+    lineupBlocksPicture(state) -> "lineup"
     state.waitingForTuner -> "waiting"
     state.playbackError != null -> "error:" + state.playbackError::class.simpleName
     else -> null
@@ -320,3 +320,79 @@ const val RECENT_MIN_WATCH_SECONDS = 5L
 /** True when a channel tuned at [tunedAt] was only passed through on the way elsewhere. */
 fun passedThrough(tunedAt: Instant, now: Instant): Boolean =
     now.isBefore(tunedAt.plusSeconds(RECENT_MIN_WATCH_SECONDS))
+
+/**
+ * Whether the lineup's spinner or error covers the picture. The stream starts before the
+ * lineup arrives (the route already names the channel), so only while there's no stream:
+ * a lineup that fails to load while the channel plays doesn't stop it.
+ */
+fun lineupBlocksPicture(state: PlayerUiState): Boolean =
+    state.streamUrl == null && (state.loading || state.lineupError != null)
+
+/** Automatic restarts of the single player allowed within [PLAYER_AUTO_RESTART_WINDOW_MS]. */
+const val PLAYER_MAX_AUTO_RESTARTS = 2
+const val PLAYER_AUTO_RESTART_WINDOW_MS = 120_000L
+
+/**
+ * Whether a failure of a channel that was playing is worth a quiet restart before the
+ * error shows: the stream dropped (no answer, a server hiccup) or the decoder tripped.
+ * Never before it played (a channel that won't start says so at once), and never for a
+ * refusal, a busy tuner, a channel that's gone or a redirect: trying again can't help.
+ */
+fun quietRestartWanted(error: PlaybackError, played: Boolean): Boolean = played && when (error) {
+    PlaybackError.Unreachable, PlaybackError.CantPlay, is PlaybackError.ServerFailed -> true
+    else -> false
+}
+
+/**
+ * Whether another automatic restart fits: fewer than [max] in the last [windowMs]
+ * ([restarts] are their times, ms), so a channel that keeps failing doesn't reconnect forever.
+ */
+fun restartAllowed(
+    restarts: List<Long>,
+    now: Long,
+    max: Int = PLAYER_MAX_AUTO_RESTARTS,
+    windowMs: Long = PLAYER_AUTO_RESTART_WINDOW_MS,
+): Boolean = restarts.count { now - it < windowMs } < max
+
+/** The longest channel number the remote can type. */
+const val CHANNEL_NUMBER_MAX_DIGITS = 5
+
+/** How long the typed number waits for another digit before tuning. */
+const val CHANNEL_NUMBER_COMMIT_MS = 1_500L
+
+/** How long "No channel 12" stays up. */
+const val CHANNEL_NUMBER_MISS_MS = 2_000L
+
+/** The number typed so far with [digit] added ("12" + '3' = "123"), keeping the last few digits. */
+fun appendChannelDigit(entry: String?, digit: Char): String =
+    ((entry ?: "") + digit).takeLast(CHANNEL_NUMBER_MAX_DIGITS)
+
+/** The digit a remote or keyboard key types ([keyCode] is Android's), or null for any other key. */
+fun digitForKeyCode(keyCode: Int): Char? = when (keyCode) {
+    in KEYCODE_0..KEYCODE_9 -> '0' + (keyCode - KEYCODE_0)
+    in KEYCODE_NUMPAD_0..KEYCODE_NUMPAD_9 -> '0' + (keyCode - KEYCODE_NUMPAD_0)
+    else -> null
+}
+
+// android.view.KeyEvent's values, here so the logic stays JVM-testable.
+private const val KEYCODE_0 = 7
+private const val KEYCODE_9 = 16
+private const val KEYCODE_NUMPAD_0 = 144
+private const val KEYCODE_NUMPAD_9 = 153
+
+/**
+ * The channel a typed [number] means: one in the zap list first (the channels being
+ * walked), else anywhere in the lineup. Leading zeros don't matter ("007" is 7).
+ */
+fun channelForNumber(zapList: List<Channel>, all: List<Channel>, number: String): Channel? {
+    val wanted = normalisedNumber(number) ?: return null
+    val matches = { channel: Channel -> channel.number?.let(::normalisedNumber) == wanted }
+    return zapList.firstOrNull(matches) ?: all.firstOrNull(matches)
+}
+
+private fun normalisedNumber(text: String): String? {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return null
+    return trimmed.trimStart('0').ifEmpty { "0" }
+}

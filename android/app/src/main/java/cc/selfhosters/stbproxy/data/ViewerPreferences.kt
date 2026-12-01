@@ -48,6 +48,14 @@ class ViewerPreferences(
         portalFilters.getValue(screen).value = portal
     }
 
+    /** [account]'s last Multiview grid on this device (encoded), or null. */
+    fun multiviewGrid(account: String?): String? =
+        storage.readMultiviewGrid(RecentChannels.accountKey(account))
+
+    fun setMultiviewGrid(account: String?, encoded: String?) {
+        storage.writeMultiviewGrid(RecentChannels.accountKey(account), encoded)
+    }
+
     private fun readGroupMode(): GroupMode =
         storage.readGroupMode()
             ?.let { stored -> GroupMode.entries.firstOrNull { it.name == stored } }

@@ -27,6 +27,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import cc.selfhosters.stbproxy.data.SessionState
 import cc.selfhosters.stbproxy.data.ZapScope
+import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.ZapScopeStore
 import cc.selfhosters.stbproxy.di.AppContainer
 import cc.selfhosters.stbproxy.di.LocalAppContainer
@@ -153,6 +154,14 @@ object Routes {
 
     /** True for On Demand's screens (its destination and the phone's pushed screens). */
     fun isOnDemand(route: String): Boolean = route == ON_DEMAND || route.startsWith("$ON_DEMAND/")
+
+    /** Multiview's route pattern: optionally seeded with a channel for its first Tile. */
+    val MULTIVIEW_ROUTE = "$MULTIVIEW?$ARG_PORTAL={$ARG_PORTAL}&$ARG_CHANNEL_ID={$ARG_CHANNEL_ID}"
+
+    /** Multiview, with [channel] (the one playing) in its first Tile when given. */
+    fun multiview(channel: Channel?): String =
+        if (channel == null) MULTIVIEW
+        else "$MULTIVIEW?$ARG_PORTAL=${Uri.encode(channel.portal)}&$ARG_CHANNEL_ID=${Uri.encode(channel.channelId)}"
 
     private const val SCOPE_GROUP = "group"
     private const val SCOPE_LIST = "list"
@@ -403,7 +412,9 @@ private fun AppNavHost(
                 scope = scope,
                 // Pushed on top of the player, so Back comes straight back to it.
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                onOpenMultiview = { navController.navigate(Routes.MULTIVIEW) },
+                onOpenMultiview = { channel -> navController.navigate(Routes.multiview(channel)) },
+                // The remote's GUIDE key: also on top, so Back returns to the channel.
+                onOpenGuide = { navController.navigate(Routes.GUIDE) { launchSingleTop = true } },
             )
         }
         composable(Routes.GUIDE) {
@@ -483,8 +494,25 @@ private fun AppNavHost(
                 onPlay = { navController.navigate(Routes.onDemandPlayer(it)) },
             )
         }
-        composable(Routes.MULTIVIEW) {
-            MultiviewScreen(onBack = { navController.popBackStack() })
+        composable(
+            route = Routes.MULTIVIEW_ROUTE,
+            arguments = listOf(
+                navArgument(Routes.ARG_PORTAL) { type = NavType.StringType; defaultValue = "" },
+                navArgument(Routes.ARG_CHANNEL_ID) { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) { entry ->
+            val seedPortal = entry.arguments?.getString(Routes.ARG_PORTAL).orEmpty()
+            val seedChannel = entry.arguments?.getString(Routes.ARG_CHANNEL_ID).orEmpty()
+            MultiviewScreen(
+                seed = if (seedPortal.isNotEmpty() && seedChannel.isNotEmpty()) "$seedPortal:$seedChannel" else null,
+                onBack = { navController.popBackStack() },
+                // A Tile's "Full screen": the player, stepping through the grid's channels.
+                onFullScreen = { channel, keys ->
+                    navController.navigate(
+                        Routes.playerList(channel.portal, channel.channelId, keys, "Multiview", container.zapScopeStore),
+                    )
+                },
+            )
         }
         composable(Routes.SETTINGS) {
             SettingsScreen()

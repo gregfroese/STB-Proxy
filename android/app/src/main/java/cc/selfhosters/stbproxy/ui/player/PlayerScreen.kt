@@ -7,7 +7,18 @@ import cc.selfhosters.stbproxy.ui.common.focusLift
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.theme.Tokens
 import android.content.res.Configuration
+import android.os.SystemClock
 import android.widget.Toast
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.text.style.TextOverflow
+import cc.selfhosters.stbproxy.data.epg.Programme
+import cc.selfhosters.stbproxy.data.epg.resolvedFor
+import cc.selfhosters.stbproxy.data.model.Channel
+import cc.selfhosters.stbproxy.ui.multiview.StallDetector
+import java.time.ZoneId
+import kotlinx.coroutines.delay
 import cc.selfhosters.stbproxy.ui.common.removedFromRecentText
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -102,7 +113,10 @@ fun PlayerScreen(
     channelId: String,
     scope: ZapScope,
     onOpenSettings: () -> Unit,
-    onOpenMultiview: () -> Unit,
+    /** Multiview, seeded with [Channel] playing (null before the lineup names it). */
+    onOpenMultiview: (Channel?) -> Unit,
+    /** The remote's GUIDE key. */
+    onOpenGuide: () -> Unit = {},
     viewModel: PlayerViewModel = viewModel(
         factory = PlayerViewModel.factory(
             apiClient = LocalAppContainer.current.apiClient,
@@ -153,10 +167,40 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(state.streamUrl, state.prepareNonce) {
-        val url = state.streamUrl ?: return@LaunchedEffect
+        val url = state.streamUrl
+        if (url == null) {
+            // The channel started early turned out not to be in the lineup.
+            if (player.playbackState != Player.STATE_IDLE) player.stop()
+            return@LaunchedEffect
+        }
         player.setMediaItem(mediaItemFor(url))
         player.prepare()
         player.playWhenReady = true
+    }
+
+    // A picture that stops while it should be playing (a stuck decoder, a stream that
+    // stopped arriving) gets a quiet restart, as Multiview's tiles do. Channels with no
+    // video (radio) are left alone: their frame count never moves.
+    LaunchedEffect(player, state.streamUrl, state.prepareNonce) {
+        if (state.streamUrl == null) return@LaunchedEffect
+        val detector = StallDetector()
+        detector.reset(SystemClock.elapsedRealtime())
+        while (true) {
+            delay(1_000)
+            if (player.videoFormat == null) {
+                detector.reset(SystemClock.elapsedRealtime())
+                continue
+            }
+            val counters = player.videoDecoderCounters
+            counters?.ensureUpdated()
+            val frames = counters?.renderedOutputBufferCount?.toLong() ?: 0L
+            val shouldPlay = player.playWhenReady &&
+                (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+            if (detector.check(SystemClock.elapsedRealtime(), frames, shouldPlay)) {
+                viewModel.onStalled()
+                return@LaunchedEffect  // a restart re-runs this effect (new prepareNonce)
+            }
+        }
     }
 
     // In the background the stream stops, so its tuner is free for another device at
@@ -206,8 +250,15 @@ fun PlayerScreen(
         focus = recentFocus,
     )
 
-    // Back closes the guide first; a second Back leaves the player.
+    // Multiview starts with the channel playing in its first Tile.
+    val openMultiview = { onOpenMultiview(state.channel) }
+
+    // The remote's INFO key: what's on now and next, with descriptions (TV).
+    var infoVisible by remember { mutableStateOf(false) }
+
+    // Back closes the guide (or the programme info) first; a second Back leaves the player.
     BackHandler(enabled = guideVisible) { guideVisible = false }
+    BackHandler(enabled = infoVisible && !guideVisible) { infoVisible = false }
 
     // Compose for TV needs something focused for the D-pad. Focus the first action
     // button while the controls are up, and the screen itself once they fade, so any
@@ -238,9 +289,19 @@ fun PlayerScreen(
             } else {
                 val controlsWereVisible = controls.visible
                 controls.show()
+                val digit = digitForKeyCode(event.key.nativeKeyCode)
                 // The remote's LAST button flips back to the previous channel (Back stays Back).
                 if (event.key == Key.LastChannel) {
                     viewModel.previous(); true
+                } else if (digit != null) {
+                    // Digits type a channel number, tuned after a pause (or OK).
+                    viewModel.typeDigit(digit); true
+                } else if (state.numberEntry != null && event.key in OkKeys) {
+                    viewModel.commitNumber(); true
+                } else if (event.key == Key.Guide) {
+                    onOpenGuide(); true
+                } else if (event.key == Key.Info) {
+                    infoVisible = !infoVisible; true
                 } else if (guideVisible) {
                     // While the guide is open the D-pad navigates its list instead of zapping.
                     false
@@ -295,7 +356,7 @@ fun PlayerScreen(
                 onCancelWait = viewModel::cancelWait,
                 errorFocus = errorFocus,
                 onTryNext = { viewModel.zap(1) },
-                onOpenMultiview = onOpenMultiview,
+                onOpenMultiview = openMultiview,
                 onToggleFullscreen = null,
                 immersive = false,
                 onToggleGuide = { guideVisible = !guideVisible },
@@ -314,6 +375,8 @@ fun PlayerScreen(
                     // The recent strip hides while the guide is open: its channels lead the guide.
                     recent = recent,
                 )
+            } else if (infoVisible) {
+                ProgrammeInfoPanel(state, modifier = Modifier.align(Alignment.BottomStart))
             }
         }
     } else if (immersive) {
@@ -330,7 +393,7 @@ fun PlayerScreen(
                 onCancelWait = viewModel::cancelWait,
                 errorFocus = errorFocus,
                 onTryNext = { viewModel.zap(1) },
-                onOpenMultiview = onOpenMultiview,
+                onOpenMultiview = openMultiview,
                 onToggleFullscreen = { immersive = false },
                 immersive = true,
                 onToggleGuide = { guideVisible = !guideVisible },
@@ -365,7 +428,7 @@ fun PlayerScreen(
             onCancelWait = viewModel::cancelWait,
             onTryNext = { viewModel.zap(1) },
             onSelectChannel = viewModel::selectChannel,
-            onOpenMultiview = onOpenMultiview,
+            onOpenMultiview = openMultiview,
             onToggleFullscreen = { immersive = true },
             onZap = viewModel::zap,
             zapTargetName = zapTargetName,
@@ -478,7 +541,7 @@ private fun VideoPane(
     modifier: Modifier = Modifier,
 ) {
     val hasRecent = recent != null && recent.channels.isNotEmpty()
-    val message = state.loading || state.lineupError != null || state.waitingForTuner || state.playbackError != null
+    val message = lineupBlocksPicture(state) || state.waitingForTuner || state.playbackError != null
     // A portrait phone has no room for a message and the strip together: the message wins.
     val stripShown = controlsVisible && hasRecent && !(compact && message)
     // Elsewhere messages sit above the strip, so its tiles never cover their buttons.
@@ -492,7 +555,7 @@ private fun VideoPane(
             VideoSurface(player = player, aspect = aspect, modifier = Modifier.fillMaxSize())
         }
 
-        if (state.loading || state.lineupError != null) {
+        if (lineupBlocksPicture(state)) {
             Overlay(bottom = overlayBottom) {
                 if (state.loading) {
                     CircularProgressIndicator()
@@ -581,8 +644,99 @@ private fun VideoPane(
         }
 
         ZapSwipeHint(swipe.hint, modifier = Modifier.align(Alignment.Center))
+
+        // The stream starts before the lineup names the channel: a spinner until it shows.
+        if (!lineupBlocksPicture(state) && state.channel == null && !playing && !message) {
+            Box(Modifier.align(Alignment.Center)) { CircularProgressIndicator() }
+        }
+
+        ChannelNumberBadge(state, modifier = Modifier.align(Alignment.TopEnd).padding(top = if (compact) 64.dp else 90.dp, end = 28.dp))
     }
 }
+
+/** "CH 12_" while a number is typed on the remote; "No channel 12" when it matched nothing. */
+@Composable
+private fun ChannelNumberBadge(state: PlayerUiState, modifier: Modifier = Modifier) {
+    val text = state.numberEntry?.let { "CH ${it}_" } ?: state.numberMiss?.let { "No channel $it" } ?: return
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.Black.copy(alpha = 0.78f))
+            .border(1.dp, Tokens.Line2, RoundedCornerShape(12.dp))
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text,
+            color = if (state.numberEntry != null) Tokens.Text1 else Tokens.Text2,
+            fontSize = if (state.numberEntry != null) 34.sp else 20.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * The remote's INFO key (TV): what's on now and next on the channel playing, with their
+ * times and descriptions. INFO again, or Back, closes it.
+ */
+@Composable
+private fun ProgrammeInfoPanel(state: PlayerUiState, modifier: Modifier = Modifier) {
+    val channel = state.channel ?: return
+    val nowNext = state.nowNext.resolvedFor(channel.epgId, state.now)
+    val zone = ZoneId.systemDefault()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f), Color.Black.copy(alpha = 0.95f))))
+            .padding(start = 40.dp, end = 40.dp, top = 48.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(
+            listOfNotNull(channel.number?.let { "CH $it" }, channel.name).joinToString("  ·  "),
+            color = Tokens.Text2,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (nowNext?.now == null && nowNext?.next == null) {
+            Text("No guide data for this channel.", color = Tokens.Text3, fontSize = 15.sp)
+        }
+        nowNext?.now?.let { ProgrammeInfo("On now", it, zone) }
+        nowNext?.next?.let { ProgrammeInfo("Next", it, zone) }
+    }
+}
+
+@Composable
+private fun ProgrammeInfo(label: String, programme: Programme, zone: ZoneId) {
+    Column(Modifier.widthIn(max = 900.dp)) {
+        Text(
+            "$label · ${programme.timeRange(zone)}",
+            color = Tokens.Text3,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            programme.title,
+            color = Tokens.Text1,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        programme.description?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                it,
+                color = Tokens.Text2,
+                fontSize = 15.sp,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+private val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 @Composable
 private fun OverlayButton(

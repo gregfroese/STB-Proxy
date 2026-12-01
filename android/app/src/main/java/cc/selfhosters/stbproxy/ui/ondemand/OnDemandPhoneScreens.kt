@@ -196,6 +196,7 @@ fun OnDemandItemScreen(
             onDownloadSeason = viewModel.detail::downloadSeason,
             onCancelDownload = viewModel.detail::cancelMovieDownload,
             onRemove = viewModel.detail::remove,
+            onMarkEpisode = viewModel.detail::markEpisode, onMarkSeason = viewModel.detail::markSeason,
         )
     }
 

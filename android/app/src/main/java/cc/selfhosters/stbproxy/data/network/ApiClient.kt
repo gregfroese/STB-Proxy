@@ -471,6 +471,13 @@ class ApiClient(
 
     fun playUrl(channel: Channel): String? = baseUrl?.let { joinUrl(it, channel.url) }
 
+    /**
+     * The `/play` URL of a channel known only by its key, the same path `/api/lineup`
+     * gives it, so the player can start before the lineup arrives.
+     */
+    fun playUrl(portal: String, channelId: String): String? =
+        baseUrl?.let { joinUrl(it, "/play/$portal/$channelId") }
+
     companion object {
         val DEFAULT_RETRY_DELAYS_MS: List<Long> = listOf(500L, 1500L)
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()

@@ -253,4 +253,50 @@ class TitleDetailControllerTest {
         assertEquals(seen, server.requestCount)
         watcher.cancel()
     }
+
+    // ---- Episode marks ----
+
+    private fun showDark() {
+        route(
+            "/api/ondemand/item/p1/s1",
+            200 to """{"portal": "p1", "id": "s1", "kind": "series", "name": "Dark",
+                       "seasons": [{"id": "se1", "number": 1}]}""",
+        )
+        route(
+            "/api/ondemand/series/p1/s1/season/se1",
+            200 to """[{"id": "e1", "seasonId": "se1", "number": 1},
+                       {"id": "e2", "seasonId": "se1", "number": 2,
+                        "progress": {"positionSec": 60, "durationSec": 3000, "watched": false}}]""",
+        )
+    }
+
+    @Test
+    fun `Mark Season watched marks each Episode on the server and shows them watched`() = test { controller ->
+        showDark()
+        route("PUT /api/ondemand/progress", 204 to "")
+        controller.load("p1", "s1")
+        controller.state.first { it.episodeRows != null }
+        server.takeRequest(); server.takeRequest()  // the detail and the Season
+
+        controller.markSeason(true)
+        val marked = controller.state.first { s -> !s.busy && s.episodeRows?.all { it.watched } == true }
+
+        assertNull(marked.actionError)
+        val bodies = List(2) { server.takeRequest().let { "${it.method} ${it.path} ${it.body.readUtf8()}" } }
+        assertTrue(bodies.all { it.startsWith("PUT /api/ondemand/progress") && it.contains("\"watched\":true") })
+        assertTrue(bodies[0].contains("\"e1\"") && bodies[1].contains("\"e2\""))
+    }
+
+    @Test
+    fun `a refused Episode mark says so and leaves the Episode as it was`() = test { controller ->
+        showDark()
+        route("PUT /api/ondemand/progress", 404 to """{"error": "Unknown episode"}""")
+        controller.load("p1", "s1")
+        val shown = controller.state.first { it.episodeRows != null }
+
+        controller.markEpisode(shown.episodeRows!!.first(), true)
+        val failed = controller.state.first { it.actionError != null && !it.busy }
+
+        assertFalse(failed.episodeRows!!.first().watched)
+    }
 }

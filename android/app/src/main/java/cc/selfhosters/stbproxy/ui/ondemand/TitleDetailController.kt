@@ -201,6 +201,59 @@ class TitleDetailController(
         }
     }
 
+    /** Marks one Episode watched (or not): a long press on its row. */
+    fun markEpisode(row: EpisodeRow, watched: Boolean) {
+        val key = row.choice.key as? OnDemandKey.Episode ?: return
+        sendEpisodeMarks(key.seasonId, listOf(row.id), watched) { markEpisode(row, watched) }
+    }
+
+    /** Marks every Episode of the chosen Season watched, or clears them all when [watched] is false. */
+    fun markSeason(watched: Boolean) {
+        val state = _state.value
+        val seasonId = state.seasonId ?: return
+        val ids = state.episodes[seasonId]?.map { it.id }.orEmpty()
+        if (ids.isEmpty()) return
+        sendEpisodeMarks(seasonId, ids, watched) { markSeason(watched) }
+    }
+
+    /** One PUT per Episode (the server marks one at a time), then the refetch [changes] brings. */
+    private fun sendEpisodeMarks(seasonId: String, ids: List<String>, watched: Boolean, again: () -> Unit) {
+        val state = _state.value
+        val item = state.item ?: return
+        if (!item.isSeries || state.busy) return
+        retryAction = again
+        _state.update { it.copy(busy = true, actionError = null) }
+        scope.launch {
+            val done = mutableSetOf<String>()
+            try {
+                for (id in ids) {
+                    api.markOnDemandWatched(OnDemandKey.Episode(item.portal, item.id, seasonId, id), watched)
+                    done += id
+                }
+                retryAction = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is ApiException && e.code == 401) onUnauthorized()
+                _state.update {
+                    if (it.key != itemKey(item)) it else it.copy(actionError = markErrorText(e))
+                }
+            } finally {
+                // Show what took at once (even part of a Season); the refetch brings the rest.
+                _state.update {
+                    if (it.key != itemKey(item)) it
+                    else it.copy(
+                        busy = false,
+                        episodes = it.episodes[seasonId]
+                            ?.let { list -> it.episodes + (seasonId to markEpisodes(list, done, watched)) }
+                            ?: it.episodes,
+                    )
+                }
+                if (done.isNotEmpty()) changes.changed(item.portal, item.id)
+            }
+        }
+    }
+
     /**
      * "Remove…" on [item]: see [removeTitle].
      */

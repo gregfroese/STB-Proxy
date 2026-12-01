@@ -209,3 +209,54 @@ class StallDetector(private val stallMs: Long = TILE_STALL_MS) {
  */
 fun autoRestartAllowed(restarts: List<Long>, now: Long): Boolean =
     restarts.count { now - it < AUTO_RESTART_WINDOW_MS } < MAX_AUTO_RESTARTS
+
+/**
+ * A grid as an Account last left it: its [layout], each slot's channel key
+ * (`portal:channelId`, or null for an empty slot) and which slot had the sound.
+ */
+data class SavedGrid(
+    val layout: MultiviewLayout,
+    val keys: List<String?>,
+    val audio: Int?,
+)
+
+/** The grid in [tiles] ready to remember. */
+fun savedGrid(tiles: List<MultiviewTile>, layout: MultiviewLayout, audio: Int?): SavedGrid =
+    SavedGrid(
+        layout = layout,
+        keys = tiles.sortedBy { it.slot }.map { tile -> tile.channel?.let { "${it.portal}:${it.channelId}" } },
+        audio = audio,
+    )
+
+/** "TWO_BY_TWO|1:9,,2:5,|0": the layout, the slots' keys (empty for none), then the audio slot. */
+fun encodeGrid(grid: SavedGrid): String =
+    listOf(grid.layout.name, grid.keys.joinToString(",") { it.orEmpty() }, grid.audio?.toString().orEmpty())
+        .joinToString("|")
+
+/** [encodeGrid]'s text back as a grid, or null when it isn't one (nothing saved, an old format). */
+fun decodeGrid(encoded: String?): SavedGrid? {
+    val parts = encoded?.split("|") ?: return null
+    if (parts.size != 3) return null
+    val layout = MultiviewLayout.entries.firstOrNull { it.name == parts[0] } ?: return null
+    val keys = parts[1].split(",").map { key -> key.takeIf { it.contains(':') } }
+    return SavedGrid(layout, keys.take(MULTIVIEW_SLOTS), parts[2].toIntOrNull())
+}
+
+/** The Tiles a [grid] names, with the channels still in the lineup (others come back empty). */
+fun restoreTiles(grid: SavedGrid, channels: List<Channel>): List<MultiviewTile> {
+    val byKey = channels.associateBy { "${it.portal}:${it.channelId}" }
+    return emptyTiles().map { tile -> tile.copy(channel = grid.keys.getOrNull(tile.slot)?.let(byKey::get)) }
+}
+
+/**
+ * Multiview opened from the player: [seed] (the channel playing) gets a Tile. Already in
+ * the grid, it stays where it is; otherwise it takes the first empty slot the [layout]
+ * shows, else the first slot. Returns the Tiles and the seed's slot, which gets the sound.
+ */
+fun seedTiles(tiles: List<MultiviewTile>, layout: MultiviewLayout, seed: Channel): Pair<List<MultiviewTile>, Int> {
+    tiles.firstOrNull { it.channel?.portal == seed.portal && it.channel.channelId == seed.channelId }
+        ?.let { return tiles to it.slot }
+    val shown = visibleTiles(tiles, layout)
+    val slot = shown.firstOrNull { it.channel == null }?.slot ?: shown.first().slot
+    return assignChannel(tiles, slot, seed) to slot
+}

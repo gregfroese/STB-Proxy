@@ -98,12 +98,18 @@ import androidx.compose.ui.res.stringResource
 @Composable
 fun MultiviewScreen(
     onBack: () -> Unit,
+    /** `portal:channelId` of the channel the player had on: it gets a Tile (and the sound). */
+    seed: String? = null,
+    /** A Tile's "Full screen" (TV): the player on its channel, stepping through the grid's ([keys]). */
+    onFullScreen: (channel: Channel, keys: List<String>) -> Unit = { _, _ -> },
     viewModel: MultiviewViewModel = viewModel(
         factory = MultiviewViewModel.factory(
             LocalAppContainer.current.apiClient,
             LocalAppContainer.current.sessionController,
             LocalAppContainer.current.viewerPreferences,
             LocalAppContainer.current.epgRepository,
+            account = LocalAppContainer.current.accountStore.let { store -> { store.state.value.activeUsername } },
+            seed = seed,
         ),
     ),
 ) {
@@ -153,12 +159,18 @@ fun MultiviewScreen(
         }
     }
 
+    fun fullScreen(slot: Int) {
+        val channel = state.tiles.firstOrNull { it.slot == slot }?.channel ?: return
+        onFullScreen(channel, viewModel.gridKeys())
+    }
+
     fun activateBar(slot: Int, index: Int) {
         when (index) {
             0 -> viewModel.openPicker(slot)
             1 -> viewModel.swap(slot)
             2 -> viewModel.setAudio(slot)
             3 -> viewModel.remove(slot)
+            4 -> fullScreen(slot)
         }
         actionSlot = null
     }
@@ -192,7 +204,7 @@ fun MultiviewScreen(
                             barIndex = (barIndex - 1).coerceAtLeast(0); true
                         }
                         Key.DirectionRight -> {
-                            barIndex = (barIndex + 1).coerceAtMost(4); true
+                            barIndex = (barIndex + 1).coerceAtMost(MULTIVIEW_BAR_ACTIONS - 1); true
                         }
                         Key.Enter, Key.DirectionCenter -> {
                             activateBar(slot, barIndex); true
@@ -294,6 +306,7 @@ fun MultiviewScreen(
                     onSwap = { viewModel.swap(slot); actionSlot = null },
                     onAudio = { viewModel.setAudio(slot); actionSlot = null },
                     onRemove = { viewModel.remove(slot); actionSlot = null },
+                    onFullScreen = { fullScreen(slot); actionSlot = null },
                     onClose = { actionSlot = null },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
@@ -761,10 +774,11 @@ private fun MultiviewActionBar(
     onSwap: () -> Unit,
     onAudio: () -> Unit,
     onRemove: () -> Unit,
+    onFullScreen: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val actions = listOf("Pick", "Swap", if (isAudio) "🔊 Audio" else "Audio", "Remove", "Close")
+    val actions = listOf("Pick", "Swap", if (isAudio) "🔊 Audio" else "Audio", "Remove", "Full screen", "Close")
     Surface(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 6.dp,
@@ -789,6 +803,7 @@ private fun MultiviewActionBar(
                             1 -> onSwap()
                             2 -> onAudio()
                             3 -> onRemove()
+                            4 -> onFullScreen()
                             else -> onClose()
                         }
                     },
@@ -909,3 +924,6 @@ private fun Label(
         overflow = TextOverflow.Ellipsis,
     )
 }
+
+/** The TV action bar's buttons: Pick, Swap, Audio, Remove, Full screen, Close. */
+private const val MULTIVIEW_BAR_ACTIONS = 6
