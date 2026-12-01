@@ -378,11 +378,20 @@ def visibleWhere(where, args, visible, alias="i"):
 
 def listItem(portal, id, kind, name, year, rating, added, raw):
     """A list item for the viewer API, placeholders read None. `poster` is the portal's
-    own poster URL here; the caller adds `portalName` and swaps in its proxied poster."""
+    own poster URL here; the caller adds `portalName` and swaps in its proxied poster.
+
+    From the portal's row as it came: `hd` (its HD flag), `votes` (how many votes the
+    Kinopoisk `rating` is from) and the IMDb `imdbRating` and `imdbVotes`, each None
+    when the portal has none (it sends 0)."""
+    imdbRating = number(raw.get("rating_imdb"), float)
     return {
         "portal": portal, "id": id, "kind": kind, "name": name, "year": year,
         "rating": rating, "added": present(added),
         "poster": present(raw.get("screenshot_uri")),
+        "hd": flag(raw.get("hd")),
+        "votes": number(raw.get("rating_count_kinopoisk"), int) if rating is not None else None,
+        "imdbRating": imdbRating,
+        "imdbVotes": number(raw.get("rating_count_imdb"), int) if imdbRating is not None else None,
     }
 
 
