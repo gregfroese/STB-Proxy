@@ -8,7 +8,9 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.descriptors.nullable
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /*
@@ -28,6 +30,44 @@ object IdSerializer : KSerializer<String> {
 }
 
 typealias Id = @Serializable(with = IdSerializer::class) String
+
+/**
+ * A yes/no the portal may send as `true`, `1` or `"1"` (and the opposites), passed through
+ * by the server as it stored it; null when absent or unreadable.
+ */
+object LenientFlagSerializer : KSerializer<Boolean?> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientFlag", PrimitiveKind.BOOLEAN).nullable
+
+    override fun deserialize(decoder: Decoder): Boolean? {
+        val element = (decoder as? JsonDecoder)?.decodeJsonElement() ?: return decoder.decodeBoolean()
+        if (element is JsonNull) return null
+        return when (element.jsonPrimitive.content.trim().lowercase()) {
+            "true", "1", "yes" -> true
+            "false", "0", "no", "" -> false
+            else -> null
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: Boolean?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeBoolean(value)
+    }
+}
+
+/** A count the portal may send as a number or as text ("12,345"); null when absent or unreadable. */
+object LenientCountSerializer : KSerializer<Int?> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientCount", PrimitiveKind.INT).nullable
+
+    override fun deserialize(decoder: Decoder): Int? {
+        val element = (decoder as? JsonDecoder)?.decodeJsonElement() ?: return decoder.decodeInt()
+        if (element is JsonNull) return null
+        val text = element.jsonPrimitive.content.trim().replace(",", "").replace(" ", "")
+        return (text.toIntOrNull() ?: text.toDoubleOrNull()?.toInt())?.takeIf { it >= 0 }
+    }
+
+    override fun serialize(encoder: Encoder, value: Int?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeInt(value)
+    }
+}
 
 /** `GET /api/ondemand/categories`. */
 @Serializable
@@ -81,6 +121,10 @@ data class OnDemandItem(
     val progress: OnDemandProgress? = null,
     /** A Series' Up next (08); null for none and for a Movie. */
     val upNext: OnDemandUpNext? = null,
+    /** The portal marks it HD (STB-Proxy 1.35.0 on; null from older servers or when it doesn't say). */
+    @Serializable(with = LenientFlagSerializer::class) val hd: Boolean? = null,
+    /** How many votes [rating] comes from, when the portal says (STB-Proxy 1.35.0 on). */
+    @Serializable(with = LenientCountSerializer::class) val votes: Int? = null,
 ) {
     val isSeries: Boolean get() = kind == SERIES
 
@@ -138,6 +182,10 @@ data class OnDemandDetail(
     val canDownload: Boolean = false,
     /** A Movie's download; null when never asked for (and for a Series). */
     val download: OnDemandDownloadBrief? = null,
+    /** As [OnDemandItem.hd]. */
+    @Serializable(with = LenientFlagSerializer::class) val hd: Boolean? = null,
+    /** As [OnDemandItem.votes]. */
+    @Serializable(with = LenientCountSerializer::class) val votes: Int? = null,
 ) {
     val isSeries: Boolean get() = kind == OnDemandItem.SERIES
 }
@@ -204,9 +252,31 @@ data class OnDemandDownload(
     /** Epoch seconds. */
     val createdAt: Double? = null,
     val finishedAt: Double? = null,
+    /** Why a queued one hasn't started; null unless [status] is queued (or from an older server). */
+    val waiting: OnDemandDownloadWaiting? = null,
+    /** Its portal's name, when the server sends it. */
+    val portalName: String? = null,
 ) {
     val brief: OnDemandDownloadBrief
         get() = OnDemandDownloadBrief(id = id, status = status, progress = progress, error = error, mine = mine)
+}
+
+/**
+ * Why a queued download waits: [reason] is [WATCHING] (someone is watching on its portal),
+ * [TURN] (another download runs there), [RETRY] (it broke off; tried again at [retryAt],
+ * epoch seconds) or [NO_FOLDER] (no downloads folder for its kind).
+ */
+@Serializable
+data class OnDemandDownloadWaiting(
+    val reason: String = "",
+    val retryAt: Double? = null,
+) {
+    companion object {
+        const val WATCHING = "watching"
+        const val TURN = "turn"
+        const val RETRY = "retry"
+        const val NO_FOLDER = "no_folder"
+    }
 }
 
 /** What a download names: a Movie's `{portal, id}` or an Episode's `{portal, seriesId, seasonId, episodeId}`. */

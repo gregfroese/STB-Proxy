@@ -12,6 +12,7 @@ import cc.selfhosters.stbproxy.data.ViewerPreferences
 import cc.selfhosters.stbproxy.data.epg.EpgRepository
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.model.Channel
+import cc.selfhosters.stbproxy.data.model.TunerStatus
 import cc.selfhosters.stbproxy.data.network.ApiClient
 import cc.selfhosters.stbproxy.data.network.ApiException
 import cc.selfhosters.stbproxy.ui.player.PlaybackError
@@ -81,6 +82,8 @@ class MultiviewViewModel(
     private val account: () -> String? = { null },
     /** `portal:channelId` of the channel the player had on, for a Tile of its own. */
     private val seed: String? = null,
+    /** `GET /api/tuners` as polled while Multiview shows: its total is the Tuner budget. */
+    private val tuners: StateFlow<TunerStatus?>? = null,
 ) : ViewModel() {
 
     /** The remembered grid (and [seed]) is applied once, on the first lineup. */
@@ -96,6 +99,13 @@ class MultiviewViewModel(
 
     init {
         load()
+        // The server's own Tuner count, once it is known, over discover.json's.
+        viewModelScope.launch {
+            tuners?.collect { status ->
+                val total = status?.total?.takeIf { it > 0 } ?: return@collect
+                _state.update { it.copy(tunerCount = total, tunerCountKnown = true) }
+            }
+        }
         viewModelScope.launch {
             viewerPreferences.groupMode.collect { mode ->
                 _state.update { it.copy(groupMode = mode) }
@@ -140,7 +150,8 @@ class MultiviewViewModel(
         viewModelScope.launch {
             try {
                 val lineup = apiClient.fetchLineup()
-                val discovered = runCatching { apiClient.fetchTunerCount() }.getOrNull()
+                val discovered = tuners?.value?.total?.takeIf { it > 0 }
+                    ?: runCatching { apiClient.fetchTunerCount() }.getOrNull()
                 val firstLoad = !restored
                 // Before the update: the collector that saves the grid runs inside it
                 // (Main.immediate), and must already save the restored/seeded grid.
@@ -344,8 +355,9 @@ class MultiviewViewModel(
             epgRepository: EpgRepository,
             account: () -> String? = { null },
             seed: String? = null,
+            tuners: StateFlow<TunerStatus?>? = null,
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { MultiviewViewModel(apiClient, session, viewerPreferences, epgRepository, account, seed) }
+            initializer { MultiviewViewModel(apiClient, session, viewerPreferences, epgRepository, account, seed, tuners) }
         }
     }
 }

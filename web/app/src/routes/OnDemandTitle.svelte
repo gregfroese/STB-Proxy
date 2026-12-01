@@ -14,6 +14,7 @@
     cancelDownload,
     clearHistory,
     endSession,
+    loadCategories,
     loadDetail,
     loadDownloads,
     loadSeason,
@@ -35,6 +36,7 @@
     itemKey,
   } from "../lib/onDemandDownloadLogic";
   import {
+    categoryChips,
     credits,
     episodeRow,
     facts,
@@ -46,17 +48,20 @@
     playTitle,
     removeChoices,
     seasonErrorText,
-    seasonLabel,
     seasonMark,
+    seasonTabLabel,
+    ratingText,
     seriesPlay,
     TITLE_GONE,
     withMark,
     watchPath,
     type PlayStart,
   } from "../lib/onDemandDetailLogic";
-  import { isOnDemandOff, titleBack } from "../lib/onDemandLogic";
+  import { browsePath, isOnDemandOff, titleBack } from "../lib/onDemandLogic";
+  import { onDemandPortal } from "../lib/prefs";
   import { navigate, route } from "../lib/router";
   import type {
+    OnDemandCategory,
     OnDemandDetail,
     OnDemandDownloadBrief,
     OnDemandEpisode,
@@ -100,6 +105,10 @@
 
   let controller: AbortController | null = null;
 
+  /** Every On Demand category (for the names of this title's), loaded once per page. */
+  let allCategories = $state.raw<OnDemandCategory[]>([]);
+  let categoriesAsked = false;
+
   async function load(p: string, i: string) {
     controller?.abort();
     const mine = new AbortController();
@@ -120,6 +129,12 @@
       const loaded = await loadDetail(p, i, mine.signal);
       if (mine.signal.aborted) return;
       detail = loaded;
+      if (loaded.categories.length > 0 && !categoriesAsked) {
+        categoriesAsked = true;
+        loadCategories(null, mine.signal)
+          .then((cats) => (allCategories = cats.categories))
+          .catch(() => (categoriesAsked = false));
+      }
       if (loaded.kind === "series") {
         seasonId = openingSeason(loaded.seasons ?? [], loaded.upNext);
         if (seasonId) void fetchSeason(seasonId);
@@ -387,6 +402,13 @@
   );
   const factParts = $derived(detail ? facts(detail) : []);
   const genres = $derived(genreTags(detail?.genres));
+  const chips = $derived(detail ? categoryChips(detail.categories, allCategories) : []);
+
+  /** A category chip opens that category; a portal filter that would hide it goes. */
+  function openCategory(id: string) {
+    if ($onDemandPortal != null && $onDemandPortal !== detail?.portal) onDemandPortal.set(null);
+    navigate(browsePath({ category: id, q: "", sort: null, allGrid: false }));
+  }
   const creditRows = $derived(detail ? credits(detail) : []);
   const showPoster = $derived(detail?.poster != null && !posterBroken);
 
@@ -453,7 +475,7 @@
               {#if factParts.length > 0}<span>{factParts.join(" · ")}</span>{/if}
               {#if detail.ageRating}<span class="age">{detail.ageRating}</span>{/if}
               {#if detail.rating != null}<span class="star"
-                  ><Icon name="star" size={14} /> {detail.rating}</span
+                  ><Icon name="star" size={14} /> {ratingText(detail.rating, detail.votes)}</span
                 >{/if}
             </div>
           {/if}
@@ -595,6 +617,17 @@
               {#each genres as genre (genre)}<span class="tag">{genre}</span>{/each}
             </div>
           {/if}
+          {#if chips.length > 0}
+            <div class="catchips" role="group" aria-label="Categories">
+              {#each chips as chip (chip.id)}
+                <button
+                  class="chip"
+                  title="More in {chip.name}"
+                  onclick={() => openCategory(chip.id)}>{chip.name}</button
+                >
+              {/each}
+            </div>
+          {/if}
           {#if creditRows.length > 0}
             <dl class="credits">
               {#each creditRows as credit (credit.label)}
@@ -614,7 +647,7 @@
                   class="chip {season.id === seasonId ? 'on' : ''}"
                   onclick={() => chooseSeason(season.id)}
                 >
-                  {seasonLabel(season)}
+                  {seasonTabLabel(season)}
                 </button>
               {/each}
             </div>

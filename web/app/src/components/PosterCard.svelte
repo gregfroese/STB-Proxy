@@ -1,6 +1,6 @@
 <script lang="ts">
   // A 2:3 poster with its title, year, ★ rating and portal; badges for Series, ✓ Watched
-  // and a Resume point. Without a poster (or when it fails to load) the title is drawn.
+  // and a Resume point, and an HD tag when the portal marks it HD. Without a poster (or when it fails to load) the title is drawn.
   import { posterBadges } from "../lib/onDemandLogic";
   import type { OnDemandItem } from "../lib/types";
   import Icon from "./Icon.svelte";

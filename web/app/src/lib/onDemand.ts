@@ -217,14 +217,15 @@ export async function requestDownload(what: DownloadRequest): Promise<OnDemandDo
   ).items;
 }
 
-/** Every download of a title this login may see, oldest first. */
+/** This login's downloads (the ones it asked for), oldest first: the order they run in. */
 export function loadDownloads(
   signal?: AbortSignal,
 ): Promise<{ canDownload: boolean; items: OnDemandDownload[] }> {
   return onDemandRead("/api/ondemand/downloads", signal);
 }
 
-/** Cancel one of this login's unfinished downloads. */
+/** Take one of this login's downloads off its list. An unfinished one nobody else asked for
+ * is cancelled; a finished file stays on the server. */
 export function cancelDownload(id: string): Promise<void> {
   return onDemandMutate<void>(`/api/ondemand/downloads/${part(id)}`, undefined, "DELETE");
 }

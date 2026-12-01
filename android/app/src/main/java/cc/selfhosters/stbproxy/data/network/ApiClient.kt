@@ -1,5 +1,6 @@
 package cc.selfhosters.stbproxy.data.network
 
+import cc.selfhosters.stbproxy.data.DownloadsAvailability
 import cc.selfhosters.stbproxy.data.OnDemandAvailability
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.CompanionRelease
@@ -18,6 +19,7 @@ import cc.selfhosters.stbproxy.data.model.OnDemandItemList
 import cc.selfhosters.stbproxy.data.model.OnDemandKey
 import cc.selfhosters.stbproxy.data.model.OnDemandPage
 import cc.selfhosters.stbproxy.data.model.OnDemandPlayback
+import cc.selfhosters.stbproxy.data.model.TunerStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -93,6 +95,8 @@ class ApiClient(
     private val retryDelaysMs: List<Long> = DEFAULT_RETRY_DELAYS_MS,
     /** Kept in step with the lineup's `onDemand` and with any 404 `on_demand_off`. */
     private val onDemandAvailability: OnDemandAvailability? = null,
+    /** Told of every downloads list read and every download asked for (the nav entry's gate). */
+    private val downloadsAvailability: DownloadsAvailability? = null,
 ) {
 
     /** The normalised base URL currently in force, or null if not yet configured. */
@@ -323,6 +327,7 @@ class ApiClient(
     /** The server's downloads, oldest first, and whether this login may ask for more. */
     suspend fun fetchOnDemandDownloads(): OnDemandDownloads = withContext(Dispatchers.IO) {
         getJson(onDemandUrl("downloads").toString(), OnDemandDownloads.serializer())
+            .also { downloadsAvailability?.onList(it) }
     }
 
     /**
@@ -345,7 +350,11 @@ class ApiClient(
         },
     )
 
-    /** Cancels one of this login's unfinished downloads (409 `downloaded` once finished). */
+    /**
+     * Takes one download off this login's list: an unfinished one nobody else asked for is
+     * cancelled; a finished file stays on the server. A 204. (Servers before 1.35 answer a
+     * finished one with 409 `downloaded`.)
+     */
     suspend fun cancelOnDemandDownload(id: String) = withContext(Dispatchers.IO) {
         execute(Request.Builder().url(onDemandUrl("downloads", id)).delete().build())
     }
@@ -353,6 +362,7 @@ class ApiClient(
     private suspend fun postDownload(body: JsonObject): List<OnDemandDownload> = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(onDemandUrl("downloads")).post(body.asRequestBody()).build()
         execute(request, OnDemandDownloadList.serializer()).items
+            .also { if (it.isNotEmpty()) downloadsAvailability?.onRequested() }
     }
 
     /** A server-relative poster path as an absolute URL, or null when there is none. */
@@ -400,6 +410,18 @@ class ApiClient(
             }
         }
         throw lastError ?: IOException("Request failed")
+    }
+
+    /**
+     * How many Tuners are free now (`GET /api/tuners`), for the "2 of 4 tuners free" lines
+     * and marks. One attempt (it is polled); null when the server predates it (404).
+     */
+    suspend fun fetchTuners(): TunerStatus? = withContext(Dispatchers.IO) {
+        try {
+            execute(Request.Builder().url("${requireBase()}/api/tuners").build(), TunerStatus.serializer())
+        } catch (e: ApiException) {
+            if (e.code == 404) null else throw e
+        }
     }
 
     /**

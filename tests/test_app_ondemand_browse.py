@@ -84,16 +84,33 @@ class PagingTest(BrowseTestCase):
 class ListItemTest(BrowseTestCase):
     def test_a_list_item_has_the_contract_fields_and_a_proxied_poster(self):
         self.fill("p1", [movie(5, "Heat", "2026-10-01 10:00:00", year="1995", rating_kinopoisk="8.3",
-                               description="Long", actors="Somebody")])
+                               rating_count_kinopoisk="12034", rating_imdb="7.9", rating_count_imdb="85828",
+                               hd=1, description="Long", actors="Somebody")])
         self.fill("p2", [movie(6, "Show", "2026-09-01 10:00:00", is_series="1")])
         self.assertEqual(self.items()["items"], [
             {"portal": "p1", "portalName": "First", "id": "5", "kind": "movie", "name": "Heat",
              "year": 1995, "poster": "/api/ondemand/poster/p1/5", "rating": 8.3,
-             "added": "2026-10-01 10:00:00", "progress": None},
+             "added": "2026-10-01 10:00:00", "progress": None,
+             "hd": True, "votes": 12034, "imdbRating": 7.9, "imdbVotes": 85828},
             {"portal": "p2", "portalName": "Second", "id": "6", "kind": "series", "name": "Show",
              "year": 2020, "poster": "/api/ondemand/poster/p2/6", "rating": 6.5,
-             "added": "2026-09-01 10:00:00", "upNext": None},
+             "added": "2026-09-01 10:00:00", "upNext": None,
+             "hd": False, "votes": None, "imdbRating": None, "imdbVotes": None},
         ])
+
+    def test_hd_votes_and_imdb_read_null_when_the_portal_sends_none(self):
+        """Portals send 0 for a rating or count they don't have, and hd as 0 or 1."""
+        self.fill("p1", [
+            movie(1, "Rated", "2026-10-04 00:00:00", hd="1", rating_count_kinopoisk="3",
+                  rating_imdb="0", rating_count_imdb="0"),
+            movie(2, "Unrated", "2026-10-03 00:00:00", hd=0, rating_kinopoisk="0",
+                  rating_count_kinopoisk="7", rating_imdb="6.1", rating_count_imdb="0"),
+        ])
+        rated, unrated = self.items()["items"]
+        self.assertEqual((rated["hd"], rated["rating"], rated["votes"], rated["imdbRating"], rated["imdbVotes"]),
+                         (True, 6.5, 3, None, None))
+        self.assertEqual((unrated["hd"], unrated["rating"], unrated["votes"], unrated["imdbRating"],
+                          unrated["imdbVotes"]), (False, None, None, 6.1, None))
 
     def test_placeholders_read_null(self):
         self.fill("p1", [
@@ -199,7 +216,8 @@ class DetailTest(BrowseTestCase):
                   rating_kinopoisk="8.3", o_name="Heat (Director's Cut)",
                   description="A crew of thieves.", genres_str="Crime, Drama",
                   director="Someone", actors="A, B", country="USA", time="170",
-                  rating_mpaa="R"),
+                  rating_mpaa="R", hd="1", rating_count_kinopoisk="420", rating_imdb="8.3",
+                  rating_count_imdb="700000"),
             movie(6, "Bare", "2026-10-02 10:00:00", screenshot_uri=False, description="N/A",
                   genres_str="", director="-", actors="N/a", country=None, time="0",
                   rating_mpaa="N/A"),
@@ -219,6 +237,7 @@ class DetailTest(BrowseTestCase):
             "actors": "A, B", "country": "USA", "durationMin": 170, "ageRating": "R",
             "categories": ["action", "crime films"], "progress": None,
             "canDownload": False, "download": None,
+            "hd": True, "votes": 420, "imdbRating": 8.3, "imdbVotes": 700000,
         })
 
     def test_placeholders_read_null_and_an_unchanged_original_name_is_left_out(self):

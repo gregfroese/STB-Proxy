@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,12 +28,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import cc.selfhosters.stbproxy.data.SessionState
+import cc.selfhosters.stbproxy.data.showDownloads
+import cc.selfhosters.stbproxy.ui.common.TunerAware
+import cc.selfhosters.stbproxy.ui.downloads.DownloadsScreen
 import cc.selfhosters.stbproxy.data.ZapScope
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.ZapScopeStore
 import cc.selfhosters.stbproxy.di.AppContainer
 import cc.selfhosters.stbproxy.di.LocalAppContainer
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
+import cc.selfhosters.stbproxy.ui.common.BrowseRequests
+import cc.selfhosters.stbproxy.ui.common.OnDemandRequest
 import cc.selfhosters.stbproxy.ui.guide.GuideScreen
 import cc.selfhosters.stbproxy.ui.home.HomeScreen
 import cc.selfhosters.stbproxy.ui.login.LoginScreen
@@ -57,6 +64,9 @@ object Routes {
     const val GUIDE = "guide"
     const val SETTINGS = "settings"
     const val ON_DEMAND = "ondemand"
+
+    /** This login's server downloads: under On Demand, so it goes when On Demand does. */
+    const val DOWNLOADS = "$ON_DEMAND/downloads"
 
     const val ARG_PORTAL = "portal"
     const val ARG_CHANNEL_ID = "channelId"
@@ -271,13 +281,25 @@ private fun MainNavHost() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
     val current = Destination.of(route)
-    // Multiview and the player are full-screen video; every other screen gets the nav.
-    val showNav = current != null && current != Destination.MULTIVIEW
+    // Multiview and the player are full-screen video; every other screen gets the nav
+    // (but a phone's Downloads, pushed from On Demand, has its own "‹ Back").
+    val showNav = current != null && current != Destination.MULTIVIEW && (isTv || current != Destination.DOWNLOADS)
     val availability = container.onDemandAvailability
     val onDemand by availability.enabled.collectAsStateWithLifecycle()
     val notice by availability.notice.collectAsStateWithLifecycle()
-    val destinations = visibleDestinations(onDemand, isTv)
+    val downloadsKnown by container.downloadsAvailability.known.collectAsStateWithLifecycle()
+    val downloads = showDownloads(onDemand, downloadsKnown)
+    val destinations = visibleDestinations(onDemand, isTv, downloads)
     val context = LocalContext.current
+    val accounts by container.accountStore.state.collectAsStateWithLifecycle()
+
+    // Whether this login may download, or has downloads, gates the Downloads entry: read
+    // the list once On Demand is on (and again for another login). The title pages and
+    // the Downloads screen keep it current after that.
+    LaunchedEffect(onDemand, accounts.baseUrl, accounts.activeUsername) {
+        container.downloadsAvailability.reset()
+        if (onDemand) runCatching { container.apiClient.fetchOnDemandDownloads() }
+    }
 
     // Switching top-level screens keeps one copy of each on the stack, with Home
     // at the root, so Back from any of them returns to Home and then exits.
@@ -288,7 +310,7 @@ private fun MainNavHost() {
         // function, whose `current` is the screen it was first drawn on (Channels), so a
         // tap on Channels from any other screen looked like a tap on the current one.
         if (destination == Destination.of(navController.currentBackStackEntry?.destination?.route)) return
-        if (destination == Destination.MULTIVIEW) {
+        if (destination == Destination.MULTIVIEW || destination == Destination.DOWNLOADS) {
             navController.navigate(destination.route) { launchSingleTop = true }
             return
         }
@@ -316,11 +338,20 @@ private fun MainNavHost() {
         }
     }
 
+    // Phone: On Demand's header opens Downloads (the bottom bar has no room for it).
+    val openDownloads: (() -> Unit)? = remember(isTv, downloads) {
+        if (!isTv && downloads) {
+            { navigateTo(Destination.DOWNLOADS) }
+        } else {
+            null
+        }
+    }
+
     if (isTv) {
         TvShell(current = current, destinations = destinations, showRail = showNav, onSelect = ::navigateTo) {
             AppNavHost(navController, container)
         }
-    } else {
+    } else CompositionLocalProvider(LocalOpenDownloads provides openDownloads) {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
@@ -345,7 +376,7 @@ private fun AppNavHost(
     container: AppContainer,
 ) {
     NavHost(navController = navController, startDestination = Routes.HOME) {
-        composable(Routes.HOME) {
+        composable(Routes.HOME) { TunerAware {
             HomeScreen(
                 onPlayChannel = { channel, block ->
                     navController.navigate(Routes.player(channel.portal, channel.channelId, block))
@@ -356,8 +387,8 @@ private fun AppNavHost(
                 onOpenOnDemand = { navController.navigateTop(Routes.ON_DEMAND) },
                 onPlayTitle = { navController.navigate(Routes.onDemandPlayer(it)) },
             )
-        }
-        composable(Routes.PICKER) {
+        } }
+        composable(Routes.PICKER) { TunerAware {
             PickerScreen(
                 onChannelClick = { channel, scope ->
                     val route = when (scope) {
@@ -375,7 +406,7 @@ private fun AppNavHost(
                 onOpenGuide = { navController.navigateTop(Routes.GUIDE) },
                 onOpenMultiview = { navController.navigate(Routes.MULTIVIEW) { launchSingleTop = true } },
             )
-        }
+        } }
         composable(
             route = "${Routes.PLAYER}?${Routes.ARG_PORTAL}={${Routes.ARG_PORTAL}}" +
                 "&${Routes.ARG_CHANNEL_ID}={${Routes.ARG_CHANNEL_ID}}" +
@@ -408,7 +439,8 @@ private fun AppNavHost(
                 store = container.zapScopeStore,
                 zapPortal = args?.getString(Routes.ARG_ZAP_PORTAL),
             )
-            PlayerScreen(
+            // Tuner marks on the Channels strip's cards (its own channel is skipped).
+            TunerAware { PlayerScreen(
                 portal = portal,
                 channelId = channelId,
                 scope = scope,
@@ -417,7 +449,7 @@ private fun AppNavHost(
                 onOpenMultiview = { channel -> navController.navigate(Routes.multiview(channel)) },
                 // The remote's GUIDE key: also on top, so Back returns to the channel.
                 onOpenGuide = { navController.navigate(Routes.GUIDE) { launchSingleTop = true } },
-            )
+            ) }
         }
         composable(Routes.GUIDE) {
             GuideScreen(
@@ -488,12 +520,26 @@ private fun AppNavHost(
             ),
         ) { entry ->
             val args = entry.arguments
+            val tv = isTvDevice()
             OnDemandItemScreen(
                 portal = args?.getString(Routes.ARG_PORTAL).orEmpty(),
                 id = args?.getString(Routes.ARG_ID).orEmpty(),
                 backLabel = args?.getString(Routes.ARG_BACK).orEmpty(),
                 onBack = { navController.popBackStack() },
                 onPlay = { navController.navigate(Routes.onDemandPlayer(it)) },
+                onOpenCategory = { id, name ->
+                    if (tv) {
+                        // TV: On Demand's own grid shows the category (back under this page, or as a tab).
+                        BrowseRequests.onDemand.value = OnDemandRequest.Category(id)
+                        if (!navController.popBackStack(Routes.ON_DEMAND, inclusive = false)) {
+                            // Opened from elsewhere (Home): leave this page first, so no tab keeps it.
+                            navController.popBackStack()
+                            navController.navigateTop(Routes.ON_DEMAND)
+                        }
+                    } else {
+                        navController.navigate(Routes.onDemandCategory(id, name))
+                    }
+                },
             )
         }
         composable(
@@ -505,7 +551,7 @@ private fun AppNavHost(
         ) { entry ->
             val seedPortal = entry.arguments?.getString(Routes.ARG_PORTAL).orEmpty()
             val seedChannel = entry.arguments?.getString(Routes.ARG_CHANNEL_ID).orEmpty()
-            MultiviewScreen(
+            TunerAware { MultiviewScreen(
                 seed = if (seedPortal.isNotEmpty() && seedChannel.isNotEmpty()) "$seedPortal:$seedChannel" else null,
                 onBack = { navController.popBackStack() },
                 // A Tile's "Full screen": the player, stepping through the grid's channels.
@@ -514,6 +560,12 @@ private fun AppNavHost(
                         Routes.playerList(channel.portal, channel.channelId, keys, "Multiview", container.zapScopeStore),
                     )
                 },
+            ) }
+        }
+        composable(Routes.DOWNLOADS) {
+            DownloadsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenTitle = { item -> navController.navigate(Routes.onDemandItem(item.portal, item.id, "Downloads")) },
             )
         }
         composable(Routes.SETTINGS) {

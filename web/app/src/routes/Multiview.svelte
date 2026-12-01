@@ -32,6 +32,8 @@
   import { zapWithin, type PlaybackError } from "../lib/playerLogic";
   import { navigate, route } from "../lib/router";
   import type { Channel } from "../lib/types";
+  import { allBusyNotice, tunersFreeLabel } from "../lib/tunerLogic";
+  import { tuners, watchTuners } from "../lib/tuners";
 
   let pickSlot = $state<number | null>(null);
   let pickQuery = $state("");
@@ -82,7 +84,9 @@
     phoneQuery.addEventListener("change", sync);
     portraitQuery.addEventListener("change", sync);
     window.addEventListener("keydown", onKey);
+    const stopTuners = watchTuners();
     return () => {
+      stopTuners();
       phoneQuery.removeEventListener("change", sync);
       portraitQuery.removeEventListener("change", sync);
       window.removeEventListener("keydown", onKey);
@@ -90,6 +94,8 @@
   });
 
   const channels = $derived($lineup?.channels ?? []);
+  const tunerLabel = $derived(tunersFreeLabel($tuners));
+  const busyNotice = $derived(allBusyNotice($tuners));
 
   // Once the lineup is in: the Account's last grid comes back, then the channel the
   // player was showing (?add=portal:channelId) joins it and gets the sound.
@@ -246,6 +252,14 @@
       <Icon name="back" />
     </button>
     <div class="brand">Multiview</div>
+    {#if tunerLabel}
+      <span
+        class="tunerpill"
+        class:none={busyNotice != null}
+        role="status"
+        title={busyNotice ?? undefined}>{tunerLabel}</span
+      >
+    {/if}
     <div class="spacer"></div>
     {#if !phone}
       <div class="seg">
@@ -320,6 +334,7 @@
           {/each}
         </div>
       </div>
+      {#if busyNotice}<div class="notice mvnote" role="status">{busyNotice}</div>{/if}
       {#if !pickSearching}
         <div class="chipbar mvchips">
           {#if pickRecent.length > 0}

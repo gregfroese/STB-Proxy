@@ -1,13 +1,18 @@
 """A searchable programme guide covering every channel on the portals.
 
 The portal's bulk EPG for all channels is large (tens of MB of JSON), so
-only what search needs is kept: one (start, stop, title, desc, portal,
-channelId) tuple per programme that hasn't finished yet.
+only what the Guide needs is kept: one (start, stop, title, desc, portal,
+channelId) tuple per programme that hasn't finished yet. The description is
+kept whole (the Guide's programme panel shows it all), up to DESC_MAX; search
+reads only its first SEARCH_DESC_LENGTH characters, as it always has, so a
+query costs the same however long descriptions are.
 """
 
 import re
 
-DESC_LENGTH = 300
+# A guard against a runaway entry, not a cut: real descriptions are far shorter.
+DESC_MAX = 4000
+SEARCH_DESC_LENGTH = 300
 
 
 def programmes(portalId, epg, now):
@@ -24,7 +29,7 @@ def programmes(portalId, epg, now):
             title = str(p.get("name") or "").strip()
             if not title:
                 continue
-            desc = str(p.get("descr") or "").strip()[:DESC_LENGTH]
+            desc = str(p.get("descr") or "").strip()[:DESC_MAX]
             out.append((start, stop, title, desc, portalId, str(channelId)))
     return out
 
@@ -80,7 +85,8 @@ def parseQuery(text, mode="words"):
 
 
 def search(programmes, query, now, keep=None, onNow=False, limit=300, mode="words"):
-    """Programmes still to finish whose title or description matches query (see parseQuery).
+    """Programmes still to finish whose title or description (its first SEARCH_DESC_LENGTH
+    characters) matches query (see parseQuery).
 
     keep(portalId, channelId) narrows to some channels. Returns (first `limit`
     matches by start time, total number of matches).
@@ -91,7 +97,7 @@ def search(programmes, query, now, keep=None, onNow=False, limit=300, mode="word
         start, stop, title, desc, portalId, channelId = p
         if stop <= now or (onNow and start > now):
             continue
-        if test and not test(title + "\n" + desc):
+        if test and not test(title + "\n" + desc[:SEARCH_DESC_LENGTH]):
             continue
         if keep and not keep(portalId, channelId):
             continue

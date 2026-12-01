@@ -9,7 +9,7 @@ The portal plays one session per MAC and the newest wins ([ADR 0005](0005-on-dem
 - It reads the HLS through an `ondemandsession.Session` (the same link handling and eviction rules as playback), appends segments to `<folder>/.stb-proxy-partial/<id>.ts` (hidden, so the library skips it; on the same disk, so the remux needs no copy), and resumes from the last whole segment. When all are in, ffmpeg remuxes the file into the library.
 - An eviction by another device (a 401, 403 or 404 from storage) counts as "busy" and waits for quiet again. After 5 tries in a row that get no further, the download fails with a reason; asking again re-queues it.
 
-Asking for an item that's already queued, running or downloaded returns that download, so there is one download per item, shared by every Account that can see it. Only the Account that asked can cancel an unfinished one; only the operator deletes a finished file.
+Asking for an item that's already queued, running or downloaded returns that download, so there is one download per item. Who it belongs to, who sees it and who can cancel it is [ADR 0008](0008-downloads-belong-to-every-account-that-asked.md) (it was: everyone sees it, only the Account that asked cancels it). Only the operator deletes a finished file.
 
 ## Considered options
 

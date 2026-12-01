@@ -42,6 +42,10 @@ import cc.selfhosters.stbproxy.ui.LocalNavRail
 import cc.selfhosters.stbproxy.ui.common.BrowseRequests
 import cc.selfhosters.stbproxy.ui.common.MultiviewIcon
 import cc.selfhosters.stbproxy.ui.common.NoticeBanner
+import cc.selfhosters.stbproxy.ui.common.AllTunersBusyBanner
+import cc.selfhosters.stbproxy.ui.common.LocalTunerMarks
+import cc.selfhosters.stbproxy.ui.common.TunersFreeLine
+import cc.selfhosters.stbproxy.ui.common.tunersFreeText
 import cc.selfhosters.stbproxy.ui.common.failedPortalsNotice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -324,9 +328,12 @@ fun PickerScreen(
         }
     }
 
+    // "2 of 4 tuners free", from the Tuner poll this screen runs (see TunerAware).
+    val tunerText = tunersFreeText(LocalTunerMarks.current?.status)
     val subtitle = listOfNotNull(
         channels.size.takeIf { it > 0 }?.let { "$it channels" },
         channels.count { it.favourite }.takeIf { it > 0 }?.let { "$it favourites" },
+        tunerText,
         state.accountLabel,
     ).joinToString(" · ")
     val groupView = !showAll && !searching && !showingRecent
@@ -339,6 +346,7 @@ fun PickerScreen(
                     subtitle = listOfNotNull(
                         "${inGroup.size} channels",
                         inGroup.count { it.favourite }.takeIf { it > 0 }?.let { "$it favourites" },
+                        tunerText,
                     ).joinToString(" · "),
                 ) { RoundIconButton(Icons.Filled.Refresh, "Refresh", viewModel::refresh) }
             } else if (hero == null) {
@@ -392,7 +400,12 @@ fun PickerScreen(
                 // Under All each group has its own row (with See all): no chip row for them.
                 showGroups = !showAll,
             )
+            // Under the hero there is no title row for it: the tuner line goes here.
+            if (hero != null && !groupView) {
+                TunersFreeLine(Modifier.padding(horizontal = sizes.gutter, vertical = 2.dp))
+            }
             failedPortalsNotice(state.failedPortals)?.let { NoticeBanner(it, Modifier.padding(vertical = 6.dp)) }
+            AllTunersBusyBanner(Modifier.padding(vertical = 6.dp))
             if (showingRecent && gridChannels.isNotEmpty()) {
                 BasicLabel(
                     if (gridChannels.size == 1) "Last channel watched" else "Last ${gridChannels.size} channels watched",

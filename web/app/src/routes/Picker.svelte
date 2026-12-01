@@ -47,6 +47,8 @@
   import { navigate, route } from "../lib/router";
   import type { Channel } from "../lib/types";
   import { scopeKeys, watchUrl } from "../lib/zapScope";
+  import { allBusyNotice, tunersFreeLabel } from "../lib/tunerLogic";
+  import { tuners, watchTuners } from "../lib/tuners";
 
   /** How many cards a shelf on the "All" view shows; "See all" opens the rest. */
   const SHELF_CARDS = 24;
@@ -105,7 +107,9 @@
     void loadEpg();
     if (initial.get("search") === "1") void tick().then(() => searchEl?.focus());
     window.addEventListener("scroll", rememberScroll, { passive: true });
+    const stopTuners = watchTuners();
     return () => {
+      stopTuners();
       window.removeEventListener("scroll", rememberScroll);
       window.clearTimeout(scrollTimer);
     };
@@ -121,6 +125,8 @@
   const favourites = $derived(channels.filter((channel) => channel.favourite));
   const shelves = $derived(liveShelves(mode, rail, channels));
   const searching = $derived(query.trim() !== "");
+  const tunerLabel = $derived(tunersFreeLabel($tuners));
+  const busyNotice = $derived(allBusyNotice($tuners));
   const portalNotice = $derived(
     shownPortalNotice(failedPortalsNotice($lineup?.failedPortals), $dismissedPortalNotice),
   );
@@ -303,6 +309,9 @@
         {/if}
       </label>
       <div class="baropts">
+        {#if tunerLabel}
+          <span class="tunerpill" class:none={busyNotice != null} role="status">{tunerLabel}</span>
+        {/if}
         <PortalFilter options={portals} chosen={portal} onchoose={(next) => livePortal.set(next)} />
         {#if ($lineup?.blocks ?? []).length > 0}
           <div class="seg" role="group" aria-label="Group channels by">
@@ -341,9 +350,10 @@
     </div>
   </div>
 
-  {#if $channelsNotice || $lineupError || portalNotice}
+  {#if $channelsNotice || $lineupError || portalNotice || busyNotice}
     <div class="banners" style="padding-top:16px">
       <PortalDownNotice />
+      {#if busyNotice}<div class="notice" role="status">{busyNotice}</div>{/if}
       {#if $channelsNotice}
         <div class="notice noticerow">
           <span>{$channelsNotice}</span>

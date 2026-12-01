@@ -18,7 +18,8 @@ CSP = (
     "child-src 'self' blob:; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: https:; "
-    "media-src 'self' blob:; "
+    # data: for the empty WebVTT track hls.js gives each subtitle track it shows.
+    "media-src 'self' blob: data:; "
     "connect-src 'self'; "
     "font-src 'self' data:; "
     "object-src 'none'; "

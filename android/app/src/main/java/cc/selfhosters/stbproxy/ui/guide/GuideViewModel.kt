@@ -57,6 +57,10 @@ data class GuideUiState(
     val grid: Map<String, List<GuideProgramme>> = emptyMap(),
     val gridLoading: Boolean = false,
     val gridError: String? = null,
+    /** The page Now / Tonight / Later chose (its start, epoch seconds); null for the window around now. */
+    val gridPage: Long? = null,
+    /** When the server last loaded the Guide (epoch seconds), for "Guide updated N min ago". */
+    val guideLoadedAt: Double? = null,
 ) {
     val searching: Boolean get() = query.isNotBlank()
 }
@@ -150,12 +154,17 @@ class GuideViewModel(
 
     private var gridJob: Job? = null
 
+    /** Shows the grid from [start] (Tonight, Later), or around now again (null). */
+    fun showGridPage(start: Long?) {
+        _state.update { it.copy(gridPage = start) }
+    }
+
     /**
-     * Loads the grid for [channels] (one Block at a time) for the window around
-     * [nowSec]. Channels already loaded for the same window are not asked for again.
+     * Loads the grid for [channels] (one Block at a time) for [window] (the one around
+     * now, or a page further on). Channels already loaded for the same window are not
+     * asked for again.
      */
-    fun loadGrid(channels: List<Channel>, nowSec: Long, force: Boolean = false) {
-        val window = gridWindow(nowSec)
+    fun loadGrid(channels: List<Channel>, window: GridWindow, force: Boolean = false) {
         val current = _state.value
         val sameWindow = current.gridWindow == window
         val keys = channels.map(::gridKey)
@@ -176,7 +185,9 @@ class GuideViewModel(
                 val result = apiClient.fetchGuideGrid(window.from, window.to, missing)
                 val got = result.channels.associate { gridKey(it.portal, it.channelId) to it.programmes }
                 loadedEmpty.addAll(missing.filterNot { it in got })
-                _state.update { it.copy(grid = it.grid + got, gridLoading = false) }
+                _state.update {
+                    it.copy(grid = it.grid + got, gridLoading = false, guideLoadedAt = result.loadedAt ?: it.guideLoadedAt)
+                }
             } catch (e: ApiException) {
                 if (e.code == 401) session.reportUnauthorized()
                 _state.update { it.copy(gridLoading = false, gridError = "Couldn't load the guide (HTTP ${e.code})") }
@@ -229,6 +240,7 @@ class GuideViewModel(
                         results = result.results,
                         total = result.total,
                         notice = guideNotice(result.failed, result.partial),
+                        guideLoadedAt = result.loadedAt ?: it.guideLoadedAt,
                     )
                 }
             } catch (e: ApiException) {

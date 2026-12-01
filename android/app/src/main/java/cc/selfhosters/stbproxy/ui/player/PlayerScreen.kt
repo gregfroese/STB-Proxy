@@ -100,6 +100,14 @@ import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.common.rememberAutoHideControls
 import cc.selfhosters.stbproxy.ui.common.rememberZapSwipe
 import kotlin.math.roundToInt
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.launch
 
 /**
  * The split player screen (spec 2.6): video plus a persistent now/next sidebar.
@@ -231,6 +239,41 @@ fun PlayerScreen(
 
     val controls = rememberAutoHideControls()
 
+    // Audio / Subtitles / Quality: a menu from the controls row, or the remote's audio
+    // and captions keys straight to their section.
+    val tracks = rememberPlayerTracks(player, container.viewerPreferences, hideUnprovenCaptions = true)
+    var trackMenuOpen by remember { mutableStateOf(false) }
+    var trackMenuFocus by remember { mutableStateOf<TrackKind?>(null) }
+    val openTracks = { kind: TrackKind? ->
+        val missing = noTrackChoiceText(tracks.menus, kind)
+        if (missing != null) {
+            Toast.makeText(context, missing, Toast.LENGTH_SHORT).show()
+        } else {
+            trackMenuFocus = kind
+            trackMenuOpen = true
+        }
+    }
+    val closeTracks = {
+        trackMenuOpen = false
+        controls.show()
+    }
+    // A zap to a stream with nothing to choose closes it.
+    LaunchedEffect(tracks.menus.isEmpty()) { if (tracks.menus.isEmpty()) trackMenuOpen = false }
+    // The controls stay up while it is open, so focus goes back to its button.
+    val controlsShown = controls.visible || trackMenuOpen
+    if (trackMenuOpen && tracks.menus.isNotEmpty()) {
+        TrackMenuDialog(
+            menus = tracks.menus,
+            focusKind = trackMenuFocus,
+            onChoose = { choice ->
+                tracks.choose(choice)
+                closeTracks()
+            },
+            onDismiss = closeTracks,
+        )
+    }
+    val tracksLabel = tracksButtonLabel(tracks.menus)
+
     // Picture fit, remembered per channel.
     val aspectModes by container.viewerPreferences.aspectModes.collectAsStateWithLifecycle()
     val channelKey = state.channel?.let { "${it.portal}/${it.channelId}" }
@@ -253,8 +296,13 @@ fun PlayerScreen(
     // Multiview starts with the channel playing in its first Tile.
     val openMultiview = { onOpenMultiview(state.channel) }
 
-    // The remote's INFO key: what's on now and next, with descriptions (TV).
+    // The remote's INFO key: what's on now and next, with descriptions (TV). Up/Down
+    // scroll a description too long for the panel.
     var infoVisible by remember { mutableStateOf(false) }
+    val infoScroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val infoStep = with(LocalDensity.current) { 120.dp.toPx() }
+    LaunchedEffect(infoVisible) { if (infoVisible) infoScroll.scrollTo(0) }
 
     // Back closes the guide (or the programme info) first; a second Back leaves the player.
     BackHandler(enabled = guideVisible) { guideVisible = false }
@@ -276,7 +324,8 @@ fun PlayerScreen(
         if (isTv && !guideVisible && messageShown) runCatching { errorFocus.requestFocus() }
     }
     LaunchedEffect(isTv, controls.visible, guideVisible, messageShown) {
-        if (!isTv || guideVisible || messageShown) return@LaunchedEffect
+        // The track menu is its own window: focus comes back to its button when it closes.
+        if (!isTv || guideVisible || messageShown || trackMenuOpen) return@LaunchedEffect
         runCatching {
             if (controls.visible) actionFocus.requestFocus() else screenFocus.requestFocus()
         }
@@ -290,8 +339,12 @@ fun PlayerScreen(
                 val controlsWereVisible = controls.visible
                 controls.show()
                 val digit = digitForKeyCode(event.key.nativeKeyCode)
-                // The remote's LAST button flips back to the previous channel (Back stays Back).
-                if (event.key == Key.LastChannel) {
+                val trackKey = trackKindForKeyCode(event.key.nativeKeyCode)
+                // The remote's audio / captions keys open that part of the track menu.
+                if (trackKey != null) {
+                    openTracks(trackKey); true
+                } else if (event.key == Key.LastChannel) {
+                    // The remote's LAST button flips back to the previous channel (Back stays Back).
                     viewModel.previous(); true
                 } else if (digit != null) {
                     // Digits type a channel number, tuned after a pause (or OK).
@@ -302,6 +355,14 @@ fun PlayerScreen(
                     onOpenGuide(); true
                 } else if (event.key == Key.Info) {
                     infoVisible = !infoVisible; true
+                } else if (
+                    infoVisible && !guideVisible && infoScroll.maxValue in 1 until Int.MAX_VALUE &&
+                    (event.key == Key.DirectionUp || event.key == Key.DirectionDown)
+                ) {
+                    // A long description: Up/Down read it instead of zapping (CH+/- still zap).
+                    val by = if (event.key == Key.DirectionDown) infoStep else -infoStep
+                    scope.launch { infoScroll.animateScrollBy(by) }
+                    true
                 } else if (guideVisible) {
                     // While the guide is open the D-pad navigates its list instead of zapping.
                     false
@@ -349,7 +410,7 @@ fun PlayerScreen(
                 player = player,
                 playing = playing,
                 buffering = buffering,
-                controlsVisible = controls.visible,
+                controlsVisible = controlsShown,
                 onOpenSettings = onOpenSettings,
                 onRetry = viewModel::retry,
                 onWaitForTuner = viewModel::waitForTuner,
@@ -364,6 +425,8 @@ fun PlayerScreen(
                 multiviewFocusRequester = actionFocus,
                 aspect = aspect,
                 onCycleAspect = onCycleAspect,
+                tracksLabel = tracksLabel,
+                onOpenTracks = { openTracks(null) },
                 recent = recent.takeUnless { guideVisible || infoVisible },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -376,7 +439,7 @@ fun PlayerScreen(
                     recent = recent,
                 )
             } else if (infoVisible) {
-                ProgrammeInfoPanel(state, modifier = Modifier.align(Alignment.BottomStart))
+                ProgrammeInfoPanel(state, infoScroll, modifier = Modifier.align(Alignment.BottomStart))
             }
         }
     } else if (immersive) {
@@ -386,7 +449,7 @@ fun PlayerScreen(
                 player = player,
                 playing = playing,
                 buffering = buffering,
-                controlsVisible = controls.visible,
+                controlsVisible = controlsShown,
                 onOpenSettings = onOpenSettings,
                 onRetry = viewModel::retry,
                 onWaitForTuner = viewModel::waitForTuner,
@@ -402,6 +465,8 @@ fun PlayerScreen(
                 zapTargetName = zapTargetName,
                 aspect = aspect,
                 onCycleAspect = onCycleAspect,
+                tracksLabel = tracksLabel,
+                onOpenTracks = { openTracks(null) },
                 recent = recent.takeUnless { guideVisible },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -421,7 +486,7 @@ fun PlayerScreen(
             player = player,
             playing = playing,
             buffering = buffering,
-            controlsVisible = controls.visible,
+            controlsVisible = controlsShown,
             onOpenSettings = onOpenSettings,
             onRetry = viewModel::retry,
             onWaitForTuner = viewModel::waitForTuner,
@@ -434,6 +499,8 @@ fun PlayerScreen(
             zapTargetName = zapTargetName,
             aspect = aspect,
             onCycleAspect = onCycleAspect,
+            tracksLabel = tracksLabel,
+            onOpenTracks = { openTracks(null) },
             recent = recent,
             modifier = interactions,
         )
@@ -460,6 +527,8 @@ private fun PhonePlayerLayout(
     zapTargetName: (Int) -> String?,
     aspect: AspectMode,
     onCycleAspect: () -> Unit,
+    tracksLabel: String?,
+    onOpenTracks: () -> Unit,
     recent: RecentStripActions,
     modifier: Modifier = Modifier,
 ) {
@@ -500,6 +569,8 @@ private fun PhonePlayerLayout(
             zapTargetName = zapTargetName,
             aspect = aspect,
             onCycleAspect = onCycleAspect,
+            tracksLabel = tracksLabel,
+            onOpenTracks = onOpenTracks,
             recent = recent,
             compact = true,
             // Edge-to-edge: keep the picture and its buttons clear of the status bar
@@ -536,6 +607,9 @@ private fun VideoPane(
     zapTargetName: (Int) -> String? = { null },
     aspect: AspectMode = AspectMode.AUTO,
     onCycleAspect: () -> Unit = {},
+    /** The Audio / Subtitles / Quality button's text; null hides it (nothing to choose). */
+    tracksLabel: String? = null,
+    onOpenTracks: () -> Unit = {},
     recent: RecentStripActions? = null,
     compact: Boolean = false,
     modifier: Modifier = Modifier,
@@ -552,7 +626,7 @@ private fun VideoPane(
     val swipe = rememberZapSwipe(onZap, zapTargetName)
     Box(modifier = modifier.then(swipe.modifier).background(Color.Black)) {
         if (state.streamUrl != null) {
-            VideoSurface(player = player, aspect = aspect, modifier = Modifier.fillMaxSize())
+            VideoSurface(player = player, aspect = aspect, showSubtitles = true, modifier = Modifier.fillMaxSize())
         }
 
         if (lineupBlocksPicture(state)) {
@@ -625,6 +699,8 @@ private fun VideoPane(
                     left = if (hasRecent) recent?.focus else null,
                 )
                 OverlayButton("Aspect: ${aspect.label}", onCycleAspect)
+                // A portrait phone has little room in this row: the gear opens the same menu.
+                tracksLabel?.let { OverlayButton(if (compact) "⚙" else it, onOpenTracks) }
                 onToggleGuide?.let { OverlayButton(if (guideVisible) "Hide channels" else "Channels", it) }
                 onToggleFullscreen?.let {
                     OverlayButton(if (immersive) "Exit full" else "Full screen", it)
@@ -680,7 +756,7 @@ private fun ChannelNumberBadge(state: PlayerUiState, modifier: Modifier = Modifi
  * times and descriptions. INFO again, or Back, closes it.
  */
 @Composable
-private fun ProgrammeInfoPanel(state: PlayerUiState, modifier: Modifier = Modifier) {
+private fun ProgrammeInfoPanel(state: PlayerUiState, scroll: ScrollState, modifier: Modifier = Modifier) {
     val channel = state.channel ?: return
     val nowNext = state.nowNext.resolvedFor(channel.epgId, state.now)
     val zone = ZoneId.systemDefault()
@@ -700,8 +776,21 @@ private fun ProgrammeInfoPanel(state: PlayerUiState, modifier: Modifier = Modifi
         if (nowNext?.now == null && nowNext?.next == null) {
             Text("No guide data for this channel.", color = Tokens.Text3, fontSize = 15.sp)
         }
-        nowNext?.now?.let { ProgrammeInfo("On now", it, zone) }
-        nowNext?.next?.let { ProgrammeInfo("Next", it, zone) }
+        // Full descriptions: a long one scrolls (Up/Down) rather than being cut off.
+        Column(
+            modifier = Modifier.heightIn(max = 320.dp).verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            nowNext?.now?.let { ProgrammeInfo("On now", it, zone) }
+            nowNext?.next?.let { ProgrammeInfo("Next", it, zone) }
+        }
+        if (scroll.maxValue in 1 until Int.MAX_VALUE) {
+            Text(
+                if (scroll.value < scroll.maxValue) "▼ More · Up/Down to read" else "▲ Up to go back",
+                color = Tokens.Text3,
+                fontSize = 12.sp,
+            )
+        }
     }
 }
 
@@ -728,8 +817,7 @@ private fun ProgrammeInfo(label: String, programme: Programme, zone: ZoneId) {
                 it,
                 color = Tokens.Text2,
                 fontSize = 15.sp,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
+                lineHeight = 21.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }

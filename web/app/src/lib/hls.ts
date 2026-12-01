@@ -5,10 +5,110 @@
 
 import Hls from "hls.js";
 import type { PlaybackError } from "./playerLogic";
+import {
+  NO_TRACKS,
+  defaultAudio,
+  preferredAudio,
+  preferredSubtitle,
+  type TrackKind,
+  type TrackPrefs,
+  type TrackState,
+} from "./tracks";
 
 export interface HlsHandle {
   destroy(): void;
+  /** Switch audio track, subtitles (-1: off) or quality (-1: Auto). */
+  selectTrack(kind: TrackKind, id: number): void;
 }
+
+/** What a player wants to hear about the stream's tracks. */
+export interface TrackOptions {
+  /** The stream's choices changed (or what plays now did). */
+  onTracks?: (state: TrackState) => void;
+  /** The remembered languages, applied when the stream's tracks arrive. */
+  trackPrefs?: () => TrackPrefs;
+}
+
+/**
+ * Reports hls.js's audio tracks, subtitle tracks and levels as they arrive and change, picks
+ * the remembered languages when the stream has them, and returns the switch.
+ */
+function watchTracks(hls: Hls, options: TrackOptions): (kind: TrackKind, id: number) => void {
+  const snapshot = (): TrackState => ({
+    audio: hls.audioTracks.map((track, index) => ({
+      id: index,
+      name: track.name ?? "",
+      lang: track.lang ?? null,
+      default: track.default === true,
+    })),
+    audioId: hls.audioTrack,
+    subtitles: hls.subtitleTracks.map((track, index) => ({
+      id: index,
+      name: track.name ?? "",
+      lang: track.lang ?? null,
+      forced: track.forced === true,
+    })),
+    subtitleId: hls.subtitleTrack,
+    levels: hls.levels.map((level, index) => ({
+      id: index,
+      height: level.height || null,
+      bitrate: level.bitrate || null,
+    })),
+    levelId: hls.autoLevelEnabled ? -1 : hls.manualLevel,
+    playingLevelId: hls.currentLevel >= 0 ? hls.currentLevel : null,
+  });
+  const report = () => options.onTracks?.(snapshot());
+
+  let audioApplied = false;
+  let subtitlesApplied = false;
+  hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+    if (!audioApplied && hls.audioTracks.length > 1) {
+      audioApplied = true;
+      const want = preferredAudio(snapshot().audio, options.trackPrefs?.().audio ?? null);
+      if (want != null && want !== hls.audioTrack) hls.audioTrack = want;
+    }
+    report();
+  });
+  hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => {
+    if (!subtitlesApplied && hls.subtitleTracks.length > 0) {
+      subtitlesApplied = true;
+      const want = preferredSubtitle(
+        snapshot().subtitles,
+        options.trackPrefs?.().subtitles ?? null,
+      );
+      if (want != null && want !== hls.subtitleTrack) {
+        hls.subtitleDisplay = want >= 0;
+        hls.subtitleTrack = want;
+      }
+    }
+    report();
+  });
+  hls.on(Hls.Events.MANIFEST_PARSED, report);
+  hls.on(Hls.Events.LEVELS_UPDATED, report);
+  hls.on(Hls.Events.LEVEL_SWITCHED, report);
+  hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, report);
+  hls.on(Hls.Events.SUBTITLE_TRACK_SWITCH, report);
+  options.onTracks?.(NO_TRACKS);
+
+  return (kind, id) => {
+    try {
+      if (kind === "audio") {
+        const target = id >= 0 ? id : defaultAudio(snapshot().audio);
+        if (target != null && target !== hls.audioTrack) hls.audioTrack = target;
+      } else if (kind === "subtitles") {
+        hls.subtitleDisplay = id >= 0;
+        hls.subtitleTrack = id;
+      } else {
+        hls.currentLevel = id; // -1 goes back to Auto
+      }
+    } catch {
+      /* the stream went away */
+    }
+    report();
+  };
+}
+
+const noTracks = () => undefined;
 
 export function hlsSupported(): boolean {
   try {
@@ -18,7 +118,7 @@ export function hlsSupported(): boolean {
   }
 }
 
-interface AttachOptions {
+interface AttachOptions extends TrackOptions {
   url: string;
   media: HTMLVideoElement;
   muted: boolean;
@@ -40,7 +140,7 @@ function loadPolicy(retries: number) {
   };
 }
 
-interface OnDemandOptions {
+interface OnDemandOptions extends TrackOptions {
   url: string;
   media: HTMLVideoElement;
   /** Where to start once loaded (a Resume point), in seconds. */
@@ -86,7 +186,10 @@ export function attachOnDemand(options: OnDemandOptions): HlsHandle {
     media.addEventListener("loadedmetadata", onMeta, { once: true });
     media.addEventListener("error", onError);
     media.src = options.url;
+    // The browser's own HLS (Safari) picks tracks itself; no menus.
+    options.onTracks?.(NO_TRACKS);
     return {
+      selectTrack: noTracks,
       destroy() {
         media.removeEventListener("loadedmetadata", onMeta);
         media.removeEventListener("error", onError);
@@ -112,10 +215,12 @@ export function attachOnDemand(options: OnDemandOptions): HlsHandle {
     if (data.fatal || status === 410) fail(status || null);
   });
   hls.on(Hls.Events.MANIFEST_PARSED, () => playWithFallback(media, options.onMutedAutoplay));
+  const selectTrack = watchTracks(hls, options);
   hls.loadSource(options.url);
   hls.attachMedia(media);
 
   return {
+    selectTrack,
     destroy() {
       try {
         hls.destroy();
@@ -157,12 +262,14 @@ export function attachHls(options: AttachOptions): HlsHandle | null {
     playMedia();
   });
 
+  const selectTrack = watchTracks(hls, options);
   options.media.muted = options.muted;
   hls.loadSource(options.url);
   hls.attachMedia(options.media);
   playMedia();
 
   return {
+    selectTrack,
     destroy() {
       try {
         hls.destroy();

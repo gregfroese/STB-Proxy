@@ -60,6 +60,23 @@ def _upstream(request: httpx.Request) -> httpx.Response:
                 },
             )
         return httpx.Response(401, json={"error": "no"})
+    if path == "/api/tuners":
+        _upstream_calls["tuners"] = _upstream_calls.get("tuners", 0) + 1
+        auth = request.headers.get("authorization")
+        if auth == _auth("katie", "pw"):
+            return httpx.Response(
+                200,
+                json={
+                    "total": 4,
+                    "used": 2,
+                    "free": 2,
+                    "portals": [{"portal": "1", "name": "Main", "free": 0}],
+                    "mine": [{"portal": "1", "channelId": "9"}],
+                },
+            )
+        if auth == _auth("old", "pw"):
+            return httpx.Response(404)
+        return httpx.Response(401, json={"error": "no"})
     if path == "/xmltv":
         return httpx.Response(200, content=_xmltv())
     if path == "/api/guide/search":
@@ -297,11 +314,15 @@ class FakeHls:
     def __init__(self, directory, ended=False):
         self.directory = directory
         self.ended = ended
+        self.sessions: list[str] = []
+        self.stopped: list[str] = []
 
     def playlist_dir(self, portal, channel_id, user, password, transcode=False, session="default"):  # noqa: ARG002
+        self.sessions.append(session)
         return None if self.ended else self.directory
 
     def stop(self, portal, channel_id, transcode, session):  # noqa: ARG002
+        self.stopped.append(session)
         self.ended = True
 
     def reap(self):
@@ -893,3 +914,78 @@ def test_clearing_watch_history_is_mirrored_and_needs_the_csrf_token(client):
         assert len(_ondemand_seen) == before
         assert client.delete(path, headers={"X-CSRF-Token": csrf}).status_code == 204
         assert (_ondemand_seen[-1].method, _ondemand_seen[-1].url.path) == ("DELETE", path)
+
+
+def _sign_in_as(client, username: str, account: str | None, password: str) -> None:
+    """A session made straight in the store, for a login the fake upstream treats its own way."""
+    from bff.main import app
+
+    token, _csrf = app.state.store.create(
+        username=username, account=account, password=password, user_agent=None, remote_ip=None
+    )
+    client.cookies.set(config_module.config.cookie_name, token)
+
+
+def test_tuners_are_passed_through_uncached(client):
+    _login(client)
+    before = _upstream_calls.get("tuners", 0)
+    first = client.get("/api/tuners")
+    assert first.status_code == 200
+    assert first.json()["free"] == 2
+    assert first.json()["mine"] == [{"portal": "1", "channelId": "9"}]
+    assert first.headers["cache-control"] == "no-store"
+    client.get("/api/tuners")
+    assert _upstream_calls["tuners"] == before + 2
+
+
+def test_tuners_require_a_session(client):
+    assert client.get("/api/tuners").status_code == 401
+
+
+def test_tuners_on_an_older_stb_proxy_are_a_404(client):
+    _sign_in_as(client, "old", "old", "pw")
+    assert client.get("/api/tuners").status_code == 404
+
+
+def test_tuners_with_revoked_credentials_end_the_session(client):
+    _sign_in_as(client, "katie", "katie", "changed")
+    response = client.get("/api/tuners")
+    assert (response.status_code, response.json()["code"]) == (401, "session_invalid")
+
+
+def test_a_cached_lineup_is_never_served_to_another_login_with_the_same_username(client):
+    _login(client)
+    assert client.get("/api/lineup").status_code == 200  # now cached for the Account katie
+    # The operator signed in with the same username but their own password: STB-Proxy
+    # answers them on its own, so the Account's cached lineup must not be handed over.
+    client.cookies.clear()
+    _sign_in_as(client, "katie", None, "operator-pw")
+    response = client.get("/api/lineup")
+    assert (response.status_code, response.json()["code"]) == (401, "session_invalid")
+
+
+def test_a_cached_guide_grid_is_never_served_to_another_login_with_the_same_username(client):
+    _login(client)
+    assert client.get("/api/guide/grid?from=1000&to=2000").status_code == 200
+    calls = _upstream_calls["guide_grid"]
+    client.cookies.clear()
+    _sign_in_as(client, "katie", None, "operator-pw")
+    client.get("/api/guide/grid?from=1000&to=2000")
+    assert _upstream_calls["guide_grid"] == calls + 1
+
+
+def test_hls_sessions_are_scoped_to_their_login(client):
+    from bff.main import app
+
+    client.post("/api/login", json={"username": "katie", "password": "pw"})
+    assert client.get("/hls/1/9/copy/s1/index.m3u8").status_code == 200
+    first = app.state.hls.sessions[-1]
+    client.cookies.clear()
+    client.post("/api/login", json={"username": "katie", "password": "pw"})
+    assert client.get("/hls/1/9/copy/s1/index.m3u8").status_code == 200
+    second = app.state.hls.sessions[-1]
+    # The same player id from two logins names two remuxes, not one shared one.
+    assert first != second
+    assert first.endswith("-s1") and second.endswith("-s1")
+    assert client.delete("/hls/1/9/copy/s1").status_code == 200
+    assert app.state.hls.stopped == [second]

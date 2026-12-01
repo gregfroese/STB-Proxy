@@ -5,6 +5,8 @@
   import { startFreshness } from "./lib/freshness";
   import { forgetRecentAccount, useRecentFor } from "./lib/prefs";
   import { setMultiviewAccount } from "./lib/multiview";
+  import { resetDownloads } from "./lib/downloads";
+  import { resetTuners } from "./lib/tuners";
   import { ROUTE_LOADERS, isLazyRoute, prefetchRoutes, type LazyRoute } from "./lib/routeModules";
   import Login from "./routes/Login.svelte";
   import Home from "./routes/Home.svelte";
@@ -33,6 +35,20 @@
   });
 
   const Screen = $derived(isLazyRoute($route.name) ? (loaded[$route.name] ?? null) : null);
+
+  // What the app knows about a login's Downloads and streams is dropped when it signs out
+  // or another login takes its place.
+  // (Signed out, nobody's data is held, so the next sign-in starts clean as it is.)
+  let shownFor: string | undefined = undefined;
+  $effect(() => {
+    const who = $session ? ($session.account ?? "") : undefined;
+    if (who === shownFor) return;
+    const before = shownFor;
+    shownFor = who;
+    if (before === undefined) return;
+    resetDownloads();
+    resetTuners();
+  });
 
   // Recent channels and the Multiview grid belong to the Account signed in on this device.
   $effect(() => {

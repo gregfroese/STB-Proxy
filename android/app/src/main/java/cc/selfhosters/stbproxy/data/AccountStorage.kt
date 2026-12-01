@@ -45,6 +45,10 @@ interface AccountStorage {
     /** One Account's last Multiview grid, as `encodeGrid` writes it. */
     fun readMultiviewGrid(account: String): String? = null
     fun writeMultiviewGrid(account: String, encoded: String?) {}
+
+    /** The players' remembered audio or subtitle choice ([kind] `audio` / `subtitles`), as encoded. */
+    fun readTrackPreference(kind: String): String? = null
+    fun writeTrackPreference(kind: String, encoded: String?) {}
 }
 
 /**
@@ -149,6 +153,16 @@ class AndroidAccountStorage(context: Context) : AccountStorage {
             if (encoded.isNullOrEmpty()) remove(multiviewKey(account)) else putString(multiviewKey(account), encoded)
         }.apply()
     }
+
+    override fun readTrackPreference(kind: String): String? = prefs.getString(trackKey(kind), null)
+
+    override fun writeTrackPreference(kind: String, encoded: String?) {
+        prefs.edit().apply {
+            if (encoded.isNullOrEmpty()) remove(trackKey(kind)) else putString(trackKey(kind), encoded)
+        }.apply()
+    }
+
+    private fun trackKey(kind: String): String = "track_pref:$kind"
 
     private fun multiviewKey(account: String): String = "multiview_grid:$account"
 

@@ -62,6 +62,8 @@ import cc.selfhosters.stbproxy.ui.common.LiveBadge
 import cc.selfhosters.stbproxy.ui.common.PillButton
 import cc.selfhosters.stbproxy.ui.common.PortalTag
 import cc.selfhosters.stbproxy.ui.common.ProgressBar
+import cc.selfhosters.stbproxy.ui.common.ScrollingText
+import java.time.ZoneId
 import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import cc.selfhosters.stbproxy.ui.common.designSizes
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
@@ -104,7 +106,12 @@ fun GuideGrid(
         return
     }
     val totalWidth = ppm * window.minutes.toFloat()
+    // On a page further on (Tonight, Later) now is off the grid: no red line.
+    val nowShown = nowSec >= window.from && nowSec < window.to
     val nowX = ppm * window.minuteOf(nowSec)
+    val zone = ZoneId.systemDefault()
+    // A new page starts at its beginning.
+    LaunchedEffect(window.from) { hScroll.scrollTo(0) }
     val firstFocus = remember { FocusRequester() }
     if (isTv && autoFocus) {
         LaunchedEffect(window, channels.firstOrNull()?.let(::gridKey), grid.isNotEmpty()) {
@@ -132,7 +139,7 @@ fun GuideGrid(
                 Box(Modifier.width(totalWidth).fillMaxHeight()) {
                     window.slots.forEach { slot ->
                         Text(
-                            label(slot),
+                            if (startsDay(slot, zone)) "${dayWord(slot, nowSec, zone)} ${label(slot)}" else label(slot),
                             color = Tokens.Text3,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -142,15 +149,17 @@ fun GuideGrid(
                                 .padding(start = 8.dp),
                         )
                     }
-                    Box(
-                        Modifier
-                            .offset(x = nowX - 4.dp)
-                            .align(Alignment.BottomStart)
-                            .padding(bottom = 0.dp)
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(Tokens.Live),
-                    )
+                    if (nowShown) {
+                        Box(
+                            Modifier
+                                .offset(x = nowX - 4.dp)
+                                .align(Alignment.BottomStart)
+                                .padding(bottom = 0.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(Tokens.Live),
+                        )
+                    }
                 }
             }
         }
@@ -171,7 +180,7 @@ fun GuideGrid(
                     nowSec = nowSec,
                     ppm = ppm,
                     totalWidth = totalWidth,
-                    nowX = nowX,
+                    nowX = nowX.takeIf { nowShown },
                     channelWidth = channelWidth,
                     leading = sizes.gutter.coerceAtMost(40.dp),
                     rowHeight = rowHeight,
@@ -208,7 +217,8 @@ private fun GridRow(
     nowSec: Long,
     ppm: Dp,
     totalWidth: Dp,
-    nowX: Dp,
+    /** Where now's red line goes; null when now isn't in the window. */
+    nowX: Dp?,
     channelWidth: Dp,
     leading: Dp,
     rowHeight: Dp,
@@ -273,8 +283,10 @@ private fun GridRow(
                     .width(totalWidth)
                     .fillMaxHeight()
                     .drawBehind {
-                        val x = with(density) { nowX.toPx() }
-                        drawRect(Tokens.Live, Offset(x - 1f, 0f), Size(2f * density.density, size.height))
+                        if (nowX != null) {
+                            val x = with(density) { nowX.toPx() }
+                            drawRect(Tokens.Live, Offset(x - 1f, 0f), Size(2f * density.density, size.height))
+                        }
                     },
             ) {
                 val cells = programmes?.let { gridCells(it, window, nowSec) }.orEmpty()
@@ -421,7 +433,8 @@ private fun ProgrammeDetails(
             )
             if (airing) ProgressBar(programmeProgress(programme, nowSec), color = Tokens.Live)
             if (programme.desc.isNotBlank()) {
-                Text(programme.desc, color = Tokens.Text2, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                // The whole description: a long one scrolls (TV: focus it, then Up/Down).
+                ScrollingText(programme.desc, color = Tokens.Text2, fontSize = 14.sp, lineHeight = 20.sp, maxHeight = 240.dp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 PillButton(

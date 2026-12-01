@@ -96,7 +96,7 @@
         <thead>
             <tr>
                 <th>Title</th>
-                <th>Account</th>
+                <th>Asked by</th>
                 <th>Portal</th>
                 <th>Status</th>
                 <th>Size</th>
@@ -107,7 +107,8 @@
             {% for d in downloads %}
             <tr data-download="{{ d.id }}">
                 <td>{{ d.title }}{% if d.file %}<div class="small text-body-secondary text-break">{{ d.file }}</div>{% endif %}</td>
-                <td>{{ d.account }}</td>
+                <td>{% if d.accounts %}{{ d.accounts|join(", ") }}{% else %}<span class="text-body-secondary"
+                    title="Every Account that asked for it has taken it off their list">{{ d.account }}, no longer listed</span>{% endif %}</td>
                 <td>{{ d.portalName }}</td>
                 <td>
                     {% if d.status == "done" %}

@@ -87,6 +87,10 @@ import cc.selfhosters.stbproxy.ui.player.mediaItemFor
 import cc.selfhosters.stbproxy.ui.player.playbackErrorText
 import cc.selfhosters.stbproxy.ui.player.zapWithin
 import androidx.compose.ui.res.stringResource
+import cc.selfhosters.stbproxy.ui.common.LocalTunerMarks
+import cc.selfhosters.stbproxy.ui.common.PlayingHere
+import cc.selfhosters.stbproxy.ui.common.tunerKey
+import cc.selfhosters.stbproxy.ui.common.tunersFreeText
 
 /**
  * The Multiview grid (spec 2.7). TV a 2x2; phone landscape a 1x2; phone portrait
@@ -110,6 +114,7 @@ fun MultiviewScreen(
             LocalAppContainer.current.epgRepository,
             account = LocalAppContainer.current.accountStore.let { store -> { store.state.value.activeUsername } },
             seed = seed,
+            tuners = LocalAppContainer.current.tunerAvailability.status,
         ),
     ),
 ) {
@@ -260,6 +265,7 @@ fun MultiviewScreen(
             AnimatedVisibility(visible = controls.visible, enter = fadeIn(), exit = fadeOut()) {
                 MultiviewTopBar(
                     state = state,
+                    tunerText = tunersFreeText(LocalTunerMarks.current?.status),
                     showFullscreen = !isTv,
                     showLayout = isTv,
                     immersive = immersive,
@@ -314,7 +320,9 @@ fun MultiviewScreen(
         }
     }
 
-    state.pickFor?.let { slot ->
+    // The grid's own channels play here, not "on another screen".
+    val gridKeys = state.shownTiles.mapNotNull { tile -> tile.channel?.let { tunerKey(it.portal, it.channelId) } }.toSet()
+    state.pickFor?.let { slot -> PlayingHere(gridKeys) {
         ChannelPickerOverlay(
             title = "Pick channel for Tile ${slot + 1}",
             blocks = state.blocks,
@@ -329,7 +337,7 @@ fun MultiviewScreen(
             current = state.tiles.firstOrNull { it.slot == slot }?.channel,
             recentKeys = recentByAccount[RecentChannels.accountKey(accounts.activeUsername)].orEmpty(),
         )
-    }
+    } }
 }
 
 @Composable
@@ -838,6 +846,8 @@ private fun BarButton(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun MultiviewTopBar(
     state: MultiviewUiState,
+    /** "2 of 4 tuners free" from `/api/tuners`; null on an older server (the old guess shows). */
+    tunerText: String?,
     showFullscreen: Boolean,
     showLayout: Boolean,
     immersive: Boolean,
@@ -858,8 +868,8 @@ private fun MultiviewTopBar(
         }
         Spacer(Modifier.weight(1f))
         Label(
-            "Tuners ${state.tunersUsed}/${state.tunerCount}" +
-                if (state.tunerCountKnown) "" else "?",
+            tunerText ?: ("Tuners ${state.tunersUsed}/${state.tunerCount}" +
+                if (state.tunerCountKnown) "" else "?"),
             MaterialTheme.colorScheme.onSurfaceVariant,
             11.sp,
             maxLines = 1,

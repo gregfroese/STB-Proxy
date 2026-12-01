@@ -102,6 +102,13 @@ def _basic(request: Request, session: Session) -> tuple[str, str]:
     return session.basic(request.app.state.store.fernet)
 
 
+def _identity(session: Session) -> tuple[str, str | None]:
+    """Who a cached answer belongs to: the login's username and the Account STB-Proxy named
+    for it at sign-in (None for the operator). Every per-login cache is keyed by it, so two
+    logins never see each other's data, even an operator and an Account with one username."""
+    return (session.username, session.account)
+
+
 def _get_session(request: Request) -> Session:
     token = request.cookies.get(config.cookie_name)
     session = request.app.state.store.get(token) if token else None
@@ -203,7 +210,7 @@ async def session_info(request: Request):
 async def lineup(request: Request):
     session = _get_session(request)
     cache: TTLCache = request.app.state.lineup_cache
-    key = ("lineup", session.username)
+    key = ("lineup", *_identity(session))
     cached = cache.get(key)
     if cached is not None:
         return cached
@@ -233,11 +240,36 @@ async def lineup(request: Request):
     return data
 
 
+@app.get("/api/tuners")
+async def tuners(request: Request):
+    """How many Tuners are free, and which channels this login already plays (they join
+    free). Uncached: it changes as anyone starts or stops watching, and `mine` belongs to
+    this login alone. Counts only; STB-Proxy never names another viewer's streams."""
+    session = _get_session(request)
+    client: httpx.AsyncClient = request.app.state.client
+    try:
+        upstream = await client.get("/api/tuners", auth=_basic(request, session))
+    except httpx.HTTPError:
+        raise proxy_unreachable()
+    if upstream.status_code == 401:
+        request.app.state.store.delete_hash(session.token_hash)
+        raise session_invalid()
+    if upstream.status_code == 404:
+        raise not_found("This STB-Proxy doesn't report its tuners.")
+    if upstream.status_code != 200:
+        raise proxy_error()
+    try:
+        data = upstream.json()
+    except ValueError:
+        raise proxy_error()
+    return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/epg")
 async def epg(request: Request):
     session = _get_session(request)
     cache: TTLCache = request.app.state.epg_cache
-    key = ("epg", session.username)
+    key = ("epg", *_identity(session))
     cached = cache.get(key)
     if cached is not None:
         return cached
@@ -322,7 +354,7 @@ async def guide_channel(request: Request):
     portal = request.query_params.get("portal", "")
     channel_id = request.query_params.get("channelId", "")
     cache: TTLCache = request.app.state.guide_cache
-    key = ("guide-channel", session.username, portal, channel_id)
+    key = ("guide-channel", *_identity(session), portal, channel_id)
     if request.query_params.get("refresh") not in ("1", "true"):
         cached = cache.get(key)
         if cached is not None:
@@ -351,7 +383,7 @@ async def guide_grid(request: Request):
     session = _get_session(request)
     params = {key: request.query_params[key] for key in _GUIDE_GRID_PARAMS if key in request.query_params}
     cache: TTLCache = request.app.state.guide_cache
-    key = ("guide-grid", session.username, tuple(sorted(params.items())))
+    key = ("guide-grid", *_identity(session), tuple(sorted(params.items())))
     cached = cache.get(key)
     if cached is not None:
         return cached
@@ -648,6 +680,12 @@ _HLS_NAME = re.compile(r"^(index\.m3u8|init\.mp4|seg\d+\.m4s)$")
 _HLS_VARIANTS = {"copy": False, "transcode": True}
 
 
+def _hls_scope(auth: Session, session: str) -> str:
+    """The HLS session id as the manager keys it: the player's own id within this login,
+    so one login can never read (or stop) a remux another login started."""
+    return f"{auth.token_hash[:16]}-{session}"
+
+
 @app.get("/hls/{portal}/{channel_id}/{variant}/{session}/{name}")
 async def hls(portal: str, channel_id: str, variant: str, session: str, name: str, request: Request):
     """The HLS fallback: ffmpeg remuxes the channel; hls.js plays the playlist.
@@ -668,7 +706,7 @@ async def hls(portal: str, channel_id: str, variant: str, session: str, name: st
             channel_id,
             *_basic(request, auth),
             transcode=_HLS_VARIANTS[variant],
-            session=session,
+            session=_hls_scope(auth, session),
         )
     except FileNotFoundError:
         raise proxy_error()
@@ -695,10 +733,10 @@ async def hls(portal: str, channel_id: str, variant: str, session: str, name: st
 @app.delete("/hls/{portal}/{channel_id}/{variant}/{session}")
 async def hls_stop(portal: str, channel_id: str, variant: str, session: str, request: Request):
     """The player left: end this HLS session now so its ffmpeg and tuner are freed."""
-    _get_session(request)
+    auth = _get_session(request)
     manager: HlsManager | None = request.app.state.hls
     if manager is not None and variant in _HLS_VARIANTS:
-        manager.stop(portal, channel_id, _HLS_VARIANTS[variant], session)
+        manager.stop(portal, channel_id, _HLS_VARIANTS[variant], _hls_scope(auth, session))
     return {"ok": True}
 
 

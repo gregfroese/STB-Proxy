@@ -15,6 +15,10 @@ folder, which Plex and Jellyfin skip), then remuxed into the library beside it:
     <Movies folder>/<Name> (<Year>)/<Name> (<Year>).mp4
     <TV Shows folder>/<Series> (<Year>)/Season 02/<Series> (<Year>) - S02E05.mp4
 
+A download belongs to every Account that asked for it (`accounts`, ADR 0008): each sees it
+in their own list, and it's cancelled only once the last of them lets it go. `account` is
+the first of them, for the operator's page.
+
 The list lives in downloads.json beside config.json.
 """
 import copy
@@ -118,6 +122,16 @@ def reserveLibraryPath(folder, rec, exists=os.path.exists):
         return path
 
 
+def migrated(rec):
+    """A download as saved by an older STB-Proxy, brought up to date in place: one from
+    before downloads were shared between Accounts belongs to the Account that asked."""
+    if not isinstance(rec.get("accounts"), list):
+        rec["accounts"] = [rec["account"]] if rec.get("account") else []
+    if not isinstance(rec.get("askedAt"), dict):
+        rec["askedAt"] = {}
+    return rec
+
+
 def identity(portal, key):
     """What makes two downloads the same: the portal and the item's ids."""
     return (portal,) + tuple(sorted(key.items()))
@@ -148,7 +162,7 @@ class DownloadStore:
             except OSError:
                 pass
             return {}
-        return {d["id"]: d for d in items}
+        return {d["id"]: migrated(d) for d in items}
 
     def save(self):
         tmp = "{}.{}.tmp".format(self.path, uuid.uuid4().hex[:8])
@@ -239,29 +253,60 @@ class Downloader:
         return next((d for d in self.store.all() if identity(d["portal"], d["key"]) == want), None)
 
     def request(self, account, portal, key, kind, title, names, play, adult=False):
-        """Queue an item, unless it's already queued, running or downloaded (then that one
-        is returned as it is). A failed download is queued again, keeping what it has; a
-        finished one whose file has gone is downloaded again. Returns (download, queued)."""
+        """Queue an item for an Account, unless it's already queued, running or downloaded:
+        then the Account joins that download, which is returned as it is. A failed download
+        is queued again, keeping what it has; a finished one whose file has gone is
+        downloaded again, for everyone who had it. Returns (download, queued)."""
         now = self.clock()
         with self.lock:
             existing = self.find(portal, key)
             if existing is not None:
+                joined = self.joined(existing, account, now)
                 if existing["status"] == "failed":
                     return self.store.update(existing["id"], status="queued", error=None, attempts=0,
-                                             retryAt=None, updated=now), True
+                                             retryAt=None, updated=now, **joined), True
                 if existing["status"] != "done" or (existing["file"] and os.path.exists(existing["file"])):
-                    return existing, False
+                    return (self.store.update(existing["id"], **joined) if joined else existing), False
                 self.store.remove(existing["id"])
             rec = {
-                "id": uuid.uuid4().hex[:12], "account": account, "portal": portal, "key": dict(key),
+                "id": uuid.uuid4().hex[:12], "account": account, "accounts": [account],
+                "askedAt": {account: now}, "portal": portal, "key": dict(key),
                 "kind": kind, "adult": bool(adult), "title": title, "names": dict(names), "play": play,
                 "status": "queued", "progress": 0, "segments": None, "segmentsDone": 0, "bytes": 0,
                 "file": None, "size": None, "error": None, "attempts": 0, "retryAt": None,
                 "created": now, "updated": now, "finished": None,
             }
+            if existing is not None:  # its file went: the same Accounts still want it
+                rec.update(account=existing["account"], accounts=existing["accounts"],
+                           askedAt=existing["askedAt"])
+                rec.update(self.joined(rec, account, now))
             self.store.add(rec)
         self.wakeUp.set()
         return rec, True
+
+    @staticmethod
+    def joined(rec, account, now):
+        """The fields that add an Account to a download's askers, or {} if it's one already."""
+        if account in rec["accounts"]:
+            return {}
+        return {"accounts": rec["accounts"] + [account], "askedAt": dict(rec["askedAt"], **{account: now})}
+
+    def leave(self, id, account):
+        """An Account takes a download off its list. Once nobody is left, one that isn't
+        finished is cancelled; a finished file stays (only the operator deletes those).
+        False if there's no such download or it isn't the Account's."""
+        with self.lock:  # with request's: nobody joins a download as it's being cancelled
+            rec = self.store.get(id)
+            if rec is None or account not in rec["accounts"]:
+                return False
+            accounts = [a for a in rec["accounts"] if a != account]
+            if accounts or rec["status"] == "done":
+                self.store.update(id, accounts=accounts,
+                                  askedAt={a: t for a, t in rec["askedAt"].items() if a != account})
+                return True
+            self.store.remove(id)
+        self.forget(rec)
+        return True
 
     def cancel(self, id):
         """Stop and forget a download that isn't finished, with what it had saved. False if
@@ -269,11 +314,15 @@ class Downloader:
         rec = self.store.get(id)
         if rec is None or rec["status"] == "done":
             return False
-        self.stopJob(id, "cancelled")
         self.store.remove(id)
-        self.removePartial(rec)
-        self.log.info("Download({}) of {} cancelled".format(id, rec["title"]))
+        self.forget(rec)
         return True
+
+    def forget(self, rec):
+        """A download just taken off the list that wasn't finished: stop it, drop its partial file."""
+        self.stopJob(rec["id"], "cancelled")
+        self.removePartial(rec)
+        self.log.info("Download({}) of {} cancelled".format(rec["id"], rec["title"]))
 
     def delete(self, id):
         """Forget any download, removing its file if it's finished (the operator's choice)."""
@@ -329,6 +378,26 @@ class Downloader:
     def quiet(self, portal, now=None):
         now = self.clock() if now is None else now
         return now - self.lastBusy.get(portal, self.started) >= QUIET
+
+    def waiting(self, rec, now=None):
+        """Why a queued download hasn't started, for its Accounts' lists, else None (it isn't
+        queued): {"reason", "retryAt"}. The reason is "no_folder" (no downloads folder for
+        its kind), "retry" (it broke off; it's tried again at retryAt), "watching" (someone
+        has streamed from its portal in the last QUIET seconds) or "turn" (another download
+        goes first, or it starts at the next look). Never whose or what."""
+        if rec["status"] != "queued":
+            return None
+        now = self.clock() if now is None else now
+        portal = rec["portal"]
+        if not self.folder(rec["kind"], rec.get("adult", False)):
+            reason = "no_folder"
+        elif (rec.get("retryAt") or 0) > now:
+            return {"reason": "retry", "retryAt": rec["retryAt"]}
+        elif self.busy(portal) or (portal in self.lastBusy and not self.quiet(portal, now)):
+            reason = "watching"  # (just after a start, with nobody seen yet, it waits its turn)
+        else:
+            reason = "turn"
+        return {"reason": reason, "retryAt": None}
 
     # Running
 

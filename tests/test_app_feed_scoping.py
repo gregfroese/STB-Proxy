@@ -197,8 +197,11 @@ class PlayScopingTest(ScopingTestCase):
     def test_anonymous_is_unchanged(self):
         self.assertEqual(self.play("3").status_code, 200)
 
-    def test_web_preview_bypasses_scoping(self):
-        self.assertEqual(self.play("3", "katie", query="?web=true").status_code, 200)
+    def test_web_flag_does_not_bypass_scoping(self):
+        self.assertEqual(self.play("3", "katie", query="?web=true").status_code, 404)
+
+    def test_recording_flag_does_not_bypass_scoping(self):
+        self.assertEqual(self.play("3", "katie", query="?recording=1").status_code, 404)
 
     def test_unknown_portal_is_left_as_before(self):
         response = self.client.get("/play/nope/1", headers=basic("katie", "secret"))

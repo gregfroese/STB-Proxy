@@ -8,6 +8,8 @@ import cc.selfhosters.stbproxy.BuildConfig
 import cc.selfhosters.stbproxy.data.AccountStore
 import cc.selfhosters.stbproxy.data.AccountStorage
 import cc.selfhosters.stbproxy.data.AndroidAccountStorage
+import cc.selfhosters.stbproxy.data.DownloadsAvailability
+import cc.selfhosters.stbproxy.data.TunerAvailability
 import cc.selfhosters.stbproxy.data.OnDemandAvailability
 import cc.selfhosters.stbproxy.data.OnDemandChanges
 import cc.selfhosters.stbproxy.data.RecentChannels
@@ -87,11 +89,21 @@ class AppContainer(
      */
     val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** Whether this login may download On Demand titles, or has any: gates the Downloads entry. */
+    val downloadsAvailability: DownloadsAvailability = DownloadsAvailability()
+
     val apiClient: ApiClient = ApiClient(
         client = okHttpClient,
         json = json,
         baseUrlProvider = { accountStore.state.value.baseUrl },
         onDemandAvailability = onDemandAvailability,
+        downloadsAvailability = downloadsAvailability,
+    )
+
+    /** Free Tuners and this viewer's own channels, polled while Home, Live TV or Multiview shows. */
+    val tunerAvailability: TunerAvailability = TunerAvailability(
+        fetch = apiClient::fetchTuners,
+        account = { accountStore.state.value.let { "${it.baseUrl}|${it.activeUsername}" } },
     )
 
     /**

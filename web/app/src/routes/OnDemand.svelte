@@ -51,6 +51,7 @@
     type OnDemandSort,
   } from "../lib/onDemandLogic";
   import { chosenPortal, onlyPortal, portalName, type PortalOption } from "../lib/portals";
+  import { ratingText } from "../lib/onDemandDetailLogic";
   import { onDemandPortal } from "../lib/prefs";
   import { navigate, route } from "../lib/router";
   import type { OnDemandCategories, OnDemandDetail, OnDemandItem } from "../lib/types";
@@ -389,7 +390,7 @@
             >{/if}
           {#if hero.ageRating}<span class="pill">{hero.ageRating}</span>{/if}
           {#if hero.rating != null}<span class="star"
-              ><Icon name="star" size={13} /> {hero.rating}</span
+              ><Icon name="star" size={13} /> {ratingText(hero.rating, hero.votes)}</span
             >{/if}
         </div>
         {#if hero.description}<p>{hero.description}</p>{/if}

@@ -4352,3 +4352,432 @@ a.btn {
 .btn.epw.on {
   color: var(--ok);
 }
+
+/* ---------- Tuners: free count, all-busy notice, card marks ---------- */
+
+.tunerpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--s2);
+  border: 1px solid var(--line);
+  color: var(--t2);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+}
+
+.tunerpill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.tunerpill.none::before {
+  background: var(--bad);
+}
+
+.livecard .tmark {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  margin-bottom: 6px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.livecard .tmark.elsewhere {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.livecard .tmark.full {
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--warn);
+  border: 1px solid color-mix(in oklab, var(--warn) 40%, transparent);
+}
+
+.zapstrip .h .tunerpill {
+  margin-left: 4px;
+}
+
+.stripnote {
+  margin: -4px 24px 12px;
+  font-size: 13px;
+  color: var(--t2);
+}
+
+.mvbar .tunerpill {
+  height: 28px;
+}
+
+.mvnote {
+  margin: 0 0 10px;
+}
+
+/* ---------- Downloads ---------- */
+
+.dlpage {
+  padding: 8px var(--gutter) 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 1100px;
+}
+
+.dlsec h2 {
+  margin: 0 0 12px 2px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--t3);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dlsec h2 .n {
+  font-variant-numeric: tabular-nums;
+  color: var(--t3);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.dllist {
+  background: var(--s1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+
+.dlrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px 12px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dlrow:last-child {
+  border-bottom: 0;
+}
+
+.dlmain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-radius: var(--r);
+  padding: 4px;
+}
+
+.dlmain:hover,
+.dlmain:focus-visible {
+  background: rgba(255, 255, 255, 0.05);
+  outline: none;
+}
+
+.dlposter {
+  width: 46px;
+  aspect-ratio: 2/3;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--s3);
+  display: grid;
+  place-items: center;
+  color: var(--t3);
+  flex: none;
+}
+
+.dlposter img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dltext {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.dltext b {
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dlline {
+  font-size: 13.5px;
+  color: var(--t3);
+}
+
+.dlrow.failed .dlline {
+  color: #ffc4c4;
+}
+
+.dlrow.done .dlline {
+  color: var(--t2);
+}
+
+.dltext .prog {
+  max-width: 320px;
+  margin-top: 2px;
+}
+
+.dltext .prog.paused i {
+  background: var(--t3);
+}
+
+.dlbtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.dlask {
+  font-size: 13.5px;
+  color: var(--t1);
+}
+
+@media (max-width: 720px) {
+  .dlrow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .dltext b {
+    white-space: normal;
+  }
+}
+
+/* ---------- the players' Audio / Subtitles / Quality menu ---------- */
+
+.trackmenu {
+  position: relative;
+  display: inline-flex;
+}
+
+.tmpop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 20;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(60vh, 460px);
+  overflow: auto;
+  padding: 8px;
+  border-radius: var(--r-lg);
+  background: rgba(20, 20, 26, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--line2);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: popin 0.16s var(--ease);
+}
+
+.tmsec {
+  display: flex;
+  flex-direction: column;
+}
+
+.tmsec + .tmsec {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+
+.tmh {
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t3);
+}
+
+.tmopt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 12px 0 6px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--t2);
+}
+
+.tmopt.on {
+  color: var(--t1);
+  font-weight: 600;
+}
+
+.tmopt:hover,
+.tmopt:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  outline: none;
+  color: var(--t1);
+}
+
+.tmcheck {
+  width: 18px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .ctrls .trackmenu .labelbtn span {
+    display: none;
+  }
+}
+
+/* ---------- the live player's INFO panel ---------- */
+
+.labelbtn.on {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.player.info .pupnext {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.infopanel {
+  position: absolute;
+  right: 24px;
+  bottom: 150px;
+  z-index: 6;
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100% - 260px);
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px 18px;
+  border-radius: var(--r-lg);
+  background: rgba(20, 20, 26, 0.9);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--line2);
+}
+
+.infopanel .h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--t2);
+  font-size: 13.5px;
+}
+
+.ipbody {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.ipbody section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ipbody .lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--t3);
+}
+
+.ipbody h3 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+.ipbody p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--t2);
+  white-space: pre-line;
+}
+
+.ipbody p.none {
+  color: var(--t3);
+}
+
+@media (max-width: 720px) {
+  .infopanel {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    bottom: 120px;
+  }
+}
+
+/* ---------- On Demand: HD tag, category chips ---------- */
+
+.hdtag {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--line2);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--t2);
+}
+
+.catchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.catchips .chip {
+  height: 32px;
+}
+
+/* ---------- Guide: paging and freshness ---------- */
+
+.gupdated {
+  color: var(--t3);
+}
+
+.gpop p {
+  max-height: 240px;
+  white-space: pre-line;
+}

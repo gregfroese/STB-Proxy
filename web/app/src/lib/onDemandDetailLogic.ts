@@ -4,6 +4,7 @@
 import { ApiError } from "./api";
 import { formatTime } from "./onDemandLogic";
 import type {
+  OnDemandCategory,
   OnDemandDetail,
   OnDemandEpisode,
   OnDemandItem,
@@ -384,4 +385,43 @@ export function seriesPlay(
         }
       : null,
   };
+}
+
+/** "Season 2 · 10": a Season tab with its Episode count, when the portal says. */
+export function seasonTabLabel(season: OnDemandSeason): string {
+  const label = seasonLabel(season);
+  return season.episodeCount != null && season.episodeCount > 0
+    ? `${label} · ${season.episodeCount}`
+    : label;
+}
+
+/** "12k", "1.2k", "3.4M": a vote count, short. */
+export function shortCount(count: number): string {
+  if (count < 1000) return String(Math.round(count));
+  if (count < 10_000) return `${(Math.floor(count / 100) / 10).toString()}k`;
+  if (count < 1_000_000) return `${Math.floor(count / 1000)}k`;
+  return `${(Math.floor(count / 100_000) / 10).toString()}M`;
+}
+
+/** "7.5 · 12k votes" (or just "7.5"): the rating beside the star, or null with none. */
+export function ratingText(
+  rating: number | null | undefined,
+  votes?: number | null,
+): string | null {
+  if (rating == null) return null;
+  if (votes == null || !Number.isFinite(votes) || votes <= 0) return String(rating);
+  return `${rating} · ${shortCount(votes)} vote${votes === 1 ? "" : "s"}`;
+}
+
+/** The title's On Demand categories as chips, by name (ids the list doesn't know are left out:
+ * an adult category, say, for a login that doesn't see adult On Demand). */
+export function categoryChips(
+  ids: readonly string[],
+  categories: readonly OnDemandCategory[],
+): { id: string; name: string }[] {
+  const names = new Map(categories.map((category) => [category.id, category.name]));
+  return [...new Set(ids)].flatMap((id) => {
+    const name = names.get(id);
+    return name ? [{ id, name }] : [];
+  });
 }

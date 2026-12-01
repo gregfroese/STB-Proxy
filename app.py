@@ -3071,9 +3071,10 @@ def roomFor(portalId, kind, starting=None, tuner=True, ignoring=None):
 @app.route("/play/<portalId>/<channelId>", methods=["GET"])
 def channel(portalId, channelId):
     viewer, _ = resolveViewer()
-    if viewer == "account" and request.args.get("web") != "true":
-        # Credentials-optional: only an Account's request is enforced, and only for streams
-        # (a web preview is the operator's own UI). The operator and no credentials are allowed.
+    if viewer == "account":
+        # Credentials-optional: only an Account's request is enforced; the operator and no
+        # credentials are allowed. An Account's ?web=true / ?recording= are ignored (see
+        # playChannel): previews and recordings are the operator's, so they don't skip this.
         portal = getPortals().get(portalId)
         if portal is not None and channelId not in plexLineup(portal, viewerBlocks()):
             return make_response("Not found", 404)
@@ -3191,6 +3192,10 @@ def playChannel(portalId, channelId):
     proxy = portal["proxy"]
     web = request.args.get("web")
     recording = request.args.get("recording")
+    if getattr(g, "viewer", None) == "account":
+        # Only the operator's UI makes previews and recordings: an Account asking for one is
+        # an ordinary player (no tile to stop another browser's, no recording's claim).
+        web = recording = None
     kind = "preview" if web else "recording" if recording else "client"
     ip = request.remote_addr
     account = viewerLabel()
@@ -3939,6 +3944,55 @@ def apiLineup():
         "channels": channels,
         "failedPortals": failedPortals,
         "onDemand": viewerOnDemand() is not None,
+    })
+
+
+def freeSlots(portalId):
+    """How many more channels the portal's MACs could take now (None: no streams per MAC
+    limit). A download never counts: it gives way to any viewer (yieldDownloads)."""
+    portal = getPortals()[portalId]
+    try:
+        perMac = int(portal.get("streams per mac") or 0)
+    except (TypeError, ValueError):
+        perMac = 0
+    if perMac <= 0:
+        return None
+    entries = [e for e in occupied.get(portalId, []) if e.get("kind") != "download"]
+    return sum(max(0, perMac - sum(1 for e in entries if e["mac"] == mac)) for mac in portal["macs"])
+
+
+# Same door as /api/lineup. Counts only: nothing about other viewers' streams but how many
+# Tuners they take, so an Account never learns what anyone else watches.
+@app.route("/api/tuners", methods=["GET"])
+@feedAuthorise
+def apiTuners():
+    """Tuners in use and free, each of this viewer's portals' room for a new channel, and the
+    channels this viewer (the same Account, or the operator) is playing now, which another of
+    its screens joins without a Tuner. Anonymous viewers have no `mine`."""
+    total = tunerCount()
+    with sharedStreamsLock:
+        streams = [s for s in sharedStreams.values() if not s.done]
+    me = viewerLabel()
+    mine = set()
+    for stream in streams:
+        with stream.lock:
+            if me is not None and not stream.closing and any(v.get("account") == me for v in stream.viewers):
+                mine.add(stream.key)
+    free = max(0, total - len(streams))
+    portals = getPortals()
+    blocks = viewerBlocks()
+    rooms = []
+    for portalId, portal in portals.items():
+        if portal.get("enabled") != "true" or not plexLineup(portal, blocks):
+            continue  # only the portals this viewer has channels from
+        slots = freeSlots(portalId)
+        rooms.append({"portal": portalId, "name": portal["name"], "free": free if slots is None else min(free, slots)})
+    return flask.jsonify({
+        "total": total,
+        "used": len(streams),
+        "free": free,
+        "portals": rooms,
+        "mine": [{"portal": portal, "channelId": channelId} for portal, channelId in sorted(mine)],
     })
 
 
@@ -4799,7 +4853,7 @@ def admitDownload(rec, stillQuiet):
             "kind": "download",
             "kinds": ["download"],
             "viewers": 0,
-            "accounts": [rec["account"]],
+            "accounts": sorted(rec["accounts"]),
             "download": rec["id"],
         }
         occupied.setdefault(portalId, []).append(entry)
@@ -4880,25 +4934,31 @@ def viewerCanDownload(kind=None, adult=False):
 
 
 def downloadBrief(portal, key):
-    """An item's download as detail and Episode lists show it, or None."""
+    """An item's download as detail and Episode lists show it, or None: also None when this
+    viewer isn't one of the Accounts that asked for it (ADR 0008). `mine` is always true now;
+    older apps read it."""
     downloader = existingDownloader()
     rec = downloader.find(portal, key) if downloader is not None else None
-    if rec is None:
+    if rec is None or viewerOnDemand().account["username"] not in rec["accounts"]:
         return None
     return {"id": rec["id"], "status": rec["status"], "progress": rec["progress"], "error": rec["error"],
-            "mine": rec["account"] == viewerOnDemand().account["username"]}
+            "mine": True}
 
 
-def downloadView(rec, account):
-    """A download for GET /api/ondemand/downloads."""
+def downloadView(rec, account, downloader):
+    """One of this Account's downloads, for /api/ondemand/downloads (ADR 0008): nothing about
+    the other Accounts that asked for it. `createdAt` is when this Account asked, `waiting`
+    why a queued one hasn't started (downloads.Downloader.waiting), and `mine` is always true
+    (older apps read it)."""
     key = rec["key"]
     item = dict(key, portal=rec["portal"])
     return {
         "id": rec["id"], "kind": rec["kind"], "item": item, "title": rec["title"],
         "poster": "/api/ondemand/poster/{}/{}".format(rec["portal"], key.get("id") or key["seriesId"]),
         "status": rec["status"], "progress": rec["progress"], "error": rec["error"],
+        "waiting": downloader.waiting(rec),
         "sizeBytes": rec["size"] if rec["status"] == "done" else rec["bytes"],
-        "mine": rec["account"] == account, "createdAt": rec["created"], "finishedAt": rec["finished"],
+        "mine": True, "createdAt": rec["askedAt"].get(account, rec["created"]), "finishedAt": rec["finished"],
     }
 
 
@@ -4948,18 +5008,20 @@ def onDemandDownloadables(body):
 @feedAuthorise
 @onDemandAuthorise
 def apiOnDemandDownloads():
-    """Every download of an item this viewer may see, oldest first (the order they run in),
-    each with `mine`; plus whether this viewer may start one."""
+    """This Account's downloads (the ones it asked for, ADR 0008) of items it may see, oldest
+    first (the order they run in); plus whether this viewer may start one."""
     account = viewerOnDemand().account["username"]
     items, visible = [], {}
     downloader = existingDownloader()
     if downloader is not None:
         for rec in downloader.list():
+            if account not in rec["accounts"]:
+                continue
             itemId = rec["key"].get("id") or rec["key"]["seriesId"]
             if (rec["portal"], itemId) not in visible:
                 visible[(rec["portal"], itemId)] = onDemandDetail(rec["portal"], itemId) is not None
             if visible[(rec["portal"], itemId)]:
-                items.append(downloadView(rec, account))
+                items.append(downloadView(rec, account, downloader))
     return flask.jsonify({"canDownload": viewerCanDownload(), "items": items})
 
 
@@ -4968,7 +5030,8 @@ def apiOnDemandDownloads():
 @onDemandAuthorise
 def apiOnDemandDownload():
     """Download a Movie, an Episode or a whole Season into the downloads folder. Asking for
-    something already queued or downloaded gives that download; a failed one is tried again."""
+    something already queued or downloaded adds this Account to that download (ADR 0008) and
+    gives it; a failed one is tried again."""
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return onDemandError(400, "bad_request", "Send a JSON object")
@@ -4991,7 +5054,7 @@ def apiOnDemandDownload():
                                          adult=adult)
         if queued:
             logger.info("Account({}) queued a download of {}".format(account["username"], title))
-        started.append(downloadView(rec, account["username"]))
+        started.append(downloadView(rec, account["username"], downloader))
     downloader.start()
     return flask.jsonify({"items": started}), 202
 
@@ -5000,15 +5063,13 @@ def apiOnDemandDownload():
 @feedAuthorise
 @onDemandAuthorise
 def apiOnDemandDownloadCancel(id):
-    """Cancel one of this viewer's own downloads that hasn't finished."""
+    """Take one of this Account's downloads off its list (ADR 0008). One that isn't finished
+    is cancelled once no Account wants it; a finished file stays (the operator deletes those)."""
     account = viewerOnDemand().account["username"]
     downloader = existingDownloader()
-    rec = downloader.get(id) if downloader is not None else None
-    if rec is None or rec["account"] != account:
+    if downloader is None or not downloader.leave(id, account):
         return onDemandError(404, "not_found", "No such download")
-    if rec["status"] == "done":
-        return onDemandError(409, "downloaded", "That's downloaded already; the operator can delete it")
-    downloader.cancel(id)
+    logger.info("Account({}) let go of Download({})".format(account, id))
     return "", 204
 
 

@@ -640,7 +640,12 @@ fun ShowTile(
         Spacer(Modifier.height(8.dp))
         CardText(channel.name, focused, Tokens.Text1, sizes.cardTitle, fontWeight = FontWeight.SemiBold)
         CardText(showTileMeta(nowNext, now), focused, Tokens.Text3, sizes.cardMeta, Modifier.padding(top = 1.dp))
-        PortalTag(portalLabel(channel), Modifier.padding(top = 5.dp))
+        // "Playing on another screen" / "Main is full", where the screen follows the Tuners.
+        val mark = LocalTunerMarks.current?.markFor(channel, current)
+        Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            PortalTag(portalLabel(channel), Modifier.padding(end = 6.dp))
+            if (mark != null) TunerMarkLabel(mark)
+        }
     }
 }
 
@@ -775,7 +780,12 @@ fun PosterCard(
                 ),
         ) {
             TitleArt(item.poster, item.name, Modifier.fillMaxSize())
-            if (item.isSeries) Pill("SERIES", Modifier.align(Alignment.TopStart).padding(7.dp), background = Color(0x99000000))
+            // No HD badge: portals flag nearly every title HD, so it would say nothing.
+            if (item.isSeries) {
+                Row(Modifier.align(Alignment.TopStart).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Pill("SERIES", background = Color(0x99000000))
+                }
+            }
             if (item.progress?.watched == true) {
                 Box(
                     Modifier

@@ -93,6 +93,13 @@ import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.common.rememberAutoHideControls
 import cc.selfhosters.stbproxy.ui.picker.pickerPalette
+import androidx.compose.ui.input.key.nativeKeyCode
+import cc.selfhosters.stbproxy.ui.player.TrackKind
+import cc.selfhosters.stbproxy.ui.player.TrackMenuDialog
+import cc.selfhosters.stbproxy.ui.player.noTrackChoiceText
+import cc.selfhosters.stbproxy.ui.player.rememberPlayerTracks
+import cc.selfhosters.stbproxy.ui.player.trackKindForKeyCode
+import cc.selfhosters.stbproxy.ui.player.tracksButtonLabel
 import cc.selfhosters.stbproxy.ui.player.buildStreamPlayer
 import cc.selfhosters.stbproxy.ui.player.httpFailureOf
 import cc.selfhosters.stbproxy.ui.player.onDemandMediaItem
@@ -166,6 +173,10 @@ fun OnDemandPlayerScreen(start: OnDemandPlayStart, onBack: () -> Unit) {
     }
     val state by controller.state.collectAsStateWithLifecycle()
     val picture = remember { PictureState() }
+    // Audio / Subtitles / Quality, as in the live player.
+    val tracks = rememberPlayerTracks(player, container.viewerPreferences)
+    var trackMenuOpen by remember { mutableStateOf(false) }
+    var trackMenuFocus by remember { mutableStateOf<TrackKind?>(null) }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -253,8 +264,31 @@ fun OnDemandPlayerScreen(start: OnDemandPlayStart, onBack: () -> Unit) {
     var dragging by remember { mutableStateOf(false) }
     val modal = state.endCard != null || state.overlay != null
     val loading = state.starting || picture.buffering
-    // Paused, loading or dragging keep the controls up.
-    val pinned = !picture.playWhenReady || loading || dragging
+    // Paused, loading, dragging or the track menu keep the controls up.
+    val pinned = !picture.playWhenReady || loading || dragging || trackMenuOpen
+    val openTracks = { kind: TrackKind? ->
+        controller.input()
+        val missing = noTrackChoiceText(tracks.menus, kind)
+        if (missing != null) {
+            Toast.makeText(context, missing, Toast.LENGTH_SHORT).show()
+        } else {
+            trackMenuFocus = kind
+            trackMenuOpen = true
+        }
+    }
+    LaunchedEffect(tracks.menus.isEmpty()) { if (tracks.menus.isEmpty()) trackMenuOpen = false }
+    if (trackMenuOpen && tracks.menus.isNotEmpty()) {
+        TrackMenuDialog(
+            menus = tracks.menus,
+            focusKind = trackMenuFocus,
+            onChoose = { choice ->
+                controller.input()
+                tracks.choose(choice)
+                trackMenuOpen = false
+            },
+            onDismiss = { trackMenuOpen = false },
+        )
+    }
     val shown = !modal && (controls.visible || pinned)
     LaunchedEffect(pinned) { if (!pinned) controls.show() }
 
@@ -267,7 +301,8 @@ fun OnDemandPlayerScreen(start: OnDemandPlayStart, onBack: () -> Unit) {
     var barFocused by remember { mutableStateOf(false) }
     var focusBar by remember { mutableStateOf(false) }
     LaunchedEffect(isTv, shown, state.endCard, state.overlay, state.starting) {
-        if (!isTv) return@LaunchedEffect
+        // The track menu is its own window: focus comes back to its button when it closes.
+        if (!isTv || trackMenuOpen) return@LaunchedEffect
         runCatching {
             when {
                 modal -> modalFocus.requestFocus()
@@ -303,6 +338,11 @@ fun OnDemandPlayerScreen(start: OnDemandPlayStart, onBack: () -> Unit) {
         // it hide them again, so Back never left.
         if (event.key == Key.Back || event.key == Key.Escape) return@onPreviewKeyEvent false
         controller.input()
+        val trackKey = trackKindForKeyCode(event.key.nativeKeyCode)
+        if (trackKey != null) {
+            openTracks(trackKey)
+            return@onPreviewKeyEvent true
+        }
         when (event.key) {
             Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.Spacebar -> {
                 controller.togglePause()
@@ -386,6 +426,8 @@ fun OnDemandPlayerScreen(start: OnDemandPlayStart, onBack: () -> Unit) {
                 onCycleAspect()
                 controls.show()
             },
+            tracksLabel = tracksButtonLabel(tracks.menus),
+            onOpenTracks = { openTracks(null) },
             onToggleFullscreen = if (isTv) null else onToggleFullscreen,
             onBack = onBack,
             modifier = modifier,
@@ -441,6 +483,8 @@ private fun PlayerStage(
     onPlayAgain: () -> Unit,
     onResume: () -> Unit,
     onCycleAspect: () -> Unit,
+    tracksLabel: String?,
+    onOpenTracks: () -> Unit,
     onToggleFullscreen: (() -> Unit)?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -470,7 +514,7 @@ private fun PlayerStage(
             Modifier.fillMaxSize()
         }
         if (endCard != null) Box(Modifier.fillMaxSize().background(EndCardBackground))
-        if (endCard == null || !compact) VideoSurface(player = player, aspect = aspect, modifier = surface)
+        if (endCard == null || !compact) VideoSurface(player = player, aspect = aspect, showSubtitles = true, modifier = surface)
 
         if (loading && state.overlay == null && endCard == null) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = Color.White)
@@ -509,6 +553,8 @@ private fun PlayerStage(
                 onTogglePause = onTogglePause,
                 onNext = onNext,
                 onCycleAspect = onCycleAspect,
+                tracksLabel = tracksLabel,
+                onOpenTracks = onOpenTracks,
                 onToggleFullscreen = onToggleFullscreen,
                 onBack = onBack,
             )
@@ -552,6 +598,8 @@ private fun ControlsOverlay(
     onTogglePause: () -> Unit,
     onNext: () -> Unit,
     onCycleAspect: () -> Unit,
+    tracksLabel: String?,
+    onOpenTracks: () -> Unit,
     onToggleFullscreen: (() -> Unit)?,
     onBack: () -> Unit,
 ) {
@@ -625,6 +673,8 @@ private fun ControlsOverlay(
                     color = Color.White,
                     fontSize = 12.sp,
                 )
+                // Portrait: no room for the label; the gear opens the same menu.
+                if (compact && tracksLabel != null) ControlButton("⚙", onOpenTracks)
                 if (compact) onToggleFullscreen?.let { ControlButton("⛶", it) }
             }
             if (!compact) {
@@ -637,6 +687,7 @@ private fun ControlsOverlay(
                     if (state.next != null) ControlButton("⏭ Next Episode", onNext)
                     Spacer(Modifier.weight(1f))
                     ControlButton("Aspect: ${aspect.label}", onCycleAspect)
+                    tracksLabel?.let { ControlButton(it, onOpenTracks) }
                     onToggleFullscreen?.let { ControlButton(if (immersive) "Exit full screen" else "⛶ Full screen", it) }
                 }
             }

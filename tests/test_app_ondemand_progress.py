@@ -234,6 +234,7 @@ class ContinueWatchingTest(SeriesProgressTestCase):
         self.assertEqual(film, {
             "portal": "p1", "portalName": "First", "id": "5", "kind": "movie", "name": "Heat", "year": 2020,
             "rating": 6.5, "added": "2026-10-01 10:00:00", "poster": "/api/ondemand/poster/p1/5",
+            "hd": False, "votes": None, "imdbRating": None, "imdbVotes": None,
             "progress": {"positionSec": 600, "durationSec": 6000, "watched": False, "updatedAt": T0 + 60}})
         self.assertEqual((series["name"], series["kind"], series["upNext"]["episodeId"]), ("Show", "series", "902"))
         self.assertNotIn("progress", series)

@@ -43,6 +43,9 @@ sealed interface LiveRequest {
 sealed interface OnDemandRequest {
     /** Every title, newest first (the server can't keep to Movies or Series). */
     data object RecentlyAdded : OnDemandRequest
+
+    /** One category's titles (a title page's category chip, on TV). */
+    data class Category(val id: String) : OnDemandRequest
 }
 
 /**

@@ -52,6 +52,8 @@
   import { navigate } from "../lib/router";
   import type { Channel, OnDemandItem } from "../lib/types";
   import { scopeKeys, watchUrl, type ZapScope } from "../lib/zapScope";
+  import { allBusyNotice } from "../lib/tunerLogic";
+  import { tuners, watchTuners } from "../lib/tuners";
 
   const controller = new AbortController();
   let continueItems = $state.raw<OnDemandItem[]>([]);
@@ -74,7 +76,10 @@
   onMount(() => {
     void loadLineup();
     void loadEpg();
+    return watchTuners();
   });
+
+  const busyNotice = $derived(allBusyNotice($tuners));
 
   $effect(() => {
     if (!showOnDemand) return;
@@ -158,9 +163,10 @@
   </section>
 
   <div class="rows">
-    {#if $channelsNotice || $lineupError || portalNotice}
+    {#if $channelsNotice || $lineupError || portalNotice || busyNotice}
       <div class="banners">
         <PortalDownNotice />
+        {#if busyNotice}<div class="notice" role="status">{busyNotice}</div>{/if}
         {#if $channelsNotice}
           <div class="notice noticerow">
             <span>{$channelsNotice}</span>

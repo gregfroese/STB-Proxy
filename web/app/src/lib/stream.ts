@@ -10,6 +10,8 @@
 import { attachPlayer, liveTsSupported, type PlayerHandle } from "./mpegts";
 import type { HlsHandle } from "./hls";
 import { shouldQuietRestart, type PlaybackError } from "./playerLogic";
+import { playingLocally } from "./tuners";
+import { NO_TRACKS, type TrackKind, type TrackPrefs, type TrackState } from "./tracks";
 
 export type StreamMode = "ts" | "hls-copy" | "hls-transcode";
 
@@ -17,6 +19,9 @@ const ORDER: Record<StreamMode, number> = { ts: 0, "hls-copy": 1, "hls-transcode
 
 export interface StreamHandle {
   destroy(): void;
+  /** Switch audio, subtitles or quality: only the HLS rungs can (mpegts.js plays the first
+   * audio track and nothing else, so on the TS rung there's never a choice). */
+  selectTrack(kind: TrackKind, id: number): void;
   stats(): { speedKBps: number };
   mode(): StreamMode;
 }
@@ -52,6 +57,10 @@ interface AttachOptions {
   onReconnecting?: () => void;
   /** The browser refused to start it with sound, so it plays muted. */
   onMutedAutoplay?: () => void;
+  /** The stream's audio, subtitle and quality choices (none on the TS rung). */
+  onTracks?: (state: TrackState) => void;
+  /** The remembered languages, for an HLS rung's tracks. */
+  trackPrefs?: () => TrackPrefs;
 }
 
 /**
@@ -88,6 +97,8 @@ export function attachStream(options: AttachOptions): StreamHandle | null {
   let lastRestartAt: number | null = null;
   /** Bumped on every (re)start, so a late hls.js import can't attach to an old one. */
   let attempt = 0;
+  // While it plays, this tab's own stream isn't "Playing on another screen".
+  const stopLocal = playingLocally(`${options.portal}:${options.channelId}`);
 
   const onPlaying = () => {
     played = true;
@@ -129,6 +140,7 @@ export function attachStream(options: AttachOptions): StreamHandle | null {
     stage = "ts";
     played = false;
     resetBaseline();
+    options.onTracks?.(NO_TRACKS);
     ts = attachPlayer({
       url: options.tsUrl,
       media: options.media,
@@ -142,6 +154,7 @@ export function attachStream(options: AttachOptions): StreamHandle | null {
 
   const startHls = (variant: "copy" | "transcode") => {
     teardown();
+    options.onTracks?.(NO_TRACKS);
     stage = variant === "copy" ? "hls-copy" : "hls-transcode";
     played = false;
     resetMedia();
@@ -162,6 +175,8 @@ export function attachStream(options: AttachOptions): StreamHandle | null {
           onError: onHlsError,
           onPlaying,
           onMutedAutoplay: options.onMutedAutoplay,
+          onTracks: options.onTracks,
+          trackPrefs: options.trackPrefs,
         });
         if (hls == null) options.onError({ kind: "unreachable" });
       })
@@ -280,9 +295,13 @@ export function attachStream(options: AttachOptions): StreamHandle | null {
       destroyed = true;
       window.clearInterval(watchdog);
       teardown();
+      stopLocal();
     },
     stats() {
       return ts ? ts.stats() : { speedKBps: 0 };
+    },
+    selectTrack(kind, id) {
+      hls?.selectTrack(kind, id);
     },
     mode() {
       return stage;
