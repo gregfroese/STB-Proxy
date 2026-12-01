@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import LiveCard from "../components/LiveCard.svelte";
   import MultiviewTile from "../components/MultiviewTile.svelte";
   import PortalFilter from "../components/PortalFilter.svelte";
@@ -11,10 +11,12 @@
     assignChannel,
     effectiveAudioSlot,
     removeTile,
+    seedTile,
     swapTiles,
     visibleTiles,
   } from "../lib/multiviewLogic";
-  import { audioSlot, layout, tileErrors, tiles } from "../lib/multiview";
+  import { audioSlot, layout, restoreMultiview, tileErrors, tiles } from "../lib/multiview";
+  import { recentChannels } from "../lib/homeLogic";
   import {
     CHANNEL_FILTERS,
     applyChannelFilter,
@@ -26,9 +28,9 @@
     type ChannelFilter,
   } from "../lib/pickerLogic";
   import { chosenPortal, onlyPortal, portalOptions } from "../lib/portals";
-  import { groupMode, livePortal } from "../lib/prefs";
+  import { groupMode, livePortal, recentChannelKeys } from "../lib/prefs";
   import { zapWithin, type PlaybackError } from "../lib/playerLogic";
-  import { navigate } from "../lib/router";
+  import { navigate, route } from "../lib/router";
   import type { Channel } from "../lib/types";
 
   let pickSlot = $state<number | null>(null);
@@ -89,6 +91,25 @@
 
   const channels = $derived($lineup?.channels ?? []);
 
+  // Once the lineup is in: the Account's last grid comes back, then the channel the
+  // player was showing (?add=portal:channelId) joins it and gets the sound.
+  $effect(() => {
+    if (channels.length === 0) return;
+    restoreMultiview(channels);
+    const add = $route.query.get("add");
+    if (!add) return;
+    const channel = channels.find((item) => channelKey(item) === add);
+    untrack(() => {
+      if (channel) {
+        const seeded = seedTile($tiles, $layout, channel);
+        tiles.set(seeded.tiles);
+        tileErrors.update((map) => ({ ...map, [seeded.slot]: null }));
+        audioSlot.set(seeded.slot);
+      }
+      navigate("/multiview", true); // a reload mustn't add it again
+    });
+  });
+
   // Phone: two tiles, laid out by orientation (landscape 2×1, portrait 1×2).
   // Desktop uses the layout chooser.
   const shown = $derived.by(() => {
@@ -120,18 +141,25 @@
   const pickRail = $derived(
     portalGroupRail(pickMode, $lineup?.blocks ?? [], pickChannels, pickPortal),
   );
+  /** The picker's "Recent" chip (not a group name: no Block can start with a NUL). */
+  const RECENT_PICK = "\u0000recent";
+  const pickRecent = $derived(recentChannels(pickChannels, $recentChannelKeys));
   const pickVisible = $derived.by(() => {
     const base = pickSearching
       ? searchChannels(pickChannels, pickQuery)
-      : channelsInGroup(pickMode, pickChannels, pickBlock ?? "");
+      : pickBlock === RECENT_PICK
+        ? pickRecent
+        : channelsInGroup(pickMode, pickChannels, pickBlock ?? "");
     return applyChannelFilter(base, pickFilter);
   });
 
   $effect(() => {
     if (pickSlot == null) return;
-    if (pickBlock == null || !pickRail.some((entry) => entry.name === pickBlock)) {
-      pickBlock = pickRail[0]?.name ?? null;
-    }
+    const known =
+      pickBlock === RECENT_PICK
+        ? pickRecent.length > 0
+        : pickBlock != null && pickRail.some((entry) => entry.name === pickBlock);
+    if (!known) pickBlock = pickRail[0]?.name ?? null;
   });
 
   function setError(slot: number, error: PlaybackError | null) {
@@ -142,7 +170,7 @@
     pickSlot = slot;
     pickQuery = "";
     pickFilter = "ALL";
-    pickBlock = pickRail[0]?.name ?? null;
+    pickBlock = pickRecent.length > 0 ? RECENT_PICK : (pickRail[0]?.name ?? null);
   }
 
   function choose(channel: Channel) {
@@ -294,6 +322,15 @@
       </div>
       {#if !pickSearching}
         <div class="chipbar mvchips">
+          {#if pickRecent.length > 0}
+            <button
+              class="chip"
+              class:on={pickBlock === RECENT_PICK}
+              onclick={() => (pickBlock = RECENT_PICK)}
+            >
+              <Icon name="history" size={13} /> Recent<span class="n">{pickRecent.length}</span>
+            </button>
+          {/if}
           {#each pickRail as entry (entry.name)}
             <button
               class="chip"

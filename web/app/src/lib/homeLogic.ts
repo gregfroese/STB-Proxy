@@ -84,6 +84,25 @@ export function featuredChannel(
   return null;
 }
 
+/**
+ * The banner for portals whose channel list didn't load (so their channels are missing
+ * from the lineup), or null when every portal answered.
+ */
+export function failedPortalsNotice(names: string[] | null | undefined): string | null {
+  const failed = [...new Set((names ?? []).filter((name) => name.trim() !== ""))];
+  if (failed.length === 0) return null;
+  if (failed.length === 1) {
+    return `${failed[0]} isn't answering, so its channels are missing for now.`;
+  }
+  const list = `${failed.slice(0, -1).join(", ")} and ${failed[failed.length - 1]}`;
+  return `${list} aren't answering, so their channels are missing for now.`;
+}
+
+/** The portals-down banner to show: null once the viewer has closed this very one. */
+export function shownPortalNotice(text: string | null, dismissed: string | null): string | null {
+  return text != null && text !== dismissed ? text : null;
+}
+
 /** The newest-first recent list with `key` moved (or added) to the front, capped at `max`. */
 export function pushRecent(keys: string[], key: string, max = 12): string[] {
   return [key, ...keys.filter((existing) => existing !== key)].slice(0, max);

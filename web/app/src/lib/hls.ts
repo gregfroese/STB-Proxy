@@ -24,6 +24,8 @@ interface AttachOptions {
   muted: boolean;
   onError: (error: PlaybackError) => void;
   onPlaying?: () => void;
+  /** The browser refused to start it with sound, so it plays muted. */
+  onMutedAutoplay?: () => void;
 }
 
 function loadPolicy(retries: number) {
@@ -141,10 +143,7 @@ export function attachHls(options: AttachOptions): HlsHandle | null {
     fragLoadPolicy: loadPolicy(2),
   });
 
-  const playMedia = () => {
-    const play = options.media.play() as unknown as Promise<void> | undefined;
-    if (play && typeof play.catch === "function") play.catch(() => undefined);
-  };
+  const playMedia = () => playWithFallback(options.media, options.onMutedAutoplay);
 
   hls.on(Hls.Events.ERROR, (_event, data) => {
     if (!data.fatal) return;

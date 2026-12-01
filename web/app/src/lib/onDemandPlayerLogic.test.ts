@@ -70,6 +70,13 @@ describe("playerKey on the web (keyboard)", () => {
     expect(playerKey(press("Escape"), desktop)).toEqual({ type: "escape" });
   });
 
+  it("turns the volume up and down with + and −", () => {
+    expect(playerKey(press("+"), desktop)).toEqual({ type: "volume", by: 0.1 });
+    expect(playerKey(press("="), desktop)).toEqual({ type: "volume", by: 0.1 });
+    expect(playerKey(press("-"), desktop)).toEqual({ type: "volume", by: -0.1 });
+    expect(playerKey(press("+"), tvHidden)).toBeNull();
+  });
+
   it("leaves other keys alone", () => {
     expect(playerKey(press("x"), desktop)).toBeNull();
     expect(playerKey(press("ArrowUp"), desktop)).toBeNull();

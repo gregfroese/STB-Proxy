@@ -235,3 +235,42 @@ export function liveShelves(mode: GroupMode, rail: BlockEntry[], channels: Chann
     ? [{ key: FAVOURITES_GROUP, title: "Favourites", channels: favourites }, ...groups]
     : groups;
 }
+
+/** Where Live TV is: the open group (or FAVOURITES_GROUP, or null for "All"), the search
+ * and the filter chip. Kept in the address so Back from the player returns to it. */
+export interface LiveView {
+  group: string | null;
+  query: string;
+  filter: ChannelFilter;
+}
+
+const FILTER_PARAMS: Record<ChannelFilter, string | null> = {
+  ALL: null,
+  FAVOURITES: "favourites",
+  BLOCK_FAVOURITES: "blockfaves",
+};
+
+/** The Live TV address for a view: `/live?group=News&show=favourites&q=bbc`. */
+export function livePath(view: LiveView): string {
+  const params = new URLSearchParams();
+  if (view.group === FAVOURITES_GROUP) params.set("filter", "favourites");
+  else if (view.group != null) params.set("group", view.group);
+  if (view.query.trim() !== "") params.set("q", view.query);
+  const show = FILTER_PARAMS[view.filter];
+  if (show) params.set("show", show);
+  const text = params.toString();
+  return text ? `/live?${text}` : "/live";
+}
+
+/** The view a Live TV address names (unknown values fall back to the defaults). */
+export function liveViewFromQuery(query: URLSearchParams): LiveView {
+  const show = query.get("show");
+  const filter =
+    (Object.keys(FILTER_PARAMS) as ChannelFilter[]).find((key) => FILTER_PARAMS[key] === show) ??
+    "ALL";
+  return {
+    group: query.get("filter") === "favourites" ? FAVOURITES_GROUP : query.get("group"),
+    query: query.get("q") ?? "",
+    filter,
+  };
+}

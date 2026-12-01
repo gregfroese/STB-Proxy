@@ -15,10 +15,17 @@
     onDemandOff,
     playHandoff,
     probeSession,
+    pushedPlay,
     reportProgress,
     startSession,
   } from "../lib/onDemand";
-  import { episodeRow, playErrorText, watchFromQuery, watchPath } from "../lib/onDemandDetailLogic";
+  import {
+    episodeRow,
+    playErrorText,
+    sameStart,
+    watchFromQuery,
+    watchPath,
+  } from "../lib/onDemandDetailLogic";
   import { formatTime, isOnDemandOff, titlePath } from "../lib/onDemandLogic";
   import {
     ASPECT_LABELS,
@@ -45,7 +52,9 @@
     type PlayerKeyAction,
     type PlayerOverlay,
   } from "../lib/onDemandPlayerLogic";
-  import { readAspect, saveAspect } from "../lib/prefs";
+  import { readAspect, saveAspect, sound } from "../lib/prefs";
+  import { clampVolume, stepVolume, toggleMute as toggledSound } from "../lib/soundLogic";
+  import VolumeControl from "../components/VolumeControl.svelte";
   import { navigate, route } from "../lib/router";
   import type {
     OnDemandDetail,
@@ -65,8 +74,12 @@
     offered && initial && JSON.stringify(offered.start) === JSON.stringify(initial)
       ? offered
       : null;
-  // Pushed from the title page, so Back returns there with history.back().
-  const fromTitle = handoff != null;
+  const pushedStart = get(pushedPlay);
+  pushedPlay.set(null);
+  // Pushed from the title page (or a Continue watching card), so Back returns there with
+  // history.back().
+  const fromTitle =
+    handoff != null || (pushedStart != null && initial != null && sameStart(pushedStart, initial));
 
   let videoEl: HTMLVideoElement | undefined = $state();
   let barEl: HTMLDivElement | undefined = $state();
@@ -99,7 +112,26 @@
   let videoDuration = $state(0);
   let sessionDuration = $state<number | null>(null);
   const duration = $derived(sessionDuration ?? videoDuration);
-  let muted = $state(false);
+  // The browser wouldn't start it with sound: muted until the viewer unmutes. The
+  // remembered sound ($sound) stays as the viewer left it.
+  let autoMuted = $state(false);
+  const muted = $derived($sound.muted || autoMuted);
+
+  function toggleMute() {
+    if (autoMuted) {
+      autoMuted = false;
+      sound.update((value) => toggledSound({ ...value, muted: true }));
+      return;
+    }
+    sound.update(toggledSound);
+  }
+
+  function setVolume(volume: number, by?: number) {
+    if (by != null ? by > 0 : volume > 0) autoMuted = false;
+    sound.update((value) =>
+      by != null ? stepVolume(value, by) : { muted: volume === 0, volume: clampVolume(volume) },
+    );
+  }
   let aspect = $state<AspectMode>("auto");
 
   let overlay = $state<PlayerOverlay | null>(null);
@@ -229,12 +261,13 @@
     opening = true;
     userPaused = false;
     media.muted = muted;
+    media.volume = $sound.volume;
     handle = attachOnDemand({
       url: fresh.url,
       media,
       startSec,
       onFatal: () => void failed(fresh),
-      onMutedAutoplay: () => (muted = true),
+      onMutedAutoplay: () => (autoMuted = true),
     });
   }
 
@@ -443,7 +476,10 @@
         fullscreen?.toggle();
         break;
       case "mute":
-        muted = !muted;
+        toggleMute();
+        break;
+      case "volume":
+        setVolume($sound.volume + action.by, action.by);
         break;
       case "next":
         if (next) handover("manual");
@@ -607,7 +643,9 @@
   });
 
   $effect(() => {
-    if (videoEl) videoEl.muted = muted;
+    if (!videoEl) return;
+    videoEl.muted = muted;
+    videoEl.volume = $sound.volume;
   });
 
   $effect(() => {
@@ -644,7 +682,6 @@
       onpause={onPause}
       onplay={() => (paused = false)}
       onended={onEnded}
-      onvolumechange={() => (muted = videoEl?.muted ?? muted)}
     ></video>
 
     {#if initial}
@@ -711,13 +748,13 @@
             {/if}
             <span class="spacer"></span>
             {#if !tv}
-              <button
-                class="odp-btn"
-                title={muted ? "Unmute" : "Mute"}
-                onclick={() => (muted = !muted)}
-              >
-                {muted ? "🔇" : "🔊"}
-              </button>
+              <VolumeControl
+                {muted}
+                volume={$sound.volume}
+                ontoggle={toggleMute}
+                onvolume={setVolume}
+                size={22}
+              />
             {/if}
             <button class="odp-btn" onclick={cycleAspect}>Aspect: {ASPECT_LABELS[aspect]}</button>
             <button

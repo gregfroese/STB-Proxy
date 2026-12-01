@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  failedPortalsNotice,
+  shownPortalNotice,
   featuredChannel,
   liveInfo,
   minutesLeftLabel,
@@ -121,5 +123,33 @@ describe("recent channels", () => {
       "2",
       "1",
     ]);
+  });
+});
+
+describe("failedPortalsNotice", () => {
+  it("is null when every portal answered", () => {
+    expect(failedPortalsNotice([])).toBeNull();
+    expect(failedPortalsNotice(undefined)).toBeNull();
+    expect(failedPortalsNotice(["  "])).toBeNull();
+  });
+
+  it("names one portal", () => {
+    expect(failedPortalsNotice(["Alpha"])).toBe(
+      "Alpha isn't answering, so its channels are missing for now.",
+    );
+  });
+
+  it("lists several, once each", () => {
+    expect(failedPortalsNotice(["Alpha", "Beta", "Alpha", "Gamma"])).toBe(
+      "Alpha, Beta and Gamma aren't answering, so their channels are missing for now.",
+    );
+  });
+
+  it("stays hidden once closed, until the list changes", () => {
+    const text = failedPortalsNotice(["Alpha"]);
+    expect(shownPortalNotice(text, null)).toBe(text);
+    expect(shownPortalNotice(text, text)).toBeNull();
+    expect(shownPortalNotice(failedPortalsNotice(["Alpha", "Beta"]), text)).not.toBeNull();
+    expect(shownPortalNotice(null, text)).toBeNull();
   });
 });

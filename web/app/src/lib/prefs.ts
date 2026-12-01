@@ -4,6 +4,7 @@
 import { writable } from "svelte/store";
 import { ASPECTS, type AspectMode } from "./onDemandPlayerLogic";
 import type { GroupMode } from "./pickerLogic";
+import { DEFAULT_SOUND, parseSound, type Sound } from "./soundLogic";
 
 const GROUP_MODE_KEY = "stbproxy.groupMode";
 
@@ -111,6 +112,28 @@ function persistRecent(keys: string[]): void {
 }
 
 recentChannelKeys.subscribe(persistRecent);
+
+const SOUND_KEY = "stbproxy.sound";
+
+function readSound(): Sound {
+  try {
+    const raw = localStorage.getItem(SOUND_KEY);
+    return raw ? parseSound(JSON.parse(raw)) : DEFAULT_SOUND;
+  } catch {
+    return DEFAULT_SOUND;
+  }
+}
+
+/** The players' mute and volume on this device (both players share it). */
+export const sound = writable<Sound>(readSound());
+
+sound.subscribe((value) => {
+  try {
+    localStorage.setItem(SOUND_KEY, JSON.stringify(value));
+  } catch {
+    /* private mode / storage disabled: keep the in-memory value */
+  }
+});
 
 const LIVE_PORTAL_KEY = "stbproxy.livePortal";
 const ON_DEMAND_PORTAL_KEY = "stbproxy.onDemandPortal";

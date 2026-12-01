@@ -24,6 +24,8 @@ interface AttachOptions {
   muted: boolean;
   onError: (error: PlaybackError) => void;
   onPlaying?: () => void;
+  /** The browser refused to start it with sound: it was muted and started again. */
+  onMutedAutoplay?: () => void;
 }
 
 const PLAYER_CONFIG = {
@@ -88,7 +90,17 @@ export function attachPlayer(options: AttachOptions): PlayerHandle | null {
     options.media.muted = options.muted;
     player.load();
     const play = player.play() as unknown as Promise<void> | undefined;
-    if (play && typeof play.catch === "function") play.catch(() => undefined);
+    if (play && typeof play.catch === "function") {
+      play.catch((error: unknown) => {
+        // No sound allowed until the viewer interacts: play muted rather than not at all.
+        const refused = error instanceof DOMException && error.name === "NotAllowedError";
+        if (!refused || options.media.muted || destroyed) return;
+        options.media.muted = true;
+        options.onMutedAutoplay?.();
+        const retry = player?.play() as unknown as Promise<void> | undefined;
+        if (retry && typeof retry.catch === "function") retry.catch(() => undefined);
+      });
+    }
   };
 
   try {

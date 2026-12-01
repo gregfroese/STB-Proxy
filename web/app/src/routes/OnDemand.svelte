@@ -20,6 +20,7 @@
     loadContinue,
     loadDetail,
     loadItems,
+    playFrom,
     removeFromContinue,
   } from "../lib/onDemand";
   import {
@@ -469,7 +470,12 @@
           {#if shelf.kind === "continue"}
             <Shelf title={shelf.title}>
               {#each shownContinue as item (`${item.portal}:${item.id}`)}
-                <ContinueCard {item} onpick={pick} onremove={removeContinue} />
+                <ContinueCard
+                  {item}
+                  onpick={pick}
+                  onplay={(start) => playFrom(start)}
+                  onremove={removeContinue}
+                />
               {/each}
             </Shelf>
           {:else if shelf.kind === "recent"}

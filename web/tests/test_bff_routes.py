@@ -597,6 +597,21 @@ def test_spa_page_is_revalidated_so_a_deploy_reaches_tv_browsers(client, tmp_pat
         assert response.headers["cache-control"] == "no-cache"
 
 
+def test_immutable_static_files_mount_sets_the_header(tmp_path):
+    from starlette.applications import Starlette
+    from starlette.routing import Mount
+    from starlette.testclient import TestClient as StarletteClient
+
+    from bff.main import _ImmutableAssets
+
+    (tmp_path / "app-1.css").write_text("body{}")
+    app = Starlette(routes=[Mount("/assets", _ImmutableAssets(directory=str(tmp_path)))])
+    response = StarletteClient(app).get("/assets/app-1.css")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert StarletteClient(app).get("/assets/missing.css").status_code == 404
+
+
 def _login(client) -> str:
     return client.post("/api/login", json={"username": "katie", "password": "pw"}).json()["csrf"]
 

@@ -16,7 +16,9 @@ import {
   groupRail,
   launchBlockFor,
   launchGroupFor,
+  livePath,
   liveShelves,
+  liveViewFromQuery,
   portalGroupRail,
   searchChannels,
 } from "./pickerLogic";
@@ -229,5 +231,31 @@ describe("liveShelves", () => {
   it("drops groups with nothing in them (another portal's Block)", () => {
     const shelves = liveShelves("blocks", rail, [news]);
     expect(shelves.map((shelf) => shelf.title)).toEqual(["News"]);
+  });
+});
+
+describe("Live TV address", () => {
+  const read = (path: string) => liveViewFromQuery(new URL(path, "http://x").searchParams);
+
+  it("is plain /live for the default view", () => {
+    expect(livePath({ group: null, query: "", filter: "ALL" })).toBe("/live");
+    expect(livePath({ group: null, query: "   ", filter: "ALL" })).toBe("/live");
+  });
+
+  it("round-trips a group, a search and a filter", () => {
+    const view = { group: "News & Sport", query: "bbc 1", filter: "BLOCK_FAVOURITES" as const };
+    expect(read(livePath(view))).toEqual(view);
+  });
+
+  it("keeps the Favourites chip as filter=favourites (Home's link)", () => {
+    expect(livePath({ group: FAVOURITES_GROUP, query: "", filter: "ALL" })).toBe(
+      "/live?filter=favourites",
+    );
+    expect(read("/live?filter=favourites").group).toBe(FAVOURITES_GROUP);
+  });
+
+  it("falls back to the defaults for unknown values", () => {
+    expect(read("/live?show=nope&search=1")).toEqual({ group: null, query: "", filter: "ALL" });
+    expect(read("/live?show=favourites").filter).toBe("FAVOURITES");
   });
 });
