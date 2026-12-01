@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { marqueeTiming } from "./marquee";
+import { marqueeDelay, marqueeTiming } from "./marquee";
+
+describe("marqueeDelay", () => {
+  it("staggers neighbouring cards and repeats every four", () => {
+    expect([0, 1, 2, 3, 4, 5].map(marqueeDelay)).toEqual([0, 0.6, 1.2, 1.8, 0, 0.6]);
+  });
+
+  it("starts at once without a usable place", () => {
+    expect(marqueeDelay(-1)).toBe(0);
+    expect(marqueeDelay(Number.NaN)).toBe(0);
+  });
+});
 
 describe("marqueeTiming", () => {
   it("leaves titles that fit alone", () => {

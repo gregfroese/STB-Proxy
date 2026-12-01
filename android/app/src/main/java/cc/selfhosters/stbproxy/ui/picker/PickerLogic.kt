@@ -148,17 +148,6 @@ fun channelsInGroup(mode: GroupMode, channels: List<Channel>, group: String): Li
     }
 }
 
-/** Per-group match counts for the search rail, keyed by rail entry name. */
-fun groupMatchCounts(
-    mode: GroupMode,
-    channels: List<Channel>,
-    groupNames: List<String>,
-    query: String,
-): Map<String, Int> {
-    val matched = searchChannels(channels, query)
-    return groupNames.associateWith { group -> channelsInGroup(mode, matched, group).size }
-}
-
 /**
  * The `+N` badge: how many other groups the channel belongs to. Always 0 in
  * genre mode — a channel has exactly one genre.
@@ -261,53 +250,6 @@ data class LiveChannelView(
 )
 
 /**
- * Works out a [LiveChannelView] from the lineup and the viewer's choices: the Blocks /
- * Genres preference, the saved portal (see [effectivePortal]), the selected chip, the
- * search text, the favourites [filter] and (for [ChannelFilter.RECENT]) the [recentKeys].
- */
-fun liveChannelView(
-    groupMode: GroupMode,
-    blocks: List<String>,
-    lineup: List<Channel>,
-    portalPref: String?,
-    activeGroup: String?,
-    query: String,
-    filter: ChannelFilter,
-    recentKeys: List<String> = emptyList(),
-): LiveChannelView {
-    val mode = effectiveGroupMode(groupMode, blocks)
-    val portals = lineupPortals(lineup)
-    val portal = effectivePortal(portalPref, portals)
-    val channels = channelsOfPortal(lineup, portal)
-    val rail = portalGroupRail(mode, blocks, lineup, portal)
-    val active = activeGroupIn(rail, activeGroup)
-    val searching = query.isNotBlank()
-    val showingRecent = filter == ChannelFilter.RECENT
-    val showAll = active == ALL_GROUPS && !searching && !showingRecent
-    val grid = when {
-        // Newest first, whatever group is selected; search narrows them.
-        showingRecent -> recentChannels(recentKeys, channels).let { if (searching) searchChannels(it, query) else it }
-        searching -> sortChannels(applyChannelFilter(searchChannels(channels, query), filter))
-        showAll -> emptyList()
-        else -> sortChannels(applyChannelFilter(channelsInGroup(mode, channels, active), filter))
-    }
-    return LiveChannelView(
-        mode = mode,
-        portals = portals,
-        portal = portal,
-        channels = channels,
-        rail = rail,
-        activeGroup = active,
-        searching = searching,
-        showingRecent = showingRecent,
-        showAll = showAll,
-        shelves = if (showAll) liveShelves(mode, rail, channels, filter, recentChannels(recentKeys, channels)) else emptyList(),
-        grid = grid,
-        groupCounts = if (searching) groupMatchCounts(mode, channels, rail.map { it.name }, query) else emptyMap(),
-    )
-}
-
-/**
  * Where TV focus lands in a [view]: the card of the channel with [key] (`portal/channelId`)
  * when it is shown, else the first card. [shelf] is the row in the All view (0 in a grid);
  * [found] says whether [key]'s card is there.
@@ -365,6 +307,15 @@ fun timeLeftLabel(stop: Instant?, now: Instant): String? {
 /** The big line on a show tile: the programme on now, else the channel's name. */
 fun showTileHeadline(channel: Channel, nowNext: NowNext?): String =
     nowNext?.now?.title?.takeIf { it.isNotBlank() } ?: channel.name
+
+/**
+ * The line under a logo card's title: the channel's name and the time left ("News 1 ·
+ * 23 min left"); without guide data the title is the name already, so "No guide data".
+ */
+fun logoCardMeta(channel: Channel, nowNext: NowNext?, now: Instant): String {
+    val programme = nowNext?.now?.takeIf { it.title.isNotBlank() } ?: return NO_GUIDE_DATA
+    return listOfNotNull(channel.name, timeLeftLabel(programme.stop, now)).joinToString(" · ")
+}
 
 /** The line under a show tile's channel name: "1h 50m left · Next <title>", or "No guide data". */
 fun showTileMeta(nowNext: NowNext?, now: Instant): String {
@@ -435,6 +386,32 @@ fun liveTabView(
         groupCounts = rail.associate { entry ->
             entry.name to applyChannelFilter(channelsInGroup(mode, channels, entry.name), show).size
         },
+    )
+}
+
+/**
+ * Multiview's channel picker: Live TV's tabs ([liveTabView]) with a search on top. A
+ * [query] searches every channel of the portal (whatever tab is chosen), in channel order.
+ */
+fun pickerTabView(
+    groupMode: GroupMode,
+    blocks: List<String>,
+    lineup: List<Channel>,
+    portalPref: String?,
+    tab: String?,
+    blockFavouritesOnly: Boolean,
+    query: String,
+    recentKeys: List<String> = emptyList(),
+): LiveChannelView {
+    val view = liveTabView(groupMode, blocks, lineup, portalPref, tab, blockFavouritesOnly, recentKeys)
+    if (query.isBlank()) return view
+    val show = if (blockFavouritesOnly) ChannelFilter.BLOCK_FAVOURITES else ChannelFilter.ALL
+    return view.copy(
+        searching = true,
+        showingRecent = false,
+        showAll = false,
+        shelves = emptyList(),
+        grid = sortChannels(applyChannelFilter(searchChannels(view.channels, query), show)),
     )
 }
 

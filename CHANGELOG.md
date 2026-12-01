@@ -2,6 +2,15 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.37.0] - 2026-12-01
+
+### Live TV with channel logos (Android 1.25.0 and the web viewer)
+
+- **Live TV and the Multiview channel picker show channels as square cards with the channel's logo large**, sized like On Demand's posters (three across on a phone). On the card: the channel number, a ★ for favourites and how far the programme has got. Under it: what's on now, its episode with a NEW mark, the channel with the time left, and its portal.
+- **Titles too long for the card scroll by**: on their own on phones and tablets, while the card is focused on a TV, and on hover on a computer. Titles that fit stay still, and nothing scrolls when your device is set to reduce motion (Android: "Remove animations").
+- **Dark logos on a see-through background get a light plate** so they stay readable; other logos sit on a dark plate tinted for the channel. A channel without a logo shows its initials. On the web this works for portals that allow it; other dark logos get a faint light outline.
+- **The Android Multiview picker looks like Live TV**: the same tabs (All, ★ Favourites, Recent, each Block or Genre, More) and Filter, plus its own search field. The Tile's current channel is outlined, and on a TV focus starts on it.
+
 ## [1.36.0] - 2026-12-01
 
 ### Browsing that feels like a streaming app (Android, 1.24.0)

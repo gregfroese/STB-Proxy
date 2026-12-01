@@ -1,21 +1,14 @@
 <script lang="ts">
+  import { channelHue, channelInitials } from "../lib/logoPlate";
+
   let {
     name,
     logo = null,
     size = 56,
   }: { name: string; logo?: string | null; size?: number } = $props();
 
-  const initials = $derived(
-    name
-      .replace(/[^A-Za-z0-9 ]/g, "")
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((word) => word[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || "?",
-  );
-  const hue = $derived([...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360);
+  const initials = $derived(channelInitials(name));
+  const hue = $derived(channelHue(name));
 </script>
 
 {#if logo}

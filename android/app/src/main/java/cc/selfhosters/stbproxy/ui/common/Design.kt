@@ -208,50 +208,6 @@ fun PortalTag(name: String, modifier: Modifier = Modifier, onArt: Boolean = fals
     }
 }
 
-/**
- * The portal filter: "All portals" and a chip per portal, the [selected] one white.
- * Shown only when there are two or more portals. [wrap] lays the chips out over
- * several lines (a narrow pane) instead of one scrolling row.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun PortalFilterChips(
-    portals: List<PortalOption>,
-    selected: String?,
-    onSelect: (String?) -> Unit,
-    modifier: Modifier = Modifier,
-    wrap: Boolean = false,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-) {
-    if (!showPortalFilter(portals)) return
-    val chips: @Composable () -> Unit = { PortalChips(portals, selected, onSelect) }
-    if (wrap) {
-        FlowRow(
-            modifier = modifier.fillMaxWidth().padding(contentPadding),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) { chips() }
-    } else {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(contentPadding),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { chips() }
-    }
-}
-
-/** The portal filter's chips alone, for a row that already holds other chips. */
-@Composable
-fun PortalChips(portals: List<PortalOption>, selected: String?, onSelect: (String?) -> Unit) {
-    AppChip(label = ALL_PORTALS_LABEL, selected = selected == null, onClick = { onSelect(null) })
-    portals.forEach { portal ->
-        AppChip(label = portal.name, selected = portal.id == selected, onClick = { onSelect(portal.id) })
-    }
-}
-
 /** A thin rounded progress bar. */
 @Composable
 fun ProgressBar(

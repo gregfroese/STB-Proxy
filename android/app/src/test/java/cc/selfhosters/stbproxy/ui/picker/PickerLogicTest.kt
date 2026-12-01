@@ -135,16 +135,7 @@ class PickerLogicTest {
         assertEquals(listOf("Community TV"), channelsInGroup(GroupMode.GENRES, genreChannels, OTHER_BLOCK).map { it.name })
     }
 
-    @Test
-    fun `genre match counts are per-genre and the plus-N badge is zero`() {
-        val counts = groupMatchCounts(GroupMode.GENRES, genreChannels, listOf("News", "Sports", OTHER_BLOCK), "sky")
-        assertEquals(1, counts["News"])
-        assertEquals(0, counts["Sports"])
-        assertEquals(0, extraGroupCount(GroupMode.GENRES, gSports, "Sports", searching = false))
-        assertEquals(1, extraGroupCount(GroupMode.BLOCKS, multi, "Sports", searching = false))
-    }
-
-    @Test
+        @Test
     fun `launch group is the channel's genre in genre mode`() {
         assertEquals("Sports", launchGroupFor(GroupMode.GENRES, gSports, "News"))
         assertEquals(OTHER_BLOCK, launchGroupFor(GroupMode.GENRES, gNone, null))

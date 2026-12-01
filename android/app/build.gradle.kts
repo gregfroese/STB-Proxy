@@ -22,8 +22,8 @@ android {
         applicationId = "cc.selfhosters.stbproxy"
         minSdk = 26
         targetSdk = 36
-        versionCode = 34
-        versionName = "1.24.0"
+        versionCode = 35
+        versionName = "1.25.0"
 
         vectorDrawables {
             useSupportLibrary = true
