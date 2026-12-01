@@ -108,6 +108,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import cc.selfhosters.stbproxy.ui.common.PipGlyph
+import cc.selfhosters.stbproxy.ui.common.PipPicture
+import cc.selfhosters.stbproxy.ui.common.pictureInPictureOffer
+import cc.selfhosters.stbproxy.ui.common.rememberIsInPipMode
 
 /**
  * The split player screen (spec 2.6): video plus a persistent now/next sidebar.
@@ -212,7 +220,9 @@ fun PlayerScreen(
     }
 
     // In the background the stream stops, so its tuner is free for another device at
-    // once; coming back starts the channel again.
+    // once; coming back starts the channel again. Picture-in-picture is the exception:
+    // the activity is only paused there, so the stream plays on, and closing the PiP
+    // window stops the activity, which lands here like any other leave.
     var stoppedInBackground by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         if (player.playbackState != Player.STATE_IDLE) {
@@ -279,6 +289,27 @@ fun PlayerScreen(
     val channelKey = state.channel?.let { "${it.portal}/${it.channelId}" }
     val aspect = channelKey?.let { aspectModes[it] } ?: AspectMode.AUTO
     val onCycleAspect = { channelKey?.let { container.viewerPreferences.setAspectMode(it, aspect.next()) }; Unit }
+
+    // Picture-in-picture (phone): leaving the app while the channel plays, or the PiP
+    // button, shrinks it to a small window showing only the picture.
+    val inPip = rememberIsInPipMode()
+    var videoBounds by remember { mutableStateOf<Rect?>(null) }
+    val onVideoBounds = { bounds: Rect -> videoBounds = bounds }
+    val enterPip = pictureInPictureOffer(
+        player = player,
+        aspect = aspect,
+        videoBounds = videoBounds,
+        allowed = state.streamUrl != null && state.playbackError == null && !state.waitingForTuner,
+    )
+    LaunchedEffect(inPip) {
+        if (inPip) trackMenuOpen = false else controls.show()
+    }
+
+    // Media keys and the PiP window's controls see the channel and what's on; live has
+    // no pause, so they get none.
+    val nowTitle = state.channel?.let { state.nowNext.resolvedFor(it.epgId, state.now)?.now?.title }
+    val sessionInfo = state.channel?.let { liveSessionInfo(it.name, it.number, nowTitle, it.logo) }
+    PlayerMediaSessionEffect(player, sessionInfo, transport = null)
     val zapTargetName = { delta: Int -> state.channel?.let { zapWithin(state.zapList, it, delta)?.name } }
     val recentFocus = remember { FocusRequester() }
     val recent = RecentStripActions(
@@ -396,7 +427,10 @@ fun PlayerScreen(
         }
         .pointerInput(Unit) { detectTapGestures { controls.show() } }
 
-    if (isTv) {
+    if (inPip) {
+        // Only the picture: no controls, strips, guide or messages in the small window.
+        PipPicture(player = player, aspect = aspect, showVideo = state.streamUrl != null)
+    } else if (isTv) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -467,6 +501,8 @@ fun PlayerScreen(
                 onCycleAspect = onCycleAspect,
                 tracksLabel = tracksLabel,
                 onOpenTracks = { openTracks(null) },
+                onEnterPip = enterPip,
+                onVideoBounds = onVideoBounds,
                 recent = recent.takeUnless { guideVisible },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -501,6 +537,8 @@ fun PlayerScreen(
             onCycleAspect = onCycleAspect,
             tracksLabel = tracksLabel,
             onOpenTracks = { openTracks(null) },
+            onEnterPip = enterPip,
+            onVideoBounds = onVideoBounds,
             recent = recent,
             modifier = interactions,
         )
@@ -529,6 +567,8 @@ private fun PhonePlayerLayout(
     onCycleAspect: () -> Unit,
     tracksLabel: String?,
     onOpenTracks: () -> Unit,
+    onEnterPip: (() -> Unit)?,
+    onVideoBounds: (Rect) -> Unit,
     recent: RecentStripActions,
     modifier: Modifier = Modifier,
 ) {
@@ -571,6 +611,8 @@ private fun PhonePlayerLayout(
             onCycleAspect = onCycleAspect,
             tracksLabel = tracksLabel,
             onOpenTracks = onOpenTracks,
+            onEnterPip = onEnterPip,
+            onVideoBounds = onVideoBounds,
             recent = recent,
             compact = true,
             // Edge-to-edge: keep the picture and its buttons clear of the status bar
@@ -610,6 +652,9 @@ private fun VideoPane(
     /** The Audio / Subtitles / Quality button's text; null hides it (nothing to choose). */
     tracksLabel: String? = null,
     onOpenTracks: () -> Unit = {},
+    /** The PiP button; null hides it (TV, or a phone without PiP). */
+    onEnterPip: (() -> Unit)? = null,
+    onVideoBounds: ((Rect) -> Unit)? = null,
     recent: RecentStripActions? = null,
     compact: Boolean = false,
     modifier: Modifier = Modifier,
@@ -626,7 +671,13 @@ private fun VideoPane(
     val swipe = rememberZapSwipe(onZap, zapTargetName)
     Box(modifier = modifier.then(swipe.modifier).background(Color.Black)) {
         if (state.streamUrl != null) {
-            VideoSurface(player = player, aspect = aspect, showSubtitles = true, modifier = Modifier.fillMaxSize())
+            VideoSurface(
+                player = player,
+                aspect = aspect,
+                showSubtitles = true,
+                onVideoBounds = onVideoBounds,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         if (lineupBlocksPicture(state)) {
@@ -702,8 +753,15 @@ private fun VideoPane(
                 // A portrait phone has little room in this row: the gear opens the same menu.
                 tracksLabel?.let { OverlayButton(if (compact) "⚙" else it, onOpenTracks) }
                 onToggleGuide?.let { OverlayButton(if (guideVisible) "Hide channels" else "Channels", it) }
+                // Picture-in-picture (phone): just its glyph, as the row is already full.
+                onEnterPip?.let { enter ->
+                    OverlayButton("", enter, contentDescription = "Picture-in-picture") {
+                        PipGlyph(size = 16.dp)
+                    }
+                }
                 onToggleFullscreen?.let {
-                    OverlayButton(if (immersive) "Exit full" else "Full screen", it)
+                    // Portrait: ⛶ alone, as in the On Demand player, so the PiP button fits.
+                    OverlayButton(if (immersive) "Exit full" else if (compact && onEnterPip != null) "⛶" else "Full screen", it)
                 }
             }
         }
@@ -832,8 +890,12 @@ private fun OverlayButton(
     onClick: () -> Unit,
     focusRequester: FocusRequester? = null,
     left: FocusRequester? = null,
+    /** For a button that is only a glyph. */
+    contentDescription: String? = null,
+    /** A glyph before [text]. */
+    leading: (@Composable () -> Unit)? = null,
 ) {
-    Box(
+    Row(
         modifier = Modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .then(if (left != null) Modifier.focusProperties { this.left = left } else Modifier)
@@ -842,9 +904,17 @@ private fun OverlayButton(
             .background(Color.Black.copy(alpha = 0.45f))
             .border(1.dp, Tokens.Line2, CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)
+            .padding(horizontal = if (text.isEmpty()) 12.dp else 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(text = text, color = Tokens.Text1, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        // As tall as a label's line (the body style's), so a glyph-only button matches its neighbours.
+        val line = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.takeIf { it.isSp }?.toDp() ?: 24.dp }
+        leading?.let { Box(Modifier.height(line), contentAlignment = Alignment.Center) { it() } }
+        if (text.isNotEmpty()) {
+            Text(text = text, color = Tokens.Text1, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        }
     }
 }
 

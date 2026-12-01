@@ -7,9 +7,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
@@ -40,6 +43,8 @@ fun VideoSurface(
     aspect: AspectMode = AspectMode.AUTO,
     /** Draw the stream's subtitles and captions over the picture (the players; not Multiview). */
     showSubtitles: Boolean = false,
+    /** Where the picture itself lands in the window (picture-in-picture's animation). */
+    onVideoBounds: ((Rect) -> Unit)? = null,
 ) {
     val presentation = rememberPresentationState(player)
     val shape = when (aspect) {
@@ -57,6 +62,8 @@ fun VideoSurface(
         val fit = Modifier.resizeWithContentScale(
             contentScale = if (aspect == AspectMode.ZOOM) ContentScale.Crop else ContentScale.Fit,
             sourceSizeDp = shape,
+        ).then(
+            if (onVideoBounds != null) Modifier.onGloballyPositioned { onVideoBounds(it.boundsInWindow()) } else Modifier,
         )
         val surfaceType = if (useTextureView) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW
         if (showSubtitles) {

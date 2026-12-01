@@ -72,6 +72,8 @@ data class OnDemandPlayerState(
     val facts: String? = null,
     /** The portal the title comes from (its name), once looked up. */
     val portalName: String? = null,
+    /** The title's (or its Series') server-relative poster, once looked up: the media session's artwork. */
+    val poster: String? = null,
     val description: String? = null,
     /** A one-off message (the idle restart's 503); [OnDemandPlayerController.toastShown] clears it. */
     val toast: String? = null,
@@ -386,6 +388,7 @@ class OnDemandPlayerController(
                                 .joinToString(" · ").ifEmpty { null },
                             description = detail.description,
                             portalName = detail.portalName.ifBlank { detail.portal },
+                            poster = detail.poster,
                         )
                     }
                 }
@@ -410,6 +413,7 @@ class OnDemandPlayerController(
                 seasonNumber = season?.number,
                 description = detail.description,
                 portalName = detail.portalName.ifBlank { detail.portal },
+                poster = detail.poster,
             )
         }
         if (season == null) return
