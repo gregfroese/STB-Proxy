@@ -2,6 +2,38 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.34.0] - 2026-11-30
+
+### Live TV and On Demand look like Home in the Android app (1.22.0)
+
+- **Live TV** opens on a banner for something on now, over a row of show cards per Block (or Genre), on TV and phone. Each row ends in a **See all** card that opens its full grid. Search, the portal filter, Favourites and the Block / Genre chips all stay.
+- **On Demand** opens on a banner for a title (**Resume from…** or **Play**, and **Details**), then **Continue watching**, **Recently added** and a row per category, each with See all. Search, sort and the portal filter stay.
+- **On TV**, entering a screen lands on the banner, Up and Down between rows keep each row's place, Back from a See all grid returns to its card, and Back on the rows goes to the side menu. On Home, the first Back goes up to the banner and the second leaves. Home's See all links open the matching Live TV or On Demand view.
+- **The TV Home movies row no longer jumps** as you move along it. The focused card's grow effect was changing the size the row scrolls by, and cards without a year or rating were shorter than the rest.
+
+### Quick wins in the web viewer
+
+- **A banner says when a portal isn't answering** (its channels are missing from the list), on Home and Live TV. OK hides it until the list changes.
+- **Continue watching plays in one tap**: a Movie from its Resume point, a Series from its Up next. The ⓘ button (or the long-press menu) still opens the title's page.
+- **Keys in the live player:** M mute, F full screen, C Channels, G Guide, digits to type a channel number ("CH 12_", tunes after 1.5 seconds or Enter), L or Backspace for the previous channel, + and − for volume, and ? for the list.
+- **Back from the player returns to the same place in Live TV**: its group, search, filter and scroll are kept.
+- **Volume and mute are remembered** on the device, with a volume slider in both players. Live channels show "Tuning…" while they start.
+- **A frozen or dropped stream restarts quietly** once (in the player and Multiview tiles), at most once a minute.
+- **Multiview:** the player's Multiview button puts the playing channel in a Tile; Tiles, layout and sound are kept per login; the Tile picker opens on Recent channels.
+- **Mark an Episode or a whole Season watched** (or not) on a Series' page.
+- **The site loads faster:** each screen and the video player load when first needed (the main download went from 1,079 kB to 106 kB), and the browser keeps them cached.
+
+### Quick wins in the Android app (1.22.0)
+
+- **Channels start sooner:** the player starts the stream straight away instead of waiting for the channel list.
+- **A frozen or dropped channel restarts quietly**, at most twice in two minutes, before an error shows.
+- **Remote keys:** digits type a channel number ("CH 12_", tunes after 1.5 seconds or OK), INFO shows what's on now and next with descriptions, and GUIDE opens the Guide. Some TVs keep the GUIDE key for themselves, so it may do nothing on your remote.
+- **A banner says when a portal isn't answering**, on Home and Live TV.
+- **Continue watching plays in one tap** on Home and On Demand; Details is in the long-press menu.
+- **Multiview:** opened from the player, the playing channel gets a Tile with the sound; each Account's last layout, Tiles and sound come back next time; on TV, a Tile's bar has **Full screen**. On phones, Live TV has a Multiview button.
+- **Mark an Episode or Season watched**: hold OK (or long-press) on an Episode, or use **Mark Season watched** under the list. A Series' synopsis now sits above its Episodes.
+- **The Guide on TV opens with focus on what's on now**, in the grid.
+
 ## [1.33.1] - 2026-11-30
 
 ### Web viewer
