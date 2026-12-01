@@ -55,6 +55,16 @@ class HomeLogicTest {
     }
 
     @Test
+    fun `once a programme ends the next one is on now, so the channel stays on Home`() {
+        val snapshot = NowNext(
+            now = Programme("Old", now.minusSeconds(3600), now.minusSeconds(60)),
+            next = Programme("New", now.minusSeconds(60), now.plusSeconds(1800)),
+        )
+        assertEquals("New", airing(channel("1"), mapOf("e1" to snapshot), now)?.now?.title)
+        assertEquals("1", featuredChannel(listOf(channel("1", fav = true)), mapOf("e1" to snapshot), now)?.channelId)
+    }
+
+    @Test
     fun `on now rows skip Blocks with nothing on`() {
         val channels = listOf(channel("1", blocks = listOf("News")), channel("2", blocks = listOf("Kids")))
         val rows = onNowByBlock(listOf("News", "Kids", "Empty"), channels, mapOf("e1" to airing(5)), now)

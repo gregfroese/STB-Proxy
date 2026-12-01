@@ -34,6 +34,7 @@ import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.guide.GuideScreen
 import cc.selfhosters.stbproxy.ui.home.HomeScreen
 import cc.selfhosters.stbproxy.ui.login.LoginScreen
+import cc.selfhosters.stbproxy.ui.login.OfflineScreen
 import cc.selfhosters.stbproxy.ui.multiview.MultiviewScreen
 import cc.selfhosters.stbproxy.data.model.OnDemandKey
 import cc.selfhosters.stbproxy.data.model.OnDemandPlayback
@@ -240,7 +241,8 @@ fun StbProxyApp() {
 
     when (val state = sessionState) {
         SessionState.Checking -> Splash()
-        is SessionState.LoggedOut -> LoginScreen(reason = state.message)
+        is SessionState.LoggedOut -> LoginScreen(reason = state.message, keepPassword = state.keepPassword)
+        is SessionState.Offline -> OfflineScreen(state, container.sessionController)
         is SessionState.LoggedIn -> MainNavHost()
     }
 }

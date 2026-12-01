@@ -47,6 +47,8 @@ data class PlayerUiState(
     val streamUrl: String? = null,
     val playbackError: PlaybackError? = null,
     val waitingForTuner: Boolean = false,
+    /** Waiting for a free tuner ran out ([TUNER_WAIT_LIMIT_SECONDS]) without one. */
+    val tunerWaitGaveUp: Boolean = false,
     val prepareNonce: Int = 0,
     val nowNext: Map<String, NowNext> = emptyMap(),
     val now: Instant = Instant.now(),
@@ -79,7 +81,12 @@ class PlayerViewModel(
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private var lastComputedAt: Instant = clock()
+    /** When the guide was last fetched (or a fetch last failed): refetch boundaries count from here. */
+    private var lastFetchedAt: Instant = clock()
     private var tickerJob: Job? = null
+    private var waitJob: Job? = null
+    /** The latest "no room" answer, so giving up (or Cancel) shows the server's reason again. */
+    private var lastBusy: PlaybackError.AllTunersBusy? = null
 
     /** When the current channel was tuned, and the history from before it, if it came by zapping. */
     private var tunedAt: Instant = clock()
@@ -148,6 +155,7 @@ class PlayerViewModel(
             val map = epgRepository.fetch()
             val now = clock()
             lastComputedAt = now
+            lastFetchedAt = now
             _state.update { it.copy(nowNext = if (map.isEmpty()) it.nowNext else map, now = now) }
         }
     }
@@ -218,9 +226,11 @@ class PlayerViewModel(
                 streamUrl = apiClient.playUrl(target),
                 playbackError = null,
                 waitingForTuner = false,
+                tunerWaitGaveUp = false,
                 prepareNonce = it.prepareNonce + 1,
             )
         }
+        waitJob?.cancel()
         markTuned(target, zapped)
     }
 
@@ -238,13 +248,28 @@ class PlayerViewModel(
         }
     }
 
-    /** A surfaced stream failure; the sidebar stays live so the user can hop. */
+    /**
+     * A surfaced stream failure; the sidebar stays live so the user can hop. While
+     * waiting for a tuner another "no room" answer is expected and just waits on;
+     * anything else ends the wait and shows.
+     */
     fun onPlayerError(error: PlaybackError) {
-        _state.update { it.copy(playbackError = error) }
+        if (error is PlaybackError.AllTunersBusy) lastBusy = error
+        if (_state.value.waitingForTuner && error is PlaybackError.AllTunersBusy) return
+        waitJob?.cancel()
+        _state.update { it.copy(playbackError = error, waitingForTuner = false) }
+    }
+
+    /** The stream is playing: a wait for a tuner has done its job. */
+    fun onPlaying() {
+        if (!_state.value.waitingForTuner) return
+        waitJob?.cancel()
+        _state.update { it.copy(waitingForTuner = false, tunerWaitGaveUp = false) }
     }
 
     /** Retry re-`prepare()`s from scratch (a progressive-live stream can't resume). */
     fun retry() {
+        waitJob?.cancel()
         if (_state.value.lineupError != null) {
             load()
             return
@@ -253,20 +278,49 @@ class PlayerViewModel(
             it.copy(
                 playbackError = null,
                 waitingForTuner = false,
+                tunerWaitGaveUp = false,
                 prepareNonce = it.prepareNonce + 1,
             )
         }
     }
 
-    /** Polls for a free tuner by re-preparing after a short wait. */
+    /**
+     * Waits for a free tuner: tries the channel again every [WAIT_FOR_TUNER_MS] until
+     * it plays ([onPlaying]), another kind of error shows, the viewer cancels, or
+     * [TUNER_WAIT_LIMIT_SECONDS] pass.
+     */
     fun waitForTuner() {
         if (_state.value.waitingForTuner) return
-        _state.update { it.copy(waitingForTuner = true, playbackError = null) }
-        viewModelScope.launch {
-            delay(WAIT_FOR_TUNER_MS)
-            _state.update {
-                it.copy(waitingForTuner = false, prepareNonce = it.prepareNonce + 1)
+        (_state.value.playbackError as? PlaybackError.AllTunersBusy)?.let { lastBusy = it }
+        val startedAt = clock()
+        _state.update { it.copy(waitingForTuner = true, tunerWaitGaveUp = false, playbackError = null) }
+        waitJob?.cancel()
+        waitJob = viewModelScope.launch {
+            while (isActive) {
+                delay(WAIT_FOR_TUNER_MS)
+                if (!_state.value.waitingForTuner) return@launch
+                if (tunerWaitExpired(startedAt, clock())) {
+                    stopWaiting(gaveUp = true)
+                    return@launch
+                }
+                _state.update { it.copy(prepareNonce = it.prepareNonce + 1) }
             }
+        }
+    }
+
+    /** Cancel on the waiting screen: back to the "no room" message and its buttons. */
+    fun cancelWait() {
+        if (_state.value.waitingForTuner) stopWaiting(gaveUp = false)
+    }
+
+    private fun stopWaiting(gaveUp: Boolean) {
+        waitJob?.cancel()
+        _state.update {
+            it.copy(
+                waitingForTuner = false,
+                tunerWaitGaveUp = gaveUp,
+                playbackError = lastBusy ?: PlaybackError.AllTunersBusy(),
+            )
         }
     }
 
@@ -282,7 +336,7 @@ class PlayerViewModel(
 
     private fun onTick() {
         val now = clock()
-        when (epgRefreshAction(now, lastComputedAt, currentStop(now))) {
+        when (epgRefreshAction(now, lastComputedAt, refetchBoundary())) {
             EpgRefreshAction.REFETCH -> refreshEpg()
             EpgRefreshAction.RECOMPUTE -> {
                 lastComputedAt = now
@@ -292,9 +346,9 @@ class PlayerViewModel(
         }
     }
 
-    private fun currentStop(now: Instant): Instant? {
+    private fun refetchBoundary(): Instant? {
         val epgId = _state.value.channel?.epgId ?: return null
-        return resolveNowNext(_state.value.nowNext[epgId], now)?.now?.stop
+        return guideRefetchAt(_state.value.nowNext[epgId], lastFetchedAt)
     }
 
     override fun onCleared() {

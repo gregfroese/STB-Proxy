@@ -44,7 +44,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import cc.selfhosters.stbproxy.R
 import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.ZapScope
+import cc.selfhosters.stbproxy.data.epg.ClockFormat
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.GuideHit
 import cc.selfhosters.stbproxy.data.model.GuideProgramme
@@ -73,7 +75,6 @@ import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * The account-scoped Guide (tickets 04/05/09): a program-level search plus a
@@ -389,7 +390,7 @@ private fun GuideList(
             ) { index, channel ->
                 GuideChannelRow(
                     channel = channel,
-                    nowNext = channel.epgId?.let { state.nowNext[it] },
+                    nowNext = state.nowNext.resolvedFor(channel.epgId, now),
                     open = state.openKey == channelKey(channel),
                     palette = palette,
                     focusRequester = if (isTv && index == 0) firstFocus else null,
@@ -491,7 +492,7 @@ private fun GuideResultRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        Column(modifier = Modifier.width(52.dp)) {
+        Column(modifier = Modifier.width(if (ClockFormat.is24Hour) 52.dp else 68.dp)) {
             M3Text(hhmm(hit.start), color = palette.onSurface, fontSize = 13.sp)
             M3Text(hhmm(hit.stop), color = palette.muted, fontSize = 11.sp)
         }
@@ -551,7 +552,7 @@ private fun GuideTimeline(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                M3Text(hhmm(programme.start), color = palette.muted, fontSize = 11.sp, modifier = Modifier.width(46.dp))
+                M3Text(hhmm(programme.start), color = palette.muted, fontSize = 11.sp, modifier = Modifier.width(if (ClockFormat.is24Hour) 46.dp else 62.dp))
                 M3Text(
                     text = programme.title,
                     color = palette.onSurface,
@@ -573,7 +574,4 @@ private fun Centered(modifier: Modifier = Modifier, content: @Composable () -> U
     Box(modifier = modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { content() }
 }
 
-private val GUIDE_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-
-private fun hhmm(epochSeconds: Long): String =
-    GUIDE_TIME_FORMAT.format(Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()))
+private fun hhmm(epochSeconds: Long): String = ClockFormat.format(Instant.ofEpochSecond(epochSeconds))

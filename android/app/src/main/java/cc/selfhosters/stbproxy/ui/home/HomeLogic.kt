@@ -1,6 +1,7 @@
 package cc.selfhosters.stbproxy.ui.home
 
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.ui.picker.sortChannels
@@ -9,9 +10,13 @@ import java.time.Instant
 /** The most channels one "On now" row shows. */
 const val HOME_ROW_LIMIT = 20
 
-/** What is airing on [channel] now, if the guide knows. */
+/**
+ * What is airing on [channel] now, if the guide knows. The snapshot is resolved
+ * against [now] first, so once its programme ends the following one takes over
+ * instead of the channel dropping off Home.
+ */
 fun airing(channel: Channel, nowNext: Map<String, NowNext>, now: Instant): NowNext? {
-    val entry = channel.epgId?.let { nowNext[it] } ?: return null
+    val entry = nowNext.resolvedFor(channel.epgId, now) ?: return null
     val current = entry.now ?: return null
     val stop = current.stop
     if (current.start > now || (stop != null && stop <= now)) return null

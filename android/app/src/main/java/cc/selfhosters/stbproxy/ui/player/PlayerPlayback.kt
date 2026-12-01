@@ -103,12 +103,12 @@ class StreamLoadErrorPolicy(
 
 /**
  * Distils a Media3 [PlaybackException] into the pure [SourceErrorInfo] the
- * classifier consumes: the HTTP status (if any) and a `Location` header for the
- * 302 diagnostic. Anything else is a plain network failure.
+ * classifier consumes: the HTTP status (if any), a `Location` header for the
+ * 302 diagnostic, and Media3's error code (decoder / format failures).
  */
 fun classifyPlaybackException(error: PlaybackException): PlaybackError {
-    val source = (error as? ExoPlaybackException)?.sourceException
-    var cause: Throwable? = source
+    val exo = error as? ExoPlaybackException
+    var cause: Throwable? = if (exo?.type == ExoPlaybackException.TYPE_SOURCE) exo.sourceException else error.cause
     while (cause != null) {
         if (cause is HttpDataSource.InvalidResponseCodeException) {
             val location = cause.headerFields["Location"]?.firstOrNull()
@@ -123,7 +123,7 @@ fun classifyPlaybackException(error: PlaybackException): PlaybackError {
         }
         cause = cause.cause
     }
-    return classifySourceError(SourceErrorInfo())
+    return classifySourceError(SourceErrorInfo(errorCode = error.errorCode))
 }
 
 private fun responseCodeOf(exception: IOException): Int? {

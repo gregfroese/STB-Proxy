@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.ui.common.ChannelLogoTile
 import cc.selfhosters.stbproxy.ui.common.LiveBadge
 import cc.selfhosters.stbproxy.ui.common.ShowTile
@@ -55,7 +56,7 @@ internal fun PlayerInfoBar(
     endInset: Dp = 0.dp,
 ) {
     val channel = state.channel ?: return
-    val nowNext = channel.epgId?.let { state.nowNext[it] }
+    val nowNext = state.nowNext.resolvedFor(channel.epgId, state.now)
     val programme = nowNext?.now
     val tv = isTvDevice()
     Column(
@@ -165,7 +166,7 @@ internal fun ChannelStrip(
             itemsIndexed(state.zapList, key = { _, c -> "${c.portal}/${c.channelId}" }) { i, channel ->
                 ShowTile(
                     channel = channel,
-                    nowNext = channel.epgId?.let { state.nowNext[it] },
+                    nowNext = state.nowNext.resolvedFor(channel.epgId, state.now),
                     onClick = { onSelectChannel(i) },
                     width = if (tv) 200.dp else 170.dp,
                     current = i == state.currentIndex,

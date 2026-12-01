@@ -4,6 +4,7 @@ import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.ZapScope
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.epg.Programme
+import cc.selfhosters.stbproxy.data.epg.resolveNowNext
 import cc.selfhosters.stbproxy.data.model.Channel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -54,21 +55,98 @@ class PlayerLogicTest {
         }
     }
 
+    private fun http(code: Int) = classifySourceError(SourceErrorInfo(isHttpResponse = true, responseCode = code))
+
     @Test
-    fun `other http errors and plain network failures are unreachable`() {
-        assertEquals(
-            PlaybackError.Unreachable,
-            classifySourceError(SourceErrorInfo(isHttpResponse = true, responseCode = 404)),
-        )
-        assertEquals(
-            PlaybackError.Unreachable,
-            classifySourceError(SourceErrorInfo(isHttpResponse = true, responseCode = 500)),
-        )
-        assertEquals(
-            PlaybackError.Unreachable,
-            classifySourceError(SourceErrorInfo(isHttpResponse = true, responseCode = 200)),
-        )
+    fun `a missing channel, a refusal and a server failure each get their own error`() {
+        assertEquals(PlaybackError.ChannelGone, http(404))
+        assertEquals(PlaybackError.ChannelGone, http(410))
+        assertEquals(PlaybackError.Refused(401), http(401))
+        assertEquals(PlaybackError.Refused(403), http(403))
+        assertEquals(PlaybackError.ServerFailed(500), http(500))
+        assertEquals(PlaybackError.ServerFailed(502), http(502))
+        assertEquals(PlaybackError.ServerFailed(429), http(429))
+    }
+
+    @Test
+    fun `a stream this device can't parse or decode is can't-play`() {
+        // Media3: 3001 parsing malformed, 4003 decoding failed, 4005 format unsupported, 5001 audio track init.
+        for (code in listOf(3001, 3003, 4001, 4003, 4005, 5001)) {
+            assertEquals(PlaybackError.CantPlay, classifySourceError(SourceErrorInfo(errorCode = code)))
+        }
+    }
+
+    @Test
+    fun `no answer at all is unreachable`() {
+        // Media3: 2001 network connection failed, 2002 timeout, 1000 unspecified.
+        for (code in listOf(2001, 2002, 1000)) {
+            assertEquals(PlaybackError.Unreachable, classifySourceError(SourceErrorInfo(errorCode = code)))
+        }
         assertEquals(PlaybackError.Unreachable, classifySourceError(SourceErrorInfo()))
+        assertEquals(PlaybackError.Unreachable, http(200))
+    }
+
+    @Test
+    fun `every error has a heading and an explanation`() {
+        val all = listOf(
+            PlaybackError.AllTunersBusy(), PlaybackError.AllTunersBusy("Backup is at its limit of 3 streams"),
+            PlaybackError.Unreachable, PlaybackError.ChannelGone, PlaybackError.Refused(403),
+            PlaybackError.ServerFailed(502), PlaybackError.CantPlay, PlaybackError.RedirectingToPortal(null),
+            PlaybackError.KeepsFreezing,
+        )
+        for (error in all) {
+            val text = playbackErrorText(error)
+            assertTrue(text.title.isNotBlank() && text.body.isNotBlank())
+        }
+        assertEquals("Backup is at its limit of 3 streams.", playbackErrorText(PlaybackError.AllTunersBusy("Backup is at its limit of 3 streams")).body)
+        assertTrue("502" in playbackErrorText(PlaybackError.ServerFailed(502)).body)
+        // Only a real "no answer" mentions the network.
+        assertTrue("network" in playbackErrorText(PlaybackError.Unreachable).body)
+        assertTrue("network" !in playbackErrorText(PlaybackError.ChannelGone).body)
+    }
+
+    // ---- waiting for a tuner ----
+
+    @Test
+    fun `the wait for a tuner runs out after its limit`() {
+        val start = Instant.parse("2024-01-01T12:00:00Z")
+        assertTrue(!tunerWaitExpired(start, start.plusSeconds(TUNER_WAIT_LIMIT_SECONDS - 1)))
+        assertTrue(tunerWaitExpired(start, start.plusSeconds(TUNER_WAIT_LIMIT_SECONDS)))
+    }
+
+    @Test
+    fun `a message with buttons is shown for a stream error, the wait or a failed list, not while loading`() {
+        val base = PlayerUiState(loading = false)
+        assertTrue(!playerMessageShown(base))
+        assertTrue(playerMessageShown(base.copy(playbackError = PlaybackError.ChannelGone)))
+        assertTrue(playerMessageShown(base.copy(waitingForTuner = true)))
+        assertTrue(playerMessageShown(base.copy(lineupError = "Failed")))
+        assertTrue(!playerMessageShown(base.copy(loading = true, lineupError = "Failed")))
+    }
+
+    @Test
+    fun `the message key changes when an error turns into the wait, so focus moves to the new buttons`() {
+        val busy = PlayerUiState(loading = false, playbackError = PlaybackError.AllTunersBusy())
+        val waiting = busy.copy(playbackError = null, waitingForTuner = true)
+        assertTrue(playerMessageKey(busy) != playerMessageKey(waiting))
+        assertTrue(playerMessageKey(busy) != playerMessageKey(busy.copy(playbackError = PlaybackError.ChannelGone)))
+        assertNull(playerMessageKey(PlayerUiState(loading = false)))
+    }
+
+    // ---- when the player refetches the guide ----
+
+    @Test
+    fun `the player refetches when the stored programme ends, not when the promoted one does`() {
+        val fetchedAt = Instant.parse("2024-01-01T12:00:00Z")
+        val stored = NowNext(
+            now = Programme("A", fetchedAt.minusSeconds(600), fetchedAt.plusSeconds(600)),
+            next = Programme("B", fetchedAt.plusSeconds(600), fetchedAt.plusSeconds(4200)),
+        )
+        // A's end, not B's (a whole programme later).
+        assertEquals(fetchedAt.plusSeconds(600), guideRefetchAt(stored, fetchedAt))
+        // After a refetch that still holds A (the server hadn't moved on), the next boundary is B's end, so no refetch loop.
+        assertEquals(fetchedAt.plusSeconds(4200), guideRefetchAt(stored, fetchedAt.plusSeconds(600)))
+        assertNull(guideRefetchAt(null, fetchedAt))
     }
 
     // ---- EPG refresh decision (spec 2.6) ----

@@ -68,7 +68,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cc.selfhosters.stbproxy.R
 import cc.selfhosters.stbproxy.data.GroupMode
@@ -78,6 +81,7 @@ import cc.selfhosters.stbproxy.data.recentKey
 import cc.selfhosters.stbproxy.ui.common.rememberRemovalFocus
 import cc.selfhosters.stbproxy.ui.common.removedFromRecentText
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.network.NO_CHANNELS_NOTICE
 import cc.selfhosters.stbproxy.data.network.SECURITY_OFF_NOTICE
@@ -158,6 +162,11 @@ fun PickerScreen(
             value = Instant.now()
         }
     }
+    // While this screen shows, keep its guide (and channel list) current.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.keepFresh() }
+    }
 
     // The portal filter: everything below works on the chosen portal's channels only.
     val view = remember(state.groupMode, state.blocks, state.channels, state.portalPref, state.activeBlock, state.query, state.filter, recentKeys) {
@@ -173,7 +182,7 @@ fun PickerScreen(
     val hero = remember(showAll, channels, state.nowNext, now, state.filter) {
         if (showAll) liveHeroChannel(channels, state.nowNext, now, state.filter) else null
     }
-    fun nn(c: Channel): NowNext? = c.epgId?.let { state.nowNext[it] }
+    fun nn(c: Channel): NowNext? = state.nowNext.resolvedFor(c.epgId, now)
     fun launch(channel: Channel, scope: ZapScope) {
         lastOpened = rowKey(channel)
         onChannelClick(channel, scope)

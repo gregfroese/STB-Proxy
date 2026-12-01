@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import cc.selfhosters.stbproxy.data.epg.ClockFormat
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.GuideProgramme
 import cc.selfhosters.stbproxy.ui.common.ChannelLogoTile
@@ -66,12 +67,8 @@ import cc.selfhosters.stbproxy.ui.common.designSizes
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.theme.Tokens
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
-private val SLOT_LABEL: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm")
-
-private fun label(epochSec: Long): String = SLOT_LABEL.format(Instant.ofEpochSecond(epochSec).atZone(ZoneId.systemDefault()))
+private fun label(epochSec: Long): String = ClockFormat.format(Instant.ofEpochSecond(epochSec))
 
 /**
  * The timeline Guide: a sticky row of half-hour times, a sticky channel column, one row

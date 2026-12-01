@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.epg.Programme
+import cc.selfhosters.stbproxy.data.epg.resolveNowNext
+import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.ui.common.PortalTag
 import cc.selfhosters.stbproxy.ui.common.focusRing
@@ -140,7 +142,7 @@ private fun SidebarContent(
                 ZapRow(
                     channel = c,
                     selected = index == state.currentIndex,
-                    nowNext = c.epgId?.let { state.nowNext[it] },
+                    nowNext = state.nowNext.resolvedFor(c.epgId, state.now),
                     now = state.now,
                     takeFocus = focusPending && index == state.currentIndex,
                     onFocusTaken = { focusPending = false },

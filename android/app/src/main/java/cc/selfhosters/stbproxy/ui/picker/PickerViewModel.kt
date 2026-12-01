@@ -11,11 +11,17 @@ import cc.selfhosters.stbproxy.data.SessionController
 import cc.selfhosters.stbproxy.data.SessionState
 import cc.selfhosters.stbproxy.data.ViewerPreferences
 import cc.selfhosters.stbproxy.data.epg.EpgRepository
+import cc.selfhosters.stbproxy.data.epg.LINEUP_MAX_AGE_SECONDS
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.guideRecheckDelayMs
+import cc.selfhosters.stbproxy.data.epg.guideRefreshDue
+import cc.selfhosters.stbproxy.data.epg.olderThan
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.network.ApiClient
 import cc.selfhosters.stbproxy.data.network.ApiException
 import cc.selfhosters.stbproxy.data.network.OPERATOR_LABEL
+import java.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,7 +65,12 @@ class PickerViewModel(
     private val epgRepository: EpgRepository,
     private val session: SessionController,
     private val viewerPreferences: ViewerPreferences,
+    private val clock: () -> Instant = Instant::now,
 ) : ViewModel() {
+
+    private var lineupFetchedAt: Instant? = null
+    private var guideFetchedAt: Instant? = null
+    private var guideInFlight = false
 
     private val _state = MutableStateFlow(
         PickerUiState(
@@ -105,11 +116,16 @@ class PickerViewModel(
         _state.update { it.copy(portalPref = portal) }
     }
 
-    fun refresh() {
-        _state.update { it.copy(loading = true, error = null) }
+    /**
+     * Fetches the channel list (and then the guide). [quiet] is the background refresh
+     * while the screen shows: no spinner, and a failure keeps what's on screen.
+     */
+    fun refresh(quiet: Boolean = false) {
+        if (!quiet) _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             try {
                 val lineup = apiClient.fetchLineup()
+                lineupFetchedAt = clock()
                 val mode = effectiveGroupMode(viewerPreferences.groupMode.value, lineup.blocks)
                 val rail = groupRail(mode, lineup.blocks, lineup.channels)
                 _state.update {
@@ -127,22 +143,46 @@ class PickerViewModel(
                 refreshEpg()
             } catch (e: ApiException) {
                 if (e.code == 401) session.reportUnauthorized()
-                _state.update {
+                if (quiet) lineupFetchedAt = clock() else _state.update {
                     it.copy(loading = false, error = "Failed to load channels (HTTP ${e.code})")
                 }
             } catch (e: Exception) {
-                _state.update {
+                if (quiet) lineupFetchedAt = clock() else _state.update {
                     it.copy(loading = false, error = e.message ?: "Failed to load channels")
                 }
             }
         }
     }
 
-    /** Best-effort now/next refresh; failures leave the teaser empty. */
+    /** Best-effort now/next refresh; a failed one keeps what's shown. */
     fun refreshEpg() {
+        if (guideInFlight) return
+        guideInFlight = true
         viewModelScope.launch {
-            val nowNext = epgRepository.fetch()
-            _state.update { it.copy(nowNext = nowNext, epgLoaded = true) }
+            try {
+                val nowNext = epgRepository.fetch()
+                guideFetchedAt = clock()
+                _state.update { if (nowNext.isEmpty() && it.epgLoaded) it else it.copy(nowNext = nowNext, epgLoaded = true) }
+            } finally {
+                guideInFlight = false
+            }
+        }
+    }
+
+    /**
+     * Keeps Live TV current while it shows (the screen runs this while resumed): the
+     * guide again at each programme boundary and every half hour, the channel list
+     * quietly once it is [LINEUP_MAX_AGE_SECONDS] old.
+     */
+    suspend fun keepFresh() {
+        while (true) {
+            val now = clock()
+            if (!_state.value.loading && olderThan(lineupFetchedAt, now, LINEUP_MAX_AGE_SECONDS)) {
+                refresh(quiet = true)
+            } else if (!_state.value.loading && guideRefreshDue(_state.value.nowNext, guideFetchedAt, now)) {
+                refreshEpg()
+            }
+            delay(guideRecheckDelayMs(_state.value.nowNext, guideFetchedAt, clock()))
         }
     }
 

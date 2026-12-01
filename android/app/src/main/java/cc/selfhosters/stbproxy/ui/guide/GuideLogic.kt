@@ -1,6 +1,7 @@
 package cc.selfhosters.stbproxy.ui.guide
 
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.model.GuideHit
 import java.time.Instant
@@ -58,7 +59,7 @@ fun airingChannels(
     nowNext: Map<String, NowNext>,
     now: Instant,
 ): List<Channel> = channels.filter { channel ->
-    val current = channel.epgId?.let { nowNext[it]?.now } ?: return@filter false
+    val current = nowNext.resolvedFor(channel.epgId, now)?.now ?: return@filter false
     val stop = current.stop
     !current.start.isAfter(now) && (stop == null || now.isBefore(stop))
 }

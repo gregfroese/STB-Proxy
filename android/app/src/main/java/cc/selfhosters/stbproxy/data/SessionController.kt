@@ -15,8 +15,19 @@ sealed interface SessionState {
     /** Auto-login in flight; nothing else is reachable yet. */
     data object Checking : SessionState
 
-    /** Not signed in. [message] explains why (auto-login failure / mid-session 401). */
-    data class LoggedOut(val message: String? = null) : SessionState
+    /**
+     * Not signed in. [message] explains why (wrong password / mid-session 401).
+     * [keepPassword]: the form starts with the saved password filled in (the viewer
+     * chose to edit the connection, not to change the password).
+     */
+    data class LoggedOut(val message: String? = null, val keepPassword: Boolean = false) : SessionState
+
+    /**
+     * Signed in on this device, but STB-Proxy can't be reached (no network, the server
+     * restarting, a power cut). The app keeps trying on its own instead of asking for
+     * the password again. [message] says what went wrong; [retrying] while a try runs.
+     */
+    data class Offline(val message: String, val retrying: Boolean = false) : SessionState
 
     /** Signed in. [accountLabel] is the account name or the operator label. */
     data class LoggedIn(
@@ -46,7 +57,10 @@ class SessionController(
     /** Whether any account credentials are saved (used to label security-off sessions). */
     fun hasCredentials(): Boolean = store.activeCredentials() != null
 
-    /** On launch: probe with the stored active account, else fall back to Login. */
+    /**
+     * On launch: probe with the stored active account. Only a wrong password (or no
+     * saved account) goes to Login; a server that can't be reached is [SessionState.Offline].
+     */
     suspend fun autoLogin() {
         val baseUrl = store.state.value.baseUrl
         val credentials = store.activeCredentials()
@@ -54,11 +68,26 @@ class SessionController(
             _state.value = SessionState.LoggedOut(null)
             return
         }
-        _state.value = when (val result = probe.probe(baseUrl, credentials.first, credentials.second)) {
-            is ProbeResult.Connected -> result.toLoggedIn(credentialsEntered = true)
-            ProbeResult.WrongCredentials -> SessionState.LoggedOut(REAUTH_MESSAGE)
-            else -> SessionState.LoggedOut(probeMessage(result))
-        }
+        _state.value = sessionAfterProbe(probe.probe(baseUrl, credentials.first, credentials.second))
+    }
+
+    /** The Offline screen's try again (on its own or by Retry): the same probe as on launch. */
+    suspend fun retryConnection() {
+        val current = _state.value as? SessionState.Offline ?: return
+        if (current.retrying) return
+        _state.value = current.copy(retrying = true)
+        autoLogin()
+    }
+
+    /** The Offline screen's "Edit connection": Login, with the saved address, name and password filled in. */
+    fun editConnection() {
+        _state.value = SessionState.LoggedOut(null, keepPassword = true)
+    }
+
+    private fun sessionAfterProbe(result: ProbeResult): SessionState = when (result) {
+        is ProbeResult.Connected -> result.toLoggedIn(credentialsEntered = true)
+        ProbeResult.WrongCredentials -> SessionState.LoggedOut(REAUTH_MESSAGE)
+        else -> SessionState.Offline(probeMessage(result))
     }
 
     /** The first-run / settings *Connect*: probe, then persist on success. */
@@ -79,8 +108,12 @@ class SessionController(
         }
     }
 
-    /** Switches to a saved account by re-probing it; falls back on failure. */
+    /**
+     * Switches to a saved account by re-probing it. A wrong password signs out; any
+     * other failure (the server can't be reached) stays on the current account.
+     */
     suspend fun switchTo(username: String): ConnectOutcome {
+        val previous = store.state.value.activeUsername
         store.setActive(username)
         val baseUrl = store.state.value.baseUrl
         val credentials = store.activeCredentials()
@@ -98,9 +131,8 @@ class SessionController(
                 ConnectOutcome.Failed(REAUTH_MESSAGE)
             }
             else -> {
-                val message = probeMessage(result)
-                _state.value = SessionState.LoggedOut(message)
-                ConnectOutcome.Failed(message)
+                previous?.let(store::setActive)
+                ConnectOutcome.Failed(probeMessage(result))
             }
         }
     }
@@ -122,3 +154,9 @@ class SessionController(
             credentialsUnverified = lineup.account == null && credentialsEntered,
         )
 }
+
+/**
+ * How long the Offline screen waits before its [attempt]-th automatic try (0-based):
+ * 5 s, 10 s, 20 s, then every 30 s.
+ */
+fun offlineRetryDelayMs(attempt: Int): Long = (5_000L shl attempt.coerceIn(0, 3)).coerceAtMost(30_000L)

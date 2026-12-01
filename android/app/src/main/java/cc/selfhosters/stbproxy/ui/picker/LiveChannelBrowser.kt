@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.ui.common.AppChip
 import cc.selfhosters.stbproxy.ui.common.PageHeader
@@ -315,7 +316,7 @@ fun ChannelPickerOverlay(
     val cardFocus = remember { FocusRequester() }
     // TV: set once the card focus is seeded on has taken it.
     var cardFocused by remember { mutableStateOf(false) }
-    fun nn(c: Channel): NowNext? = c.epgId?.let { nowNext[it] }
+    fun nn(c: Channel): NowNext? = nowNext.resolvedFor(c.epgId, now)
 
     Dialog(
         onDismissRequest = onDismiss,

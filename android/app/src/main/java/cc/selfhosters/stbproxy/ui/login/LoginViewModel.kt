@@ -30,7 +30,7 @@ data class LoginUiState(
  */
 class LoginViewModel(
     private val session: SessionController,
-    store: AccountStore,
+    private val store: AccountStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -40,6 +40,22 @@ class LoginViewModel(
         ),
     )
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
+
+    /**
+     * Resets the form to what's saved: the address and active account name, and its
+     * saved password when [keepPassword] (so Edit connection needs no retyping on a TV).
+     */
+    fun prefill(keepPassword: Boolean) {
+        val saved = store.state.value
+        _state.update {
+            it.copy(
+                baseUrl = saved.baseUrl.orEmpty(),
+                username = saved.activeUsername.orEmpty(),
+                password = if (keepPassword) store.activeCredentials()?.second.orEmpty() else "",
+                error = null,
+            )
+        }
+    }
 
     fun onBaseUrlChange(value: String) = _state.update { it.copy(baseUrl = value, error = null) }
 
