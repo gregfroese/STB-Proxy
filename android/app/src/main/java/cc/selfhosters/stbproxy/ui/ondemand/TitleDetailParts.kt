@@ -70,6 +70,7 @@ import cc.selfhosters.stbproxy.ui.common.ProgressBar
 import cc.selfhosters.stbproxy.ui.common.artBrush
 import cc.selfhosters.stbproxy.ui.common.focusLift
 import cc.selfhosters.stbproxy.ui.theme.Tokens
+import kotlinx.coroutines.delay
 
 
 /**
@@ -428,6 +429,17 @@ private fun SeasonsAndEpisodes(
     val hasSeasonDownload = state.seasonDownload != null
     // The Episode a long press is marking (its dialog's open).
     var marking by remember { mutableStateOf<EpisodeRow?>(null) }
+    // Where focus goes back to once that dialog closes (else it falls to the top of the page).
+    val rowFocus = remember { mutableMapOf<String, FocusRequester>() }
+    var refocus by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(refocus, marking, state.busy) {
+        val id = refocus ?: return@LaunchedEffect
+        if (marking != null || state.busy) return@LaunchedEffect
+        // After the dialog's window has gone: closing it hands this window its focus back.
+        delay(DIALOG_REFOCUS_DELAY_MS)
+        runCatching { rowFocus[id]?.requestFocus() }
+        refocus = null
+    }
     Column(modifier = modifier) {
         Label("Episodes", Tokens.Text1, 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
         LazyRow(
@@ -507,6 +519,7 @@ private fun SeasonsAndEpisodes(
                         row,
                         state.item?.name.orEmpty(),
                         onLongClick = { marking = row },
+                        modifier = Modifier.focusRequester(rowFocus.getOrPut(row.id) { FocusRequester() }),
                     ) { actions.onPlay(row.choice) }
                 }
             }
@@ -536,7 +549,10 @@ private fun SeasonsAndEpisodes(
             palette = palette,
             onMarkEpisode = { watched -> actions.onMarkEpisode(row, watched) },
             onMarkSeason = actions.onMarkSeason,
-            onDismiss = { marking = null },
+            onDismiss = {
+                refocus = row.id
+                marking = null
+            },
         )
     }
 }
@@ -579,11 +595,17 @@ private fun Synopsis(text: String, modifier: Modifier = Modifier) {
  */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun EpisodeRowView(row: EpisodeRow, seriesName: String, onLongClick: () -> Unit, onClick: () -> Unit) {
+private fun EpisodeRowView(
+    row: EpisodeRow,
+    seriesName: String,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)
@@ -663,3 +685,6 @@ private fun GenreTags(genres: String, palette: PickerPalette, modifier: Modifier
         }
     }
 }
+
+/** How long after the Episode menu closes before focus goes back to its row. */
+private const val DIALOG_REFOCUS_DELAY_MS = 150L

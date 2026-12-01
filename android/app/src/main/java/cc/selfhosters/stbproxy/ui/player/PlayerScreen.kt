@@ -364,7 +364,7 @@ fun PlayerScreen(
                 multiviewFocusRequester = actionFocus,
                 aspect = aspect,
                 onCycleAspect = onCycleAspect,
-                recent = recent.takeUnless { guideVisible },
+                recent = recent.takeUnless { guideVisible || infoVisible },
                 modifier = Modifier.fillMaxSize(),
             )
             if (guideVisible) {

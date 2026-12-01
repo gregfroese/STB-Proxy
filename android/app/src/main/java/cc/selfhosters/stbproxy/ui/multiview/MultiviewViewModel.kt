@@ -142,6 +142,9 @@ class MultiviewViewModel(
                 val lineup = apiClient.fetchLineup()
                 val discovered = runCatching { apiClient.fetchTunerCount() }.getOrNull()
                 val firstLoad = !restored
+                // Before the update: the collector that saves the grid runs inside it
+                // (Main.immediate), and must already save the restored/seeded grid.
+                restored = true
                 _state.update { state ->
                     var next = state.copy(
                         loading = false,
@@ -154,7 +157,6 @@ class MultiviewViewModel(
                     if (firstLoad) next = withRemembered(next, lineup.channels)
                     next
                 }
-                restored = true
                 refreshEpg()
             } catch (e: ApiException) {
                 if (e.code == 401) session.reportUnauthorized()

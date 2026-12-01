@@ -398,10 +398,11 @@ class TitleDetailController(
                     detail = detail,
                     loadError = null,
                     seasonId = seasonId,
-                    episodes = if (reloadSeason) emptyMap() else it.episodes,
                 )
             }
-            loadSeason(detail.seasonId(seasonId))
+            // A refresh keeps the Episodes on screen while they refetch: clearing them
+            // dropped the list to a spinner, and with it TV focus and the scroll position.
+            loadSeason(detail.seasonId(seasonId), refetch = reloadSeason)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -414,7 +415,7 @@ class TitleDetailController(
      * Loads [seasonId]'s Episodes, and for a Series with no Up next the first Season's
      * too (the ▶ Play S1 E1 button needs its first Episode).
      */
-    private fun loadSeason(seasonId: String?) {
+    private fun loadSeason(seasonId: String?, refetch: Boolean = false) {
         val state = _state.value
         val item = state.item ?: return
         val detail = state.detail ?: return
@@ -422,7 +423,7 @@ class TitleDetailController(
         val wanted = listOfNotNull(
             seasonId,
             detail.seasons.firstOrNull()?.id?.takeIf { detail.upNext == null },
-        ).distinct().filter { it !in state.episodes }
+        ).distinct().filter { refetch || it !in state.episodes }
         if (wanted.isEmpty()) return
         seasonJob?.cancel()
         seasonJob = scope.launch {
