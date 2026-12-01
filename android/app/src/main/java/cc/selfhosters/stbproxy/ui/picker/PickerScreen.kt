@@ -101,6 +101,8 @@ import cc.selfhosters.stbproxy.ui.common.MetaTextButton
 import cc.selfhosters.stbproxy.ui.common.MultiviewIcon
 import cc.selfhosters.stbproxy.ui.common.NoticeBanner
 import cc.selfhosters.stbproxy.ui.common.LogoCard
+import cc.selfhosters.stbproxy.ui.common.ChannelTableRow
+import cc.selfhosters.stbproxy.ui.common.liveAsList
 import cc.selfhosters.stbproxy.ui.common.TvEditable
 import cc.selfhosters.stbproxy.ui.common.TvPill
 import cc.selfhosters.stbproxy.ui.common.countLabel
@@ -451,6 +453,7 @@ fun PickerScreen(
                 }
                 return@Box
             }
+            val asList = liveAsList()
             BrowseRefresh(refreshing = state.refreshing, onRefresh = viewModel::pullRefresh) {
                 LazyVerticalGrid(
                     state = gridState,
@@ -500,14 +503,27 @@ fun PickerScreen(
                         shelfTile = { shelf, c, here ->
                             // The Recent row: a long press takes the channel out of it.
                             val removable = if (shelf.recent) recentRemoval.item(recentKey(c)) { removeRecent(c, shelf.channels) } else null
+                            val play = {
+                                // Favourites zap through the row; Recent and the groups through the channel's group.
+                                val favourites = shelf.channels.takeIf { shelf.group == null && !shelf.recent }
+                                launch(c, liveLaunchScope(mode, c, shelf.group, portal, favourites))
+                            }
+                            if (asList) {
+                                ChannelTableRow(
+                                    channel = c,
+                                    nowNext = nn(c),
+                                    onClick = play,
+                                    gutter = sizes.gutter,
+                                    now = now,
+                                    modifier = Modifier.bleed(sizes.gutter).then(removable?.modifier ?: Modifier),
+                                    onLongClick = removable?.onLongClick,
+                                )
+                                return@liveChannelItems
+                            }
                             LogoCard(
                                 channel = c,
                                 nowNext = nn(c),
-                                onClick = {
-                                    // Favourites zap through the row; Recent and the groups through the channel's group.
-                                    val favourites = shelf.channels.takeIf { shelf.group == null && !shelf.recent }
-                                    launch(c, liveLaunchScope(mode, c, shelf.group, portal, favourites))
-                                },
+                                onClick = play,
                                 now = now,
                                 modifier = removable?.modifier ?: Modifier,
                                 focusRequester = if (isTv && here) cardFocus else null,
@@ -517,13 +533,26 @@ fun PickerScreen(
                         gridTile = { c, here ->
                             // Recent only: a long press takes the channel out of it.
                             val removable = if (showingRecent) recentRemoval.item(recentKey(c)) { removeRecent(c) } else null
+                            val play = {
+                                val favourites = gridChannels.takeIf { activeTab == FAVOURITES_TAB }
+                                launch(c, liveLaunchScope(mode, c, activeTab, portal, favourites))
+                            }
+                            if (asList) {
+                                ChannelTableRow(
+                                    channel = c,
+                                    nowNext = nn(c),
+                                    onClick = play,
+                                    gutter = sizes.gutter,
+                                    now = now,
+                                    modifier = Modifier.bleed(sizes.gutter).then(removable?.modifier ?: Modifier),
+                                    onLongClick = removable?.onLongClick,
+                                )
+                                return@liveChannelItems
+                            }
                             LogoCard(
                                 channel = c,
                                 nowNext = nn(c),
-                                onClick = {
-                                    val favourites = gridChannels.takeIf { activeTab == FAVOURITES_TAB }
-                                    launch(c, liveLaunchScope(mode, c, activeTab, portal, favourites))
-                                },
+                                onClick = play,
                                 width = Dp.Unspecified,
                                 now = now,
                                 modifier = Modifier
@@ -534,6 +563,7 @@ fun PickerScreen(
                             )
                         },
                         seeAllReturn = returnGroup?.takeIf { isTv }?.let { it to returnFocus },
+                        asList = asList,
                     )
                 }
             }
@@ -543,121 +573,6 @@ fun PickerScreen(
 
 internal const val FAVOURITES_EMPTY_NOTICE = "No favourites yet. Channels you star show up here."
 
-/**
- * One channel as a single row — logo, name (full width, so long names show),
- * number, a now/next teaser and its Block tags — rather than a grid box.
- */
-@Composable
-internal fun ChannelRow(
-    channel: Channel,
-    nowNext: NowNext?,
-    activeBlock: String?,
-    mode: GroupMode,
-    searching: Boolean,
-    palette: PickerPalette,
-    onClick: () -> Unit,
-    focusRequester: FocusRequester? = null,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val extra = extraGroupCount(mode, channel, activeBlock, searching)
-    val shape = RoundedCornerShape(12.dp)
-
-    Row(
-        modifier = Modifier
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .fillMaxWidth()
-            .clip(shape)
-            .background(palette.surface)
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) palette.focus else palette.surfaceVariant,
-                shape = shape,
-            )
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ChannelLogo(channel = channel, palette = palette)
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BasicLabel(
-                    channel.name,
-                    palette.onSurface,
-                    15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                channel.number?.let {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    BasicLabel("CH $it", palette.muted, 12.sp, maxLines = 1)
-                }
-            }
-            val tags = if (mode == GroupMode.GENRES) {
-                genreName(channel).takeIf { it != OTHER_BLOCK }.orEmpty()
-            } else {
-                channel.blocks.joinToString(" · ")
-            }
-            val teaser = nowNext?.now
-                ?.let { p -> "Now: " + listOfNotNull(p.title, episodeTeaser(p.isNew, p.episodeLine)).joinToString(" · ") }
-                ?: "No guide data"
-            BasicLabel(
-                listOfNotNull(teaser, tags.ifBlank { null }).joinToString("   •   "),
-                palette.muted,
-                11.sp,
-                maxLines = 1,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        if (extra > 0) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(palette.accent)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                BasicLabel("+$extra", palette.background, 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun BlockTag(text: String, color: Color, palette: PickerPalette) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(palette.surfaceVariant)
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-    ) {
-        BasicLabel(text, color, 10.sp)
-    }
-}
-
-@Composable
-private fun ChannelLogo(channel: Channel, palette: PickerPalette) {
-    val shape = RoundedCornerShape(9.dp)
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(shape)
-            .background(palette.surfaceVariant),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicLabel(initials(channel.name), palette.muted, 13.sp, fontWeight = FontWeight.Bold)
-        if (!channel.logo.isNullOrBlank()) {
-            AsyncImage(
-                model = channel.logo,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-    }
-}
 
 /**
  * The search box. On TV it is reached with the D-pad like any button and OK opens
@@ -783,10 +698,3 @@ internal fun pickerPalette(): PickerPalette {
 
 /** Stable identity of a channel row (list key and focus-restore key). */
 internal fun rowKey(channel: Channel): String = "${channel.portal}/${channel.channelId}"
-
-private fun initials(name: String): String =
-    name.split(' ')
-        .filter { it.isNotBlank() }
-        .map { it.first().uppercaseChar() }
-        .joinToString("")
-        .take(2)

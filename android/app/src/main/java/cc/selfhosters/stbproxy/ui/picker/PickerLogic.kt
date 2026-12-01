@@ -148,13 +148,6 @@ fun channelsInGroup(mode: GroupMode, channels: List<Channel>, group: String): Li
     }
 }
 
-/**
- * The `+N` badge: how many other groups the channel belongs to. Always 0 in
- * genre mode — a channel has exactly one genre.
- */
-fun extraGroupCount(mode: GroupMode, channel: Channel, activeGroup: String?, searching: Boolean): Int =
-    if (mode == GroupMode.GENRES) 0 else extraBlockCount(channel, activeGroup, searching)
-
 /** The group a channel is launched into the player from (its zap list). */
 fun launchGroupFor(mode: GroupMode, channel: Channel, activeGroup: String?): String =
     if (mode == GroupMode.GENRES) genreName(channel) else launchBlockFor(channel, activeGroup)
@@ -296,6 +289,25 @@ fun liveLaunchScope(
 // ---- show tiles ----
 
 const val NO_GUIDE_DATA = "No guide data"
+
+/**
+ * A phone list row's grey line: what's on now and the time left ("Evening News · 23 min
+ * left"), or [NO_GUIDE_DATA]. The NEW mark is drawn before it.
+ */
+fun channelRowLine(nowNext: NowNext?, now: Instant): String {
+    val programme = nowNext?.now?.takeIf { it.title.isNotBlank() } ?: return NO_GUIDE_DATA
+    return listOfNotNull(programme.title, timeLeftLabel(programme.stop, now)).joinToString(" · ")
+}
+
+/** On a phone, each group under All shows this many rows, then "See all". */
+const val LIST_SHELF_ROWS = 4
+
+/** The tab a phone section's "See all" opens: Recent, Favourites or the group's own. */
+fun shelfTab(shelf: LiveShelf): String = when {
+    shelf.recent -> RECENT_TAB
+    shelf.group == null -> FAVOURITES_TAB
+    else -> shelf.group
+}
 
 /** "1h 50m left" / "12 min left" until [stop]; null without one. */
 fun timeLeftLabel(stop: Instant?, now: Instant): String? {

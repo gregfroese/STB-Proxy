@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.selfhosters.stbproxy.data.epg.NowNext
@@ -193,7 +194,15 @@ fun LogoCard(
 
 /** The logo on its plate, or the channel's initials on its tint when it has none (or it won't load). */
 @Composable
-private fun LogoArt(channel: Channel, plate: LogoPlate, onPlate: (LogoPlate) -> Unit, modifier: Modifier) {
+private fun LogoArt(
+    channel: Channel,
+    plate: LogoPlate,
+    onPlate: (LogoPlate) -> Unit,
+    modifier: Modifier,
+    initialsSize: TextUnit = 26.sp,
+    /** How much of the plate the logo may fill (width, height). */
+    logoFill: Pair<Float, Float> = 0.7f to 0.62f,
+) {
     val url = channel.logo?.takeIf { it.isNotBlank() }
     var failed by remember(url) { mutableStateOf(false) }
     val hue = nameHue(channel.name)
@@ -220,7 +229,7 @@ private fun LogoArt(channel: Channel, plate: LogoPlate, onPlate: (LogoPlate) -> 
             Text(
                 initials(channel.name),
                 color = Color.White,
-                fontSize = 26.sp,
+                fontSize = initialsSize,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
             )
@@ -241,11 +250,25 @@ private fun LogoArt(channel: Channel, plate: LogoPlate, onPlate: (LogoPlate) -> 
                     }
                 },
                 modifier = Modifier
-                    .fillMaxWidth(0.7f)
-                    .fillMaxHeight(0.62f),
+                    .fillMaxWidth(logoFill.first)
+                    .fillMaxHeight(logoFill.second),
             )
         }
     }
+}
+
+/** A channel's logo on its plate at [size] (a phone's channel list): the same plate as its card. */
+@Composable
+fun LogoThumb(channel: Channel, size: Dp, modifier: Modifier = Modifier) {
+    var plate by remember(channel.logo) { mutableStateOf(channel.logo?.let(LogoPlates::get) ?: LogoPlate.DARK) }
+    LogoArt(
+        channel,
+        plate,
+        { plate = it },
+        modifier.size(size).clip(RoundedCornerShape(size * 0.22f)),
+        initialsSize = (size.value * 0.36f).sp,
+        logoFill = 0.86f to 0.76f,
+    )
 }
 
 /** A small copy of a logo's pixels, enough to judge its ink. */
