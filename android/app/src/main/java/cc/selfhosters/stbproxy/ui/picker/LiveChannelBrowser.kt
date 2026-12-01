@@ -50,158 +50,39 @@ import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
-import cc.selfhosters.stbproxy.ui.common.AppChip
-import cc.selfhosters.stbproxy.ui.common.PageHeader
-import cc.selfhosters.stbproxy.ui.common.PortalChips
-import cc.selfhosters.stbproxy.ui.common.PortalFilterChips
 import cc.selfhosters.stbproxy.ui.common.PortalOption
-import cc.selfhosters.stbproxy.ui.common.RoundIconButton
 import cc.selfhosters.stbproxy.ui.common.Shelf
-import cc.selfhosters.stbproxy.ui.common.ShowTile
 import cc.selfhosters.stbproxy.ui.common.designSizes
-import cc.selfhosters.stbproxy.ui.common.showTileArtHeight
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.common.showPortalFilter
 import cc.selfhosters.stbproxy.ui.theme.Tokens
 import kotlinx.coroutines.delay
 import java.time.Instant
 
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import cc.selfhosters.stbproxy.ui.common.BrowseHeader
+import cc.selfhosters.stbproxy.ui.common.BrowseTabRow
+import cc.selfhosters.stbproxy.ui.common.FilterOption
+import cc.selfhosters.stbproxy.ui.common.FilterPanel
+import cc.selfhosters.stbproxy.ui.common.FilterSection
+import cc.selfhosters.stbproxy.ui.common.HeaderIcon
+import cc.selfhosters.stbproxy.ui.common.TvPill
+import cc.selfhosters.stbproxy.ui.common.LogoCard
+import cc.selfhosters.stbproxy.ui.common.logoCardArtHeight
+import cc.selfhosters.stbproxy.ui.common.rememberBrowseFocus
+import cc.selfhosters.stbproxy.ui.common.tabStrip
+import cc.selfhosters.stbproxy.ui.common.LiveFilters
+import cc.selfhosters.stbproxy.ui.common.liveFiltersChanged
+import cc.selfhosters.stbproxy.ui.common.ALL_PORTALS_LABEL
 /*
- * The pieces Live TV and Multiview's channel picker share: the filter rows (portal,
- * All / Favourites / Block faves / Recent, Blocks / Genres, the group chips) and the
- * channel area (a row per group under the All chip, else one grid of show tiles).
- * What they show comes from [liveChannelView].
+ * The pieces Live TV and Multiview's channel picker share: the channel area (a row per
+ * group under All, else one grid of logo cards), sized like On Demand's posters.
  */
 
-/** Columns of show tiles: as many as fit at this width. */
+/** Columns of logo cards: as many as fit at this width (On Demand's poster grid). */
 @Composable
-internal fun liveGridColumns(): GridCells = GridCells.Adaptive(minSize = if (isTvDevice()) 200.dp else 160.dp)
-
-/**
- * The filter rows over the channels. Phone: the portal filter gets a row of its own;
- * TV: it follows the other chips. [onGroupMode] is null when there are no Blocks to
- * group by. The group chips (All, then each Block or Genre with something from the
- * chosen portal) are left out for Recent, which spans every group.
- */
-@Composable
-internal fun LiveChannelFilters(
-    view: LiveChannelView,
-    filter: ChannelFilter,
-    onFilter: (ChannelFilter) -> Unit,
-    onGroup: (String) -> Unit,
-    onGroupMode: ((GroupMode) -> Unit)?,
-    onPortal: (String?) -> Unit,
-    palette: PickerPalette,
-    recentChip: FocusRequester = remember { FocusRequester() },
-    onClearRecent: (() -> Unit)? = null,
-    /** False under Live TV's All view: each group has its row there, with See all. */
-    showGroups: Boolean = true,
-) {
-    val isTv = isTvDevice()
-    if (!isTv) {
-        PortalFilterChips(
-            portals = view.portals,
-            selected = view.portal,
-            onSelect = onPortal,
-            modifier = Modifier.padding(vertical = 4.dp),
-            contentPadding = PaddingValues(horizontal = designSizes().gutter),
-        )
-    }
-    FilterRow(
-        filter = filter,
-        onFilter = onFilter,
-        options = ChannelFilter.entries,
-        recentChip = recentChip,
-        onClearRecent = onClearRecent,
-        groupMode = view.mode.takeIf { onGroupMode != null },
-        onGroupMode = onGroupMode ?: {},
-        portals = if (isTv) view.portals else emptyList(),
-        portal = view.portal,
-        onPortal = onPortal,
-    )
-    if (!view.showingRecent && showGroups) {
-        PhoneBlockChips(
-            rail = view.rail,
-            activeBlock = view.activeGroup,
-            searching = view.searching,
-            resultCount = view.grid.size,
-            blockCounts = view.groupCounts,
-            palette = palette,
-            onSelect = onGroup,
-            allCount = view.channels.size,
-        )
-    }
-}
-
-/**
- * All / Favourites / Block favourites / Recent filter chips, then (given [groupMode])
- * Blocks / Genres, then the [portals] filter (TV).
- */
-@Composable
-private fun FilterRow(
-    filter: ChannelFilter,
-    onFilter: (ChannelFilter) -> Unit,
-    options: List<ChannelFilter>,
-    /** On the Recent chip: Clear, and removing the last recent channel, focus it. */
-    recentChip: FocusRequester,
-    onClearRecent: (() -> Unit)?,
-    groupMode: GroupMode?,
-    onGroupMode: (GroupMode) -> Unit,
-    portals: List<PortalOption>,
-    portal: String?,
-    onPortal: (String?) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = designSizes().gutter, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Clear vanishes once pressed: the remote's focus goes back to Recent, not the nav rail.
-        options.forEach { option ->
-            AppChip(
-                label = option.label,
-                selected = option == filter,
-                onClick = { onFilter(option) },
-                modifier = if (option == ChannelFilter.RECENT) Modifier.focusRequester(recentChip) else Modifier,
-            )
-            if (option == ChannelFilter.RECENT && onClearRecent != null) {
-                AppChip(
-                    label = "✕ Clear",
-                    selected = false,
-                    onClick = {
-                        runCatching { recentChip.requestFocus() }
-                        onClearRecent()
-                    },
-                )
-            }
-        }
-        if (groupMode != null) {
-            FilterDivider()
-            GroupMode.entries.forEach { option ->
-                AppChip(label = option.label, selected = option == groupMode, onClick = { onGroupMode(option) })
-            }
-        }
-        if (showPortalFilter(portals)) {
-            FilterDivider()
-            PortalChips(portals = portals, selected = portal, onSelect = onPortal)
-        }
-    }
-}
-
-/** The thin rule between the filter row's chip groups. */
-@Composable
-private fun RowScope.FilterDivider() {
-    Box(
-        Modifier
-            .align(Alignment.CenterVertically)
-            .padding(horizontal = 6.dp)
-            .width(1.dp)
-            .height(22.dp)
-            .background(Tokens.Line2),
-    )
-}
+internal fun liveGridColumns(): GridCells = GridCells.Adaptive(minSize = if (isTvDevice()) 124.dp else 104.dp)
 
 /**
  * The channels of a [view] in a grid: under the All chip a row per group (Favourites
@@ -246,7 +127,7 @@ internal fun LazyGridScope.liveChannelItems(
                 modifier = Modifier.bleed(gutter).padding(top = 14.dp),
                 onSeeAll = shelf.group?.let { group -> { onSeeAll(group) } },
                 state = rowState,
-                seeAllHeight = showTileArtHeight(),
+                seeAllHeight = logoCardArtHeight(),
                 seeAllFocus = seeAllFocus,
             ) {
                 lazyItemsIndexed(shelf.channels, key = { _, c -> rowKey(c) }) { j, c ->
@@ -289,12 +170,13 @@ internal fun Modifier.bleed(gutter: Dp): Modifier = layout { measurable, constra
 }
 
 /**
- * Multiview's channel picker (spec 2.7 Pick): Live TV's browser over the whole screen,
- * so one Tile's channel can be chosen without leaving the grid. The same search, chips,
- * favourites filter, Recent and portal filter (sharing Live TV's remembered portal
- * through [portalPref] / [onPortalChange], and its Blocks / Genres choice), and the
- * same show tiles, the Tile's [current] channel outlined and focused first on TV.
- * Choosing a channel hands it to [onSelect]; Back or ✕ cancels.
+ * Multiview's channel picker (spec 2.7 Pick): Live TV over the whole screen, so one Tile's
+ * channel can be chosen without leaving the grid. The same header, tabs (All, Favourites,
+ * Recent, each Block or Genre, More), Filter (Blocks / Genres and the portal shared with
+ * Live TV through [groupMode] / [portalPref], Block favourites) and logo cards, plus a
+ * search field: the picker can't send you to the Search tab. The Tile's [current] channel
+ * is outlined and focused first on TV. Choosing a channel hands it to [onSelect]; Back or
+ * ✕ cancels.
  */
 @Composable
 fun ChannelPickerOverlay(
@@ -314,25 +196,39 @@ fun ChannelPickerOverlay(
     val palette = pickerPalette()
     val sizes = designSizes()
     val isTv = isTvDevice()
+    val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf(ChannelFilter.ALL) }
-    var activeGroup by rememberSaveable { mutableStateOf(ALL_GROUPS) }
+    var tab by rememberSaveable { mutableStateOf(ALL_GROUPS) }
+    var blockFavouritesOnly by rememberSaveable { mutableStateOf(false) }
+    var panel by remember { mutableStateOf<LivePanel?>(null) }
     val now by produceState(Instant.now()) {
         while (true) {
             delay(60_000)
             value = Instant.now()
         }
     }
-    val view = remember(groupMode, blocks, channels, portalPref, activeGroup, query, filter, recentKeys) {
-        liveChannelView(groupMode, blocks, channels, portalPref, activeGroup, query, filter, recentKeys)
+    val view = remember(groupMode, blocks, channels, portalPref, tab, blockFavouritesOnly, query, recentKeys) {
+        pickerTabView(groupMode, blocks, channels, portalPref, tab, blockFavouritesOnly, query, recentKeys)
     }
     val currentKey = current?.let(::rowKey)
     val focus = liveFocusTarget(view, currentKey)
     val gridState = rememberLazyGridState()
     val cardFocus = remember { FocusRequester() }
+    val browseFocus = rememberBrowseFocus()
     // TV: set once the card focus is seeded on has taken it.
     var cardFocused by remember { mutableStateOf(false) }
     fun nn(c: Channel): NowNext? = nowNext.resolvedFor(c.epgId, now)
+    fun selectTab(key: String) {
+        tab = key
+        query = ""
+    }
+    fun closePanel() {
+        val was = panel
+        panel = null
+        if (isTv) scope.launch { if (was == LivePanel.FILTER) browseFocus.focusFilter() else browseFocus.focusTabs() }
+    }
+    val groupByOffered = blocks.isNotEmpty()
+    val strip = tabStrip(liveFixedTabs(), liveGroupTabs(view), view.activeGroup)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -350,67 +246,97 @@ fun ChannelPickerOverlay(
                     }
                     return false
                 }
-                val item = 1 + if (view.showAll) focus.shelf else focus.index
+                val item = if (view.showAll) focus.shelf else focus.index
                 if (!tryFocus()) {
                     // The card is not laid out yet (further down): bring its row in, then focus it.
                     gridState.scrollToItem(item)
                     delay(100)
                     tryFocus()
                 }
-                // Focusing scrolls the card's row to the top; with it in the first row,
-                // bring the title, search and chips back into view above it.
-                delay(300)
-                if (gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }?.row == 1) {
-                    gridState.scrollToItem(0)
-                }
             }
         }
-        Box(
+        when (panel) {
+            LivePanel.FILTER -> FilterPanel(
+                title = "Filter",
+                sections = listOfNotNull(
+                    FilterSection(
+                        "Group channels by",
+                        listOf(FilterOption(GroupMode.BLOCKS.name, "Blocks"), FilterOption(GroupMode.GENRES.name, "Genres")),
+                        view.mode.name,
+                        { onGroupModeChange(GroupMode.valueOf(it)) },
+                    ).takeIf { groupByOffered },
+                    FilterSection(
+                        "Show",
+                        listOf(FilterOption("all", "All channels"), FilterOption("block", "Block favourites")),
+                        if (blockFavouritesOnly) "block" else "all",
+                        { blockFavouritesOnly = it == "block" },
+                    ),
+                    FilterSection(
+                        "Portal",
+                        listOf(FilterOption("", ALL_PORTALS_LABEL)) + view.portals.map { FilterOption(it.id, it.name) },
+                        view.portal.orEmpty(),
+                        { onPortalChange(it.ifEmpty { null }) },
+                    ).takeIf { showPortalFilter(view.portals) },
+                ),
+                onDismiss = ::closePanel,
+            )
+            LivePanel.MORE -> FilterPanel(
+                title = if (view.mode == GroupMode.GENRES) "Genres" else "Blocks",
+                sections = listOf(
+                    FilterSection(null, strip.more.map { FilterOption(it.key, it.label, it.count) }, view.activeGroup, ::selectTab, list = true),
+                ),
+                onDismiss = ::closePanel,
+                closeOnSelect = true,
+            )
+            null -> Unit
+        }
+        Column(
             Modifier
                 .fillMaxSize()
                 .background(palette.background)
                 .safeDrawingPadding(),
         ) {
+            BrowseHeader(
+                title = title,
+                meta = current?.let { "Now: ${it.name}" },
+                filterChanged = liveFiltersChanged(LiveFilters(view.mode == GroupMode.GENRES, blockFavouritesOnly, view.portal), groupByOffered),
+                onFilter = { panel = LivePanel.FILTER },
+                focus = browseFocus,
+                phoneActions = { HeaderIcon(Icons.Filled.Close, "Cancel", onDismiss) },
+                tvActions = { TvPill("Cancel", onClick = onDismiss) },
+            )
+            SearchField(query = query, onQueryChange = { query = it }, palette = palette, mode = view.mode)
+            BrowseTabRow(
+                strip = strip,
+                selected = view.activeGroup,
+                onSelect = ::selectTab,
+                onMore = { panel = LivePanel.MORE },
+                focus = browseFocus,
+                starred = FAVOURITES_TAB,
+                modifier = Modifier.padding(top = if (isTv) 10.dp else 2.dp, bottom = if (isTv) 8.dp else 4.dp),
+            )
             LazyVerticalGrid(
                 state = gridState,
                 columns = liveGridColumns(),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .focusGroup(),
-                contentPadding = PaddingValues(start = sizes.gutter, end = sizes.gutter, bottom = 32.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth().focusGroup(),
+                // The gutter is for the grid's cards: full-width rows (shelves) bleed into it.
+                contentPadding = PaddingValues(start = sizes.gutter, end = sizes.gutter, top = if (view.showAll) 0.dp else 8.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(liveRowSpacing(view)),
                 horizontalArrangement = Arrangement.spacedBy(if (isTv) 18.dp else 14.dp),
             ) {
-                item(key = "__tools__", span = { GridItemSpan(maxLineSpan) }) {
-                    Column(Modifier.bleed(sizes.gutter)) {
-                        PageHeader(
-                            title = title,
-                            subtitle = current?.let { "Now: ${it.name}" },
-                        ) { RoundIconButton(Icons.Filled.Close, "Cancel", onDismiss) }
-                        SearchField(query = query, onQueryChange = { query = it }, palette = palette, mode = view.mode)
-                        LiveChannelFilters(
-                            view = view,
-                            filter = filter,
-                            onFilter = { filter = it },
-                            onGroup = { if (!view.searching) activeGroup = it },
-                            onGroupMode = onGroupModeChange.takeIf { blocks.isNotEmpty() },
-                            onPortal = onPortalChange,
-                            palette = palette,
-                        )
-                    }
-                }
                 liveChannelItems(
                     view = view,
                     gutter = sizes.gutter,
                     emptyText = when {
-                        view.showingRecent && !view.searching -> RECENT_EMPTY_NOTICE
                         view.searching -> "No channels match \"$query\""
+                        view.activeGroup == RECENT_TAB -> RECENT_EMPTY_NOTICE
+                        view.activeGroup == FAVOURITES_TAB -> FAVOURITES_EMPTY_NOTICE
                         else -> NO_MATCH_NOTICE
                     },
-                    onSeeAll = { activeGroup = it },
+                    onSeeAll = ::selectTab,
                     focus = focus,
                     shelfTile = { _, c, here ->
-                        ShowTile(
+                        LogoCard(
                             channel = c,
                             nowNext = nn(c),
                             onClick = { onSelect(c) },
@@ -421,7 +347,7 @@ fun ChannelPickerOverlay(
                         )
                     },
                     gridTile = { c, here ->
-                        ShowTile(
+                        LogoCard(
                             channel = c,
                             nowNext = nn(c),
                             onClick = { onSelect(c) },

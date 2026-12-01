@@ -100,7 +100,7 @@ import cc.selfhosters.stbproxy.ui.common.LocalTunerMarks
 import cc.selfhosters.stbproxy.ui.common.MetaTextButton
 import cc.selfhosters.stbproxy.ui.common.MultiviewIcon
 import cc.selfhosters.stbproxy.ui.common.NoticeBanner
-import cc.selfhosters.stbproxy.ui.common.ShowTile
+import cc.selfhosters.stbproxy.ui.common.LogoCard
 import cc.selfhosters.stbproxy.ui.common.TvEditable
 import cc.selfhosters.stbproxy.ui.common.TvPill
 import cc.selfhosters.stbproxy.ui.common.countLabel
@@ -134,14 +134,14 @@ internal data class PickerPalette(
 )
 
 /** Which sheet / panel Live TV has open. */
-private enum class LivePanel { FILTER, MORE }
+internal enum class LivePanel { FILTER, MORE }
 
 /**
  * Live TV (`.scratch/ui-filters-prototype`, variant A): the title with the Filter, one row
  * of tabs — All, ★ Favourites, Recent, then each Block or Genre (past eight, behind More) —
  * and the channels. All shows a hero for something on now (a favourite when one is) and a
  * row per group, Recent and Favourites first; any other tab that one grid (a row's See all
- * selects its tab). Every channel is a [ShowTile]. The Filter groups by Blocks or Genres,
+ * selects its tab). Every channel is a [LogoCard] (`.scratch/live-tv-cards`, variant B). The Filter groups by Blocks or Genres,
  * keeps to Block favourites, and (with two or more portals) to one portal's channels, which
  * the player opened from here zaps through too. Search is its own screen. [onChannelClick]
  * carries the zap scope: Favourites walk the favourites, anything else the channel's group.
@@ -500,7 +500,7 @@ fun PickerScreen(
                         shelfTile = { shelf, c, here ->
                             // The Recent row: a long press takes the channel out of it.
                             val removable = if (shelf.recent) recentRemoval.item(recentKey(c)) { removeRecent(c, shelf.channels) } else null
-                            ShowTile(
+                            LogoCard(
                                 channel = c,
                                 nowNext = nn(c),
                                 onClick = {
@@ -517,7 +517,7 @@ fun PickerScreen(
                         gridTile = { c, here ->
                             // Recent only: a long press takes the channel out of it.
                             val removable = if (showingRecent) recentRemoval.item(recentKey(c)) { removeRecent(c) } else null
-                            ShowTile(
+                            LogoCard(
                                 channel = c,
                                 nowNext = nn(c),
                                 onClick = {

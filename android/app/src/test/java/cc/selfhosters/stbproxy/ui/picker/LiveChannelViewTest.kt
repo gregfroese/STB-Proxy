@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** What Live TV and Multiview's channel picker show for a set of choices, and where TV focus lands. */
+/** What Multiview's channel picker shows (Live TV's tabs, plus its search) for a set of choices, and where TV focus lands. */
 class LiveChannelViewTest {
 
     private fun channel(
@@ -42,11 +42,11 @@ class LiveChannelViewTest {
         portalPref: String? = null,
         active: String? = ALL_GROUPS,
         query: String = "",
-        filter: ChannelFilter = ChannelFilter.ALL,
+        blockFavouritesOnly: Boolean = false,
         recent: List<String> = emptyList(),
         mode: GroupMode = GroupMode.BLOCKS,
         blockList: List<String> = blocks,
-    ) = liveChannelView(mode, blockList, lineup, portalPref, active, query, filter, recent)
+    ) = pickerTabView(mode, blockList, lineup, portalPref, active, blockFavouritesOnly, query, recent)
 
     @Test
     fun `every portal is offered, and all channels show without a choice`() {
@@ -95,27 +95,32 @@ class LiveChannelViewTest {
     }
 
     @Test
-    fun `search spans every group of the chosen portal and counts per group`() {
+    fun `search spans every group of the chosen portal, whatever the tab`() {
         val v = view(portalPref = "a", active = "News", query = "sports")
         assertTrue(v.searching)
         assertFalse(v.showAll)
         assertEquals(listOf(sportsA), v.grid)
-        assertEquals(mapOf("News" to 0, "Sports" to 1), v.groupCounts)
+        assertTrue(v.shelves.isEmpty())
     }
 
     @Test
-    fun `the favourites filter narrows the grid`() {
-        assertEquals(listOf(sportsA), view(active = "Sports", filter = ChannelFilter.FAVOURITES).grid)
+    fun `search finds a channel by its number`() {
+        assertEquals(listOf(kidsB), view(query = "4").grid)
+    }
+
+    @Test
+    fun `the Favourites tab narrows to the favourites`() {
+        assertEquals(listOf(sportsA), view(active = FAVOURITES_TAB).grid)
     }
 
     @Test
     fun `Recent lists the portal's recent channels newest first`() {
         val keys = listOf("b/3", "a/2", "a/1")
-        val v = view(filter = ChannelFilter.RECENT, recent = keys)
+        val v = view(active = RECENT_TAB, recent = keys)
         assertTrue(v.showingRecent)
         assertFalse(v.showAll)
         assertEquals(listOf(sportsB, newsA, sportsA), v.grid)
-        assertEquals(listOf(newsA, sportsA), view(portalPref = "a", filter = ChannelFilter.RECENT, recent = keys).grid)
+        assertEquals(listOf(newsA, sportsA), view(portalPref = "a", active = RECENT_TAB, recent = keys).grid)
     }
 
     @Test
@@ -142,8 +147,8 @@ class LiveChannelViewTest {
     }
 
     @Test
-    fun `only the All filter shows the Recent row`() {
-        val v = view(filter = ChannelFilter.FAVOURITES, recent = listOf("a/1"))
+    fun `a search hides the rows, Recent with them`() {
+        val v = view(query = "news", recent = listOf("a/1"))
         assertTrue(v.shelves.none { it.recent })
     }
 
