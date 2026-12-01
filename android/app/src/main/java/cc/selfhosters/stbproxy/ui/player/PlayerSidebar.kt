@@ -41,9 +41,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.epg.Programme
+import cc.selfhosters.stbproxy.data.epg.episodeLine
+import cc.selfhosters.stbproxy.data.epg.episodeTeaser
 import cc.selfhosters.stbproxy.data.epg.resolveNowNext
 import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
+import cc.selfhosters.stbproxy.ui.common.EpisodeLine
 import cc.selfhosters.stbproxy.ui.common.PortalTag
 import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.picker.portalLabel
@@ -184,6 +187,7 @@ private fun ProgrammeCard(
             return@Column
         }
         BasicLabel(programme.title, scheme.onSurface, 13.sp, FontWeight.SemiBold, maxLines = 2)
+        EpisodeLine(programme.isNew, programme.episodeLine, scheme.onSurface, 11.sp, Modifier.padding(vertical = 2.dp))
         BasicLabel(programme.timeRange(zone), scheme.onSurfaceVariant, 11.sp)
         programme.description?.let {
             BasicLabel(it, scheme.onSurfaceVariant, 11.sp, maxLines = 2)
@@ -249,7 +253,9 @@ private fun ZapRow(
         Spacer(Modifier.width(9.dp))
         Column(modifier = Modifier.weight(1f)) {
             BasicLabel(channel.name, scheme.onSurface, 13.sp, maxLines = 1)
-            val nowTitle = resolveNowNext(nowNext, now)?.now?.title ?: "No guide data"
+            val nowTitle = resolveNowNext(nowNext, now)?.now
+                ?.let { p -> listOfNotNull(p.title, episodeTeaser(p.isNew, p.episodeLine)).joinToString(" · ") }
+                ?: "No guide data"
             BasicLabel(
                 "CH ${channel.number ?: "—"} · ${portalLabel(channel)} · $nowTitle",
                 scheme.onSurfaceVariant,

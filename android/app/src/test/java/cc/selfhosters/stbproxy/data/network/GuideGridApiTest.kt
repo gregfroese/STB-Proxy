@@ -60,6 +60,33 @@ class GuideGridApiTest {
     }
 
     @Test
+    fun `a programme carries TVmaze's episode data when the server matched it`() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"from": 1000, "to": 22600,
+                   "channels": [{"portal": "p1", "channelId": "9",
+                                 "programmes": [{"start": 1000, "stop": 2800, "title": "Crime Show",
+                                                 "season": 24, "number": 7, "episodeTitle": "Lucky Shot",
+                                                 "isNew": true, "showImage": "https://img.test/s.jpg",
+                                                 "tvmazeId": 60, "genres": ["Drama", "Crime"]},
+                                                {"start": 2800, "stop": 4600, "title": "News"}]}]}""",
+            ),
+        )
+        val (matched, plain) = api().fetchGuideGrid(1000, 22600, listOf("p1:9")).channels[0].programmes
+
+        assertEquals(24, matched.season)
+        assertEquals(7, matched.number)
+        assertEquals("Lucky Shot", matched.episodeTitle)
+        assertEquals(true, matched.isNew)
+        assertEquals("https://img.test/s.jpg", matched.showImage)
+        assertEquals(60, matched.tvmazeId)
+        assertEquals(listOf("Drama", "Crime"), matched.genres)
+        assertNull(plain.season)
+        assertNull(plain.tvmazeId)
+        assertEquals(false, plain.isNew)
+    }
+
+    @Test
     fun `a window left to the server sends no from or to, and no channels means all`() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"from": 1, "to": 2, "channels": []}"""))
         val grid = api().fetchGuideGrid(null, null, emptyList())

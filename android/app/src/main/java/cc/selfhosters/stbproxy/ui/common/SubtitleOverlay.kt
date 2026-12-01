@@ -52,10 +52,13 @@ fun SubtitleOverlay(player: Player, modifier: Modifier = Modifier) {
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
+    val inPip = rememberIsInPipMode()
     if (cues.isEmpty()) return
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
-        val fontSize = with(density) { (maxHeight * 0.05f).coerceIn(12.dp, 44.dp).toSp() }
+        // The PiP window is a few centimetres wide: a smaller floor, or one line fills it.
+        val floor = if (inPip) 7.dp else 12.dp
+        val fontSize = with(density) { (maxHeight * 0.05f).coerceIn(floor, 44.dp).toSp() }
         val (bitmaps, texts) = cues.partition { it.bitmap != null }
         bitmaps.forEach { cue ->
             val bitmap = cue.bitmap ?: return@forEach

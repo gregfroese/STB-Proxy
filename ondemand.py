@@ -73,6 +73,8 @@ SORTS = {
     "year": "i.year IS NULL, i.year DESC, " + NEWEST,
     "rating": "i.rating IS NULL, i.rating DESC, " + NEWEST,
 }
+# What a viewer's list can keep to: Movies or Series.
+KINDS = ("movie", "series")
 
 # An incremental pull (newest first, up to the first page with nothing new) this often.
 REFRESH_AGE = 2 * 3600
@@ -633,7 +635,8 @@ class Index:
         )
         return detail
 
-    def items(self, portals, category=None, q=None, sort=None, offset=0, limit=60, visible=Filter()):
+    def items(self, portals, category=None, q=None, sort=None, offset=0, limit=60, visible=Filter(),
+              kind=None):
         """A page of the items of these portals that `visible` (a Filter) lets through:
         (exact total, [list item]).
 
@@ -642,6 +645,7 @@ class Index:
         - `q` searches titles (name and original name, not actors): each word is a prefix,
           accents and case are ignored. Results rank by relevance, then Recently added.
         - `sort` is one of SORTS. It defaults to Recently added, or relevance for a search.
+        - `kind` is one of KINDS to list only Movies or only Series; None lists both.
         """
         portals = list(portals)
         match = searchQuery(q) if q is not None else None
@@ -659,6 +663,9 @@ class Index:
             where.append("EXISTS (SELECT 1 FROM categories c WHERE c.portal = i.portal "
                          "AND c.merged = ? AND c.id IN (i.category_0, i.category_1, i.category_2))")
             args = args + [category]
+        if kind is not None:
+            where.append("i.kind = ?")
+            args = args + [kind]
         where, args = visibleWhere(where, args, visible)
         if sort:
             order = SORTS[sort]

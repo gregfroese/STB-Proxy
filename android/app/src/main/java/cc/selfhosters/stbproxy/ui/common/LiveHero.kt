@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.selfhosters.stbproxy.data.epg.NowNext
+import cc.selfhosters.stbproxy.data.epg.episodeLine
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.ui.picker.portalLabel
 import cc.selfhosters.stbproxy.ui.theme.Tokens
@@ -62,6 +63,9 @@ fun LiveHero(
             .height(height ?: if (isTv) 340.dp else 500.dp)
             .background(artBrush(channel.name)),
     ) {
+        // The show's artwork (TVmaze), blurred, over the channel's tint when there is some;
+        // the scrims below keep the copy legible.
+        ShowArt(programme?.showImage, scrim = Brush.verticalGradient(listOf(Color(0x33000000), Color(0x66000000))), blurred = true)
         // The channel's logo, large, on the right (on phones, above the copy).
         ChannelLogoTile(
             channel,
@@ -111,6 +115,13 @@ fun LiveHero(
                 overflow = TextOverflow.Ellipsis,
             )
             if (programme != null) {
+                EpisodeLine(
+                    programme.isNew,
+                    programme.episodeLine,
+                    Tokens.Text1,
+                    if (isTv) 16.sp else 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(max = 380.dp)) {
                     Text(clock(programme.start), color = Tokens.Text2, fontSize = 12.sp)
                     ProgressBar(

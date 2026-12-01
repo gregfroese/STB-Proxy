@@ -11,6 +11,7 @@ import java.time.Instant
 import cc.selfhosters.stbproxy.ui.common.PortalOption
 import cc.selfhosters.stbproxy.ui.common.distinctPortals
 import cc.selfhosters.stbproxy.ui.common.effectivePortal
+import cc.selfhosters.stbproxy.ui.common.BrowseTab
 
 /** Rail entry for public channels that sit in no visible Block (`blocks: []`) or genre. */
 const val OTHER_BLOCK = "Other"
@@ -373,3 +374,91 @@ fun showTileMeta(nowNext: NowNext?, now: Instant): String {
         nowNext.next?.title?.takeIf { it.isNotBlank() }?.let { "Next $it" },
     ).joinToString(" · ").ifEmpty { "On now" }
 }
+
+// ---- Live TV's tabs (`.scratch/ui-filters-prototype`, variant A) ----
+
+/** Live TV's ★ Favourites tab: every favourite, in a grid. Not a name a Block or Genre can have. */
+const val FAVOURITES_TAB = "\u0000favourites"
+
+/** Live TV's Recent tab: the channels last watched here, newest first. */
+const val RECENT_TAB = "\u0000recent"
+
+/** The tab shown selected: [tab] while it is All, Favourites, Recent or still in the [rail], else All. */
+fun activeTabIn(rail: List<BlockEntry>, tab: String?): String = when (tab) {
+    FAVOURITES_TAB, RECENT_TAB -> tab
+    else -> activeGroupIn(rail, tab)
+}
+
+/**
+ * What Live TV shows for a [tab] (see [activeTabIn]): All is the hero and a row per group
+ * (Recent and Favourites first), any other tab one grid — the favourites, the recent
+ * channels (newest first) or one Block or Genre. [blockFavouritesOnly] (the Filter's
+ * "Block favourites") keeps every tab to channels that are a favourite in some Block;
+ * the portal keeps everything to that portal's channels.
+ */
+fun liveTabView(
+    groupMode: GroupMode,
+    blocks: List<String>,
+    lineup: List<Channel>,
+    portalPref: String?,
+    tab: String?,
+    blockFavouritesOnly: Boolean,
+    recentKeys: List<String> = emptyList(),
+): LiveChannelView {
+    val mode = effectiveGroupMode(groupMode, blocks)
+    val portals = lineupPortals(lineup)
+    val portal = effectivePortal(portalPref, portals)
+    val channels = channelsOfPortal(lineup, portal)
+    val rail = portalGroupRail(mode, blocks, lineup, portal)
+    val active = activeTabIn(rail, tab)
+    val show = if (blockFavouritesOnly) ChannelFilter.BLOCK_FAVOURITES else ChannelFilter.ALL
+    val recent = recentChannels(recentKeys, channels)
+    val showAll = active == ALL_GROUPS
+    val grid = when (active) {
+        ALL_GROUPS -> emptyList()
+        FAVOURITES_TAB -> sortChannels(applyChannelFilter(channels.filter { it.favourite }, show))
+        RECENT_TAB -> applyChannelFilter(recent, show)
+        else -> sortChannels(applyChannelFilter(channelsInGroup(mode, channels, active), show))
+    }
+    return LiveChannelView(
+        mode = mode,
+        portals = portals,
+        portal = portal,
+        channels = channels,
+        rail = rail,
+        activeGroup = active,
+        searching = false,
+        showingRecent = active == RECENT_TAB,
+        showAll = showAll,
+        shelves = if (showAll) liveShelves(mode, rail, channels, show, recent) else emptyList(),
+        grid = grid,
+        groupCounts = rail.associate { entry ->
+            entry.name to applyChannelFilter(channelsInGroup(mode, channels, entry.name), show).size
+        },
+    )
+}
+
+/** Live TV's fixed tabs: All, ★ Favourites, Recent. */
+fun liveFixedTabs(): List<BrowseTab> = listOf(
+    BrowseTab(ALL_GROUPS, "All"),
+    BrowseTab(FAVOURITES_TAB, "Favourites"),
+    BrowseTab(RECENT_TAB, "Recent"),
+)
+
+/** A tab per Block or Genre of the [view], with its channel count (for the More list). */
+fun liveGroupTabs(view: LiveChannelView): List<BrowseTab> =
+    view.rail.map { BrowseTab(it.name, it.name, view.groupCounts[it.name] ?: it.count) }
+
+/**
+ * The count on Live TV's title line: the channels of a tab's grid, or under All every
+ * channel the rows can show (each once, however many groups it is in).
+ */
+fun liveTabCount(view: LiveChannelView): Int =
+    if (view.showAll) {
+        view.shelves.filter { !it.recent && it.group != null }
+            .flatMap { it.channels }
+            .distinctBy { "${it.portal}/${it.channelId}" }
+            .size
+    } else {
+        view.grid.size
+    }

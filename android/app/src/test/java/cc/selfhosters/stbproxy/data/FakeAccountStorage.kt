@@ -51,5 +51,12 @@ class FakeAccountStorage(
         if (encoded == null) trackPreferences.remove(kind) else trackPreferences[kind] = encoded
     }
 
+    private val searches = mutableMapOf<String, String>()
+
+    override fun readRecentSearches(account: String): String? = searches[account]
+    override fun writeRecentSearches(account: String, encoded: String?) {
+        if (encoded == null) searches.remove(account) else searches[account] = encoded
+    }
+
     fun passwordCount(): Int = passwords.size
 }

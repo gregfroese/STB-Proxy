@@ -106,6 +106,16 @@ import cc.selfhosters.stbproxy.ui.player.onDemandMediaItem
 import cc.selfhosters.stbproxy.ui.player.shouldAutoFullscreen
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import cc.selfhosters.stbproxy.ui.common.PipGlyph
+import cc.selfhosters.stbproxy.ui.common.PipPicture
+import cc.selfhosters.stbproxy.ui.common.pictureInPictureOffer
+import cc.selfhosters.stbproxy.ui.common.rememberIsInPipMode
+import cc.selfhosters.stbproxy.ui.player.PlayerMediaSessionEffect
+import cc.selfhosters.stbproxy.ui.player.SessionTransport
+import cc.selfhosters.stbproxy.ui.player.onDemandSessionInfo
 
 /** [PlaybackPort] over the Media3 player. */
 private class ExoPlaybackPort(private val player: ExoPlayer) : PlaybackPort {
@@ -221,7 +231,15 @@ fun OnDemandPlayerScreen(start: OnDemandPlayStart, onBack: () -> Unit) {
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { controller.onStop() }
-    LaunchedEffect(state.finished) { if (state.finished) onBack() }
+    LaunchedEffect(state.finished) {
+        if (state.finished) {
+            // Finished inside the PiP window: close the window too, or it would go on
+            // showing the details page the player returns to.
+            val activity = context.findActivity()
+            if (activity?.isInPictureInPictureMode == true) activity.moveTaskToBack(false)
+            onBack()
+        }
+    }
     LaunchedEffect(state.toast) {
         state.toast?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
@@ -260,7 +278,39 @@ fun OnDemandPlayerScreen(start: OnDemandPlayStart, onBack: () -> Unit) {
     val aspect = aspectModes[aspectKey] ?: AspectMode.AUTO
     val onCycleAspect = { container.viewerPreferences.setAspectMode(aspectKey, aspect.next()) }
 
+    // Picture-in-picture (phone): leaving the app while the title plays, or the PiP
+    // button, shrinks it to a small window showing only the picture. The activity is only
+    // paused there, so the ON_STOP above (which ends the session) waits until the PiP
+    // window is closed.
+    val inPip = rememberIsInPipMode()
+    var videoBounds by remember { mutableStateOf<Rect?>(null) }
+    val enterPip = pictureInPictureOffer(
+        player = player,
+        aspect = aspect,
+        videoBounds = videoBounds,
+        allowed = state.overlay == null && state.endCard == null,
+    )
+
+    // Media keys, the PiP window's ▶/❚❚ and Assistant go through the controller, as the
+    // on-screen buttons do (a pause reports progress).
+    val transport = remember(controller) {
+        object : SessionTransport {
+            override fun togglePause() {
+                controller.input()
+                controller.togglePause()
+            }
+
+            override fun seekTo(ms: Long) {
+                controller.input()
+                controller.seekTo(ms)
+            }
+        }
+    }
+    val posterUrl = container.apiClient.onDemandPosterUrl(state.poster)
+    PlayerMediaSessionEffect(player, onDemandSessionInfo(state.choice.title, state.choice.subtitle, posterUrl), transport)
+
     val controls = rememberAutoHideControls()
+    LaunchedEffect(inPip) { if (!inPip) controls.show() }
     var dragging by remember { mutableStateOf(false) }
     val modal = state.endCard != null || state.overlay != null
     val loading = state.starting || picture.buffering
@@ -277,6 +327,7 @@ fun OnDemandPlayerScreen(start: OnDemandPlayStart, onBack: () -> Unit) {
         }
     }
     LaunchedEffect(tracks.menus.isEmpty()) { if (tracks.menus.isEmpty()) trackMenuOpen = false }
+    LaunchedEffect(inPip) { if (inPip) trackMenuOpen = false }
     if (trackMenuOpen && tracks.menus.isNotEmpty()) {
         TrackMenuDialog(
             menus = tracks.menus,
@@ -429,12 +480,17 @@ fun OnDemandPlayerScreen(start: OnDemandPlayStart, onBack: () -> Unit) {
             tracksLabel = tracksButtonLabel(tracks.menus),
             onOpenTracks = { openTracks(null) },
             onToggleFullscreen = if (isTv) null else onToggleFullscreen,
+            onEnterPip = enterPip,
+            onVideoBounds = { videoBounds = it },
             onBack = onBack,
             modifier = modifier,
         )
     }
 
-    if (isTv || immersive) {
+    if (inPip) {
+        // Only the picture: no controls, end card or messages in the small window.
+        PipPicture(player = player, aspect = aspect)
+    } else if (isTv || immersive) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -486,6 +542,8 @@ private fun PlayerStage(
     tracksLabel: String?,
     onOpenTracks: () -> Unit,
     onToggleFullscreen: (() -> Unit)?,
+    onEnterPip: (() -> Unit)?,
+    onVideoBounds: (Rect) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -514,7 +572,9 @@ private fun PlayerStage(
             Modifier.fillMaxSize()
         }
         if (endCard != null) Box(Modifier.fillMaxSize().background(EndCardBackground))
-        if (endCard == null || !compact) VideoSurface(player = player, aspect = aspect, showSubtitles = true, modifier = surface)
+        if (endCard == null || !compact) {
+            VideoSurface(player = player, aspect = aspect, showSubtitles = true, onVideoBounds = onVideoBounds, modifier = surface)
+        }
 
         if (loading && state.overlay == null && endCard == null) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = Color.White)
@@ -556,6 +616,7 @@ private fun PlayerStage(
                 tracksLabel = tracksLabel,
                 onOpenTracks = onOpenTracks,
                 onToggleFullscreen = onToggleFullscreen,
+                onEnterPip = onEnterPip,
                 onBack = onBack,
             )
         }
@@ -601,6 +662,7 @@ private fun ControlsOverlay(
     tracksLabel: String?,
     onOpenTracks: () -> Unit,
     onToggleFullscreen: (() -> Unit)?,
+    onEnterPip: (() -> Unit)?,
     onBack: () -> Unit,
 ) {
     val pauseLabel = if (playWhenReady) "❚❚" else "▶"
@@ -675,6 +737,7 @@ private fun ControlsOverlay(
                 )
                 // Portrait: no room for the label; the gear opens the same menu.
                 if (compact && tracksLabel != null) ControlButton("⚙", onOpenTracks)
+                if (compact) onEnterPip?.let { PipButton(it, label = null) }
                 if (compact) onToggleFullscreen?.let { ControlButton("⛶", it) }
             }
             if (!compact) {
@@ -688,6 +751,7 @@ private fun ControlsOverlay(
                     Spacer(Modifier.weight(1f))
                     ControlButton("Aspect: ${aspect.label}", onCycleAspect)
                     tracksLabel?.let { ControlButton(it, onOpenTracks) }
+                    onEnterPip?.let { PipButton(it, label = "Mini player") }
                     onToggleFullscreen?.let { ControlButton(if (immersive) "Exit full screen" else "⛶ Full screen", it) }
                 }
             }
@@ -934,6 +998,21 @@ private fun ControlButton(text: String, onClick: () -> Unit, focusRequester: Foc
             .focusRing(RoundedCornerShape(50)),
     ) {
         Text(text = text, color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false)
+    }
+}
+
+/** Picture-in-picture: its glyph, with [label] when there is room. */
+@Composable
+private fun PipButton(onClick: () -> Unit, label: String?) {
+    OutlinedButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        modifier = Modifier
+            .focusRing(RoundedCornerShape(50))
+            .semantics { contentDescription = "Picture-in-picture" },
+    ) {
+        PipGlyph(size = 16.dp)
+        label?.let { Text(text = it, color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp)) }
     }
 }
 

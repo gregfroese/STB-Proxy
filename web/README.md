@@ -14,6 +14,16 @@ It is a **BFF + SPA** pair, hosted on its own public LXC behind Caddy at
 
 The full design is in [`../.scratch/web-client/spec.md`](../.scratch/web-client/spec.md).
 
+### Installing it on a phone
+
+Over HTTPS the viewer installs as an app: Chrome on Android offers **Install app** (menu, or its
+install prompt), Safari on iOS has **Share → Add to Home Screen**. It then opens full screen with its
+own icon. `app/public/` holds the manifest (`manifest.webmanifest`), the icons (rendered from the
+SVGs in `public/icons/`) and `sw.js`, a service worker that exists only because Chrome's install
+prompt wants one: it caches nothing (page loads go to the network; the API, streams and the app's
+files aren't touched), so a deploy shows on the next load as before. The BFF serves the manifest
+and the worker with `Cache-Control: no-cache`.
+
 ## Layout
 
 ```

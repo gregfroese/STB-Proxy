@@ -337,6 +337,38 @@
     </div>
 
     <div class="card mb-3">
+        <div class="card-header">Guide</div>
+        <div class="card-body">
+            <div class="row g-3">
+
+                <div class="col-md-4">
+                    <div class="form-check form-switch">
+                        <input form="save" type="checkbox" class="form-check-input" id="tvmaze"
+                            name="tvmaze" value="true" {{ "checked" if settings['tvmaze']=='true' }}>
+                        <label class="form-check-label" for="tvmaze">Episode data from TVmaze</label>
+                    </div>
+                </div>
+
+                <div class="col-md-8">
+                    <label class="form-label" for="tvmaze countries">TVmaze countries</label>
+                    <input form="save" type="text" name="tvmaze countries" id="tvmaze countries" class="form-control"
+                        value="{{ settings['tvmaze countries'] }}" placeholder="US,CA">
+                    <div class="form-text">Two-letter country codes, separated by commas: the countries whose TV schedules
+                        the Guide is matched against.</div>
+                </div>
+
+                <div class="col-12">
+                    <div class="form-text">Adds season and episode numbers, episode titles, a <b>New</b> mark and show
+                        artwork to Guide programmes that match <a href="https://www.tvmaze.com" target="_blank"
+                        rel="noopener">TVmaze</a>'s schedules (shared under CC BY-SA). Nothing about your viewers is
+                        sent; if TVmaze can't be reached the Guide simply goes without.</div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
         <div class="card-header">Integrations</div>
         <div class="card-body">
             <div class="row g-3">

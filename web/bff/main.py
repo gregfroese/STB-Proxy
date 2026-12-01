@@ -289,7 +289,8 @@ async def epg(request: Request):
 async def _fetch_epg(request: Request, session: Session) -> dict:
     client: httpx.AsyncClient = request.app.state.client
     try:
-        upstream = await client.get("/xmltv", auth=_basic(request, session))
+        # episodes=1: with TVmaze's episode details, which plain /xmltv (Plex's) leaves out.
+        upstream = await client.get("/xmltv", params={"episodes": "1"}, auth=_basic(request, session))
     except httpx.HTTPError:
         raise proxy_unreachable()
 
@@ -837,6 +838,14 @@ _INDEX_HEADERS = {"Cache-Control": "no-cache"}
 _ASSET_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
 
 
+# The install manifest and the service worker: checked on every load like index.html, so a
+# changed name, icon or worker reaches installed apps. The manifest needs its own type.
+_REVALIDATED = {
+    "manifest.webmanifest": "application/manifest+json",
+    "sw.js": "text/javascript",
+}
+
+
 class _ImmutableAssets(StaticFiles):
     async def get_response(self, path: str, scope):  # type: ignore[override]
         response = await super().get_response(path, scope)
@@ -862,6 +871,10 @@ def _mount_spa() -> None:
             except ValueError:
                 raise not_found("Not found.")
             if candidate.is_file():
+                if path in _REVALIDATED:
+                    return FileResponse(
+                        candidate, media_type=_REVALIDATED[path], headers=_INDEX_HEADERS
+                    )
                 if candidate.name == "index.html":
                     headers = _INDEX_HEADERS
                 elif path.startswith("assets/"):

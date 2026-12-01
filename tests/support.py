@@ -79,4 +79,13 @@ def loadApp(testCase, config):
     patcher = mock.patch.object(appModule, "refreshLogoIndex", return_value=None)
     patcher.start()
     testCase.addCleanup(patcher.stop)
+    # Never call TVmaze in tests: it is unreachable, as when it is down. Tests of the episode
+    # data give TVMAZE a fake fetch themselves.
+    appModule.TVMAZE.fetch = unreachableTvMaze
+    appModule.TVMAZE.background = False
+    appModule.TVMAZE.sleep = lambda seconds: None
     return appModule
+
+
+def unreachableTvMaze(url):
+    raise OSError("no network in tests: " + url)

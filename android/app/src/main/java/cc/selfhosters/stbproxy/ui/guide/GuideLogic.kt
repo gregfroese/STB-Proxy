@@ -3,8 +3,22 @@ package cc.selfhosters.stbproxy.ui.guide
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
+import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.model.GuideHit
+import cc.selfhosters.stbproxy.ui.common.BrowseTab
+import cc.selfhosters.stbproxy.ui.common.PortalOption
+import cc.selfhosters.stbproxy.ui.picker.ALL_GROUPS
+import cc.selfhosters.stbproxy.ui.picker.BlockEntry
+import cc.selfhosters.stbproxy.ui.picker.FAVOURITES_TAB
+import cc.selfhosters.stbproxy.ui.picker.activeGroupIn
+import cc.selfhosters.stbproxy.ui.picker.channelsInGroup
+import cc.selfhosters.stbproxy.ui.picker.channelsOfPortal
+import cc.selfhosters.stbproxy.ui.picker.effectiveGroupMode
+import cc.selfhosters.stbproxy.ui.common.effectivePortal
+import cc.selfhosters.stbproxy.ui.picker.lineupPortals
+import cc.selfhosters.stbproxy.ui.picker.portalGroupRail
 import java.time.Instant
+import java.time.ZoneId
 
 /** The operator's five match modes (ticket 09), defaulting to prefix. */
 enum class GuideMode(val wire: String) {
@@ -84,3 +98,77 @@ fun guideNotice(failed: List<String>, partial: List<String>): String? {
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
+
+// ---- the Guide's tabs (All, ★ Favourites, each Block or Genre) ----
+
+/** What the Guide shows for its Filter and tab: the grid's channels, and the tabs to offer. */
+data class GuideTabView(
+    val mode: GroupMode,
+    val portals: List<PortalOption>,
+    /** The portal kept to (null: every portal). */
+    val portal: String?,
+    val rail: List<BlockEntry>,
+    /** The tab selected: [ALL_GROUPS], [FAVOURITES_TAB] or a Block or Genre. */
+    val active: String,
+    /** The grid's channels, in lineup order. */
+    val channels: List<Channel>,
+)
+
+/**
+ * The Guide for [tab]: All is every channel (of the [portalPref] portal, while the lineup
+ * has it), Favourites the starred ones, a Block or Genre its channels. A tab the lineup
+ * no longer has falls back to All.
+ */
+fun guideTabView(
+    groupMode: GroupMode,
+    blocks: List<String>,
+    lineup: List<Channel>,
+    portalPref: String?,
+    tab: String?,
+): GuideTabView {
+    val mode = effectiveGroupMode(groupMode, blocks)
+    val portals = lineupPortals(lineup)
+    val portal = effectivePortal(portalPref, portals)
+    val channels = channelsOfPortal(lineup, portal)
+    val rail = portalGroupRail(mode, blocks, lineup, portal)
+    val active = if (tab == FAVOURITES_TAB) FAVOURITES_TAB else activeGroupIn(rail, tab)
+    val shown = when (active) {
+        ALL_GROUPS -> channels
+        FAVOURITES_TAB -> channels.filter { it.favourite }
+        else -> channelsInGroup(mode, channels, active)
+    }
+    return GuideTabView(mode, portals, portal, rail, active, shown)
+}
+
+/** The Guide's fixed tabs: All, ★ Favourites. */
+fun guideFixedTabs(): List<BrowseTab> = listOf(BrowseTab(ALL_GROUPS, "All"), BrowseTab(FAVOURITES_TAB, "Favourites"))
+
+/** A tab per Block or Genre, with its channel count (for the More list). */
+fun guideGroupTabs(view: GuideTabView): List<BrowseTab> = view.rail.map { BrowseTab(it.name, it.name, it.count) }
+
+/**
+ * The Filter's "Channels without a guide: Hide": [channels] less those the grid had no
+ * programmes for in its window ([grid] by [gridKey], an empty list or one of [empty]).
+ * Channels not loaded yet stay until they are.
+ */
+fun withGuide(channels: List<Channel>, grid: Map<String, List<*>>, empty: Set<String>): List<Channel> =
+    channels.filter { channel ->
+        val key = gridKey(channel)
+        key !in empty && grid[key]?.isEmpty() != true
+    }
+
+/**
+ * The time control's label: "Now" around now, "Tonight" at 6 PM today, else the day and
+ * time the page starts ("Tomorrow 0:00").
+ */
+fun guideTimeLabel(pageStart: Long?, nowSec: Long, zone: ZoneId, time: (Long) -> String): String {
+    guidePageChips(pageStart, nowSec, zone).firstOrNull { it.selected }?.let { return it.label }
+    val window = shownGridWindow(pageStart, nowSec)
+    return "${dayWord(window.from, nowSec, zone)} ${time(window.from)}"
+}
+
+/** The Guide's title line: "45 channels · Updated 2 min ago" (either part when known). */
+fun guideMeta(count: Int?, loadedAt: Double?, nowSec: Long): String? = listOfNotNull(
+    count?.let { if (it == 1) "1 channel" else "$it channels" },
+    guideUpdatedLabel(loadedAt, nowSec)?.replaceFirst("Guide updated", "Updated"),
+).joinToString(" · ").ifEmpty { null }

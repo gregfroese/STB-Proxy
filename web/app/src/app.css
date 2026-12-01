@@ -637,6 +637,117 @@ a.btn {
   }
 }
 
+/* ---------- TVmaze episode data on a Programme (EpisodeLine.svelte, lib/episode.ts) ---------- */
+
+.newmark {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  flex: none;
+  vertical-align: middle;
+}
+
+.epline {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--t2);
+}
+
+.epline .eptext {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* inside a one-line row the line runs on after the title */
+.tlrow .n .epline {
+  display: inline-flex;
+  margin-left: 8px;
+  vertical-align: middle;
+  font-weight: 400;
+}
+
+.gcell .ept {
+  font-weight: 400;
+  color: var(--t2);
+}
+
+.gcell .pm .newmark {
+  margin-right: 6px;
+}
+
+.gpop .credit {
+  font-size: 11.5px;
+  color: var(--t3);
+  text-decoration: none;
+}
+
+.gpop .credit:hover {
+  color: var(--t2);
+  text-decoration: underline;
+}
+
+.hero .epline.heroep {
+  font-size: 16px;
+  margin: -6px 0 12px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.pbottom .epline.playerep {
+  margin: -4px 0 8px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* the show's poster behind a live card, under a scrim so the title stays legible */
+.livecard .showart {
+  position: absolute;
+  inset: 0;
+}
+
+.livecard .showart img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  display: block;
+}
+
+.livecard .showart::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    0deg,
+    rgba(8, 8, 11, 0.88) 0%,
+    rgba(8, 8, 11, 0.45) 55%,
+    rgba(8, 8, 11, 0.55) 100%
+  );
+}
+
+.livecard .show,
+.livecard .epline.cardep {
+  position: relative;
+}
+
+.livecard .epline.cardep {
+  margin-top: 4px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
 .pill {
   display: inline-flex;
   align-items: center;
@@ -1638,6 +1749,31 @@ a.btn {
   .odp-stage.carded video {
     width: 44%;
   }
+
+  .odp-player:not(.full) {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .odp-player:not(.full) .odp-top {
+    padding-top: 12px; /* the player already sits below the inset */
+  }
+
+  .odp-player:not(.full) .odp-info {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+
+/* The notch and the home bar (installed app, or Safari in landscape). */
+.odp-top {
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+
+.odp-bottom {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
 }
 
 /* ============================================================
@@ -3016,6 +3152,397 @@ a.btn {
   .zapstrip .livecard {
     width: 200px;
   }
+}
+
+/* The notch and the home bar (installed app, or Safari in landscape): the controls keep
+   clear of them; the picture may run underneath. */
+.ptop {
+  padding-top: max(18px, env(safe-area-inset-top));
+  padding-left: max(24px, env(safe-area-inset-left));
+  padding-right: max(24px, env(safe-area-inset-right));
+}
+
+.pbottom {
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+  padding-left: max(24px, env(safe-area-inset-left));
+  padding-right: max(24px, env(safe-area-inset-right));
+}
+
+.zapstrip {
+  padding-bottom: max(22px, env(safe-area-inset-bottom));
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+@media (max-width: 720px) {
+  .ptop {
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+  .pbottom {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+}
+
+/* ---------- the live player upright on a phone: video on top, details and channels below */
+
+.player.stacked {
+  padding-top: env(safe-area-inset-top);
+}
+
+.player.stacked .stage {
+  flex: none;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+}
+
+.player.stacked .ptop {
+  padding: 8px 8px 28px;
+}
+
+.player.stacked .ptop .logo,
+.player.stacked .ptop .logo-img {
+  display: none; /* the channel row below shows it */
+}
+
+.player.stacked .pbottom {
+  padding: 28px 8px 4px;
+  gap: 0;
+}
+
+/* Below the video instead. */
+.player.stacked .pbottom .pmeta,
+.player.stacked .pbottom h2,
+.player.stacked .pbottom .scrub {
+  display: none;
+}
+
+.player.stacked .ctrls .iconbtn,
+.player.stacked .ctrls .labelbtn {
+  width: 42px;
+  height: 42px;
+}
+
+.player.stacked .tmpop {
+  /* Open downward over the details: above the button there's only the video's height. */
+  bottom: auto;
+  top: calc(100% + 6px);
+  max-height: 50vh;
+}
+
+.player.stacked .errbox {
+  padding: 10px 14px;
+  overflow: auto;
+}
+
+.player.stacked .errbox .inner {
+  gap: 6px;
+}
+
+.player.stacked .errbox .erricon {
+  display: none;
+}
+
+.player.stacked .errbox h2 {
+  font-size: 17px;
+}
+
+.player.stacked .errbox p {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.player.stacked .errbox .btns {
+  margin-top: 4px;
+  gap: 6px;
+}
+
+.player.stacked .errbox .btn {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.player.stacked .chanentry {
+  top: 10px;
+  right: 12px;
+  font-size: 24px;
+  padding: 6px 12px;
+}
+
+.player.stacked .keyhelp {
+  position: fixed;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+
+.pdetail {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.pnow {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pchan {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 2px;
+}
+
+.pchan .who {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pchan .who b {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pchan .who span {
+  font-size: 12.5px;
+  color: var(--t3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pchan .who .ptag {
+  margin-left: 4px;
+  font-size: 12px;
+}
+
+.pchan .btn {
+  flex: none;
+  gap: 6px;
+}
+
+.pnow .pmeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pnow .pmeta .left {
+  margin-left: auto;
+  color: var(--t3);
+}
+
+.pnow h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  font-weight: 800;
+}
+
+.pnow .prog {
+  height: 3px;
+}
+
+.pdesc {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--t2);
+  white-space: pre-line;
+  padding: 0;
+}
+
+.pdesc.open {
+  display: block;
+  max-height: 32dvh;
+  overflow: auto;
+}
+
+.pnext {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 13.5px;
+  min-width: 0;
+}
+
+.pnext .lbl {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--t3);
+}
+
+.pnext b {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.pnext p {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  color: var(--t2);
+  line-height: 1.45;
+  white-space: pre-line;
+  max-height: 20dvh;
+  overflow: auto;
+}
+
+.pnow p.none {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--t3);
+}
+
+.pzap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pzap .h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px 8px;
+}
+
+.pzap .h b {
+  font-size: 15px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pzap .h .tunerpill {
+  margin-left: auto;
+  height: 26px;
+}
+
+.pzap .stripnote {
+  margin: 0 16px 8px;
+}
+
+.plist {
+  position: relative; /* the cards' offsetTop is within the list */
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 8px max(12px, env(safe-area-inset-bottom));
+}
+
+/* Each channel as a row: its tile on the left, the channel and what's next beside it. */
+.plist .livecard {
+  width: auto;
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  column-gap: 12px;
+  row-gap: 3px;
+  align-items: start;
+  padding: 6px 8px;
+  border-radius: var(--r);
+}
+
+.plist .livecard.current {
+  background: var(--s1);
+}
+
+.plist .livecard .art {
+  grid-row: 1 / 4;
+  grid-column: 1;
+  margin: 0;
+  padding: 8px 8px 12px;
+  border-radius: var(--r-sm);
+}
+
+.plist .livecard:hover .art,
+.plist .livecard:focus-visible .art {
+  transform: none;
+}
+
+.plist .livecard .corner {
+  top: 6px;
+  left: 6px;
+  right: 24px;
+}
+
+.plist .livecard .corner .logo,
+.plist .livecard .corner .logo-img {
+  width: 22px !important;
+  height: 22px !important;
+  font-size: 9px !important;
+}
+
+.plist .livecard .fav {
+  top: 6px;
+  right: 6px;
+}
+
+.plist .livecard .show {
+  font-size: 13px;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.plist .livecard .tmark {
+  height: 18px;
+  font-size: 10.5px;
+  margin-bottom: 4px;
+}
+
+.plist .livecard .art .prog {
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+}
+
+.plist .livecard .t {
+  grid-column: 2;
+  padding-top: 2px;
+}
+
+.plist .livecard .s,
+.plist .livecard .src {
+  grid-column: 2;
+  margin: 0;
 }
 
 /* ============================================================

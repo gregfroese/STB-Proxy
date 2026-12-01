@@ -22,8 +22,8 @@ android {
         applicationId = "cc.selfhosters.stbproxy"
         minSdk = 26
         targetSdk = 36
-        versionCode = 33
-        versionName = "1.23.1"
+        versionCode = 34
+        versionName = "1.24.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -109,6 +109,7 @@ dependencies {
     implementation(libs.androidx.media3.ui.compose)
     implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.androidx.media3.exoplayer.hls)
+    implementation(libs.androidx.media3.session)
 
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)

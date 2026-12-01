@@ -62,3 +62,40 @@ def test_earliest_next_wins():
     </tv>"""
     result = parse_now_next(xml, datetime(2024, 1, 1, 12, 0, tzinfo=timezone.utc))
     assert result["x"]["next"]["title"] == "Sooner"
+
+
+def test_tvmaze_episode_details_are_passed_on():
+    xml = b"""<?xml version="1.0"?><tv>
+      <programme start="20240101120000 +0000" stop="20240101130000 +0000" channel="x">
+        <title>Crime Show</title>
+        <sub-title>Lucky Shot</sub-title>
+        <desc>Agents investigate.</desc>
+        <icon src="https://static.tvmaze.com/uploads/images/medium_portrait/1/1.jpg"/>
+        <episode-num system="xmltv_ns">23.6.</episode-num>
+        <episode-num system="onscreen">S24 E7</episode-num>
+        <new/>
+      </programme>
+      <programme start="20240101130000 +0000" stop="20240101140000 +0000" channel="x">
+        <title>Plain Show</title>
+      </programme>
+    </tv>"""
+    result = parse_now_next(xml, NOW)["x"]
+    now = result["now"]
+    assert now["episodeTitle"] == "Lucky Shot"
+    assert (now["season"], now["number"]) == (24, 7)
+    assert now["isNew"] is True
+    assert now["showImage"] == "https://static.tvmaze.com/uploads/images/medium_portrait/1/1.jpg"
+    assert now["description"] == "Agents investigate."
+    # Without them, the keys are left out (not null).
+    assert set(result["next"]) == {"title", "start", "stop", "description"}
+
+
+def test_a_malformed_episode_num_is_ignored():
+    xml = b"""<?xml version="1.0"?><tv>
+      <programme start="20240101120000 +0000" stop="20240101130000 +0000" channel="x">
+        <title>Show</title><episode-num system="xmltv_ns">..</episode-num>
+        <icon src="http://insecure.test/a.jpg"/>
+      </programme>
+    </tv>"""
+    now = parse_now_next(xml, NOW)["x"]["now"]
+    assert "season" not in now and "number" not in now and "showImage" not in now

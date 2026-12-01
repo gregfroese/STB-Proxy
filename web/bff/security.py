@@ -21,6 +21,8 @@ CSP = (
     # data: for the empty WebVTT track hls.js gives each subtitle track it shows.
     "media-src 'self' blob: data:; "
     "connect-src 'self'; "
+    # The install manifest (and its icons, under img-src) for "Add to Home screen".
+    "manifest-src 'self'; "
     "font-src 'self' data:; "
     "object-src 'none'; "
     "base-uri 'self'; "
