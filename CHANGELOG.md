@@ -2,6 +2,31 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.36.0] - 2026-12-01
+
+### Browsing that feels like a streaming app (Android, 1.24.0)
+
+- **Live TV, On Demand and the Guide each have one row of tabs and a Filter button**, on phones and TVs. Live TV: All, ★ Favourites, Recent, then each Block (or Genre). On Demand: All, Movies, Series, then categories. The Guide: a Now / Tonight / Later control, then All, ★ Favourites and each Block. Long lists end in a "More" tab with the rest and their counts. "All" keeps the landing page you know; any other tab shows that group's channels or titles.
+- **Filter** (a sheet on phones, a side panel on TVs) holds the rest: group channels by Blocks or Genres, Block favourites only, which Portal, the On Demand sort order, and whether the Guide shows channels without guide data. A dot on the button says a filter is on.
+- **A Search tab** (phone: in the bottom bar; TV: first in the side menu) searches channels, what's on and coming up, and On Demand titles at once. Recent searches are kept on the device for each login. The Guide's old match modes (Words, Starts with, Contains, Exact, Regex) are behind the tune icon in the field.
+- The per-screen search fields, refresh buttons and second chip rows are gone. Phones refresh with a pull; screens also refresh when you come back to them. On phones, Settings moved to a gear on Home, and On Demand keeps a Downloads button under its tabs.
+
+### Episode details in the Guide
+
+- **"S2 E5", the episode title and a NEW mark** wherever a programme is described in both apps: the Guide, search results, the player's info panel, the live cards and Home. The show's poster fills a live card when there is one. The data comes from [TVmaze](https://www.tvmaze.com)'s schedules for the countries in **Settings → Guide** (default US and Canada), matched by title and start time. It's on by default and can be switched off.
+- **Plex, Jellyfin and other players get the portal's guide unchanged.** Only the apps ask for the extra details.
+
+### Phones
+
+- **Android picture-in-picture:** leave the app while something plays (or tap the PiP button) and it keeps playing in a small window. Closing the window stops the stream and frees the tuner, as leaving the app does. When a title finishes in the window, it closes.
+- **Headset, Bluetooth and keyboard media keys** play and pause in the Android players, which also show what's playing to the system.
+- **The web viewer installs as an app** ("Add to Home screen" on Android and iPhone) and opens full screen. It never keeps an old copy: updates show on the next load.
+- **The web viewer's live player on a phone held upright** shows the picture at the top, then what's on now and next, then the channel list to switch with. Turn the phone or tap full screen for the full-screen player.
+
+### For people using the API
+
+- `/api/ondemand/items` takes `kind=movie` or `kind=series`.
+
 ## [1.35.1] - 2026-12-01
 
 ### Fixed
