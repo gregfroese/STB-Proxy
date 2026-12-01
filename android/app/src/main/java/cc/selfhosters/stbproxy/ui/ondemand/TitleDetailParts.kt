@@ -44,6 +44,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import cc.selfhosters.stbproxy.data.model.OnDemandDownloadBrief
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
+import cc.selfhosters.stbproxy.data.model.OnDemandCategory
+import cc.selfhosters.stbproxy.ui.common.AppChip
 import cc.selfhosters.stbproxy.ui.common.focusRing
 import cc.selfhosters.stbproxy.ui.picker.PickerPalette
 import androidx.compose.foundation.layout.heightIn
@@ -122,6 +124,10 @@ internal fun TitleDetailBody(
     modifier: Modifier = Modifier,
     entry: FocusRequester? = null,
     posterWidth: Dp = 120.dp,
+    /** Names for the detail's category ids (chips for those it names). */
+    categories: List<OnDemandCategory> = emptyList(),
+    /** A category chip: open that category; null shows no chips. */
+    onCategory: ((OnDemandCategory) -> Unit)? = null,
 ) {
     val detail = state.detail?.takeIf { state.key == itemKey(item) }
     val shown = if (state.key == itemKey(item)) state else TitleDetailState(item = item)
@@ -145,6 +151,9 @@ internal fun TitleDetailBody(
                         modifier = Modifier.padding(end = 8.dp),
                     )
                     PortalTag(portalLabel(item))
+                    if (item.hd == true || detail?.hd == true) {
+                        Pill("HD", Modifier.padding(start = 8.dp), background = Tokens.Surface3, color = Tokens.Text1)
+                    }
                 }
                 Label(item.name, Tokens.Text1, if (tv) 30.sp else 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3)
                 detail?.originalName?.takeIf { it.isNotBlank() && it != item.name }?.let {
@@ -179,6 +188,10 @@ internal fun TitleDetailBody(
             Label(description, Tokens.Text2, 14.sp, modifier = Modifier.padding(top = 18.dp))
         }
         if (!tv) detail?.genres?.let { GenreTags(it, palette, Modifier.padding(top = 10.dp)) }
+        if (onCategory != null && detail != null) {
+            val chips = categoryChips(detail.categories, categories)
+            if (chips.isNotEmpty()) CategoryChips(chips, onCategory, Modifier.padding(top = 14.dp))
+        }
         detail?.let { credits(it) }?.forEach { (label, value) ->
             Row(modifier = Modifier.padding(top = 6.dp)) {
                 Label(label, Tokens.Text3, 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(76.dp))
@@ -463,7 +476,7 @@ private fun SeasonsAndEpisodes(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Label(
-                        season.name?.takeIf { it.isNotBlank() } ?: "Season ${season.number ?: (seasons.indexOf(season) + 1)}",
+                        seasonTabLabel(season, seasons.indexOf(season)),
                         when {
                             focused -> Color(0xFF0A0A0A)
                             selected -> Tokens.Text1
@@ -658,6 +671,20 @@ private fun EpisodeRowView(
         if (row.upNext) {
             Spacer(Modifier.width(8.dp))
             Pill("Up next", background = Tokens.Accent, color = Tokens.AccentInk)
+        }
+    }
+}
+
+/** The title's On Demand categories as chips: choosing one opens that category's titles. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryChips(chips: List<OnDemandCategory>, onCategory: (OnDemandCategory) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Label("In On Demand", Tokens.Text3, 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            chips.forEach { category ->
+                AppChip(label = category.name, selected = false, onClick = { onCategory(category) })
+            }
         }
     }
 }

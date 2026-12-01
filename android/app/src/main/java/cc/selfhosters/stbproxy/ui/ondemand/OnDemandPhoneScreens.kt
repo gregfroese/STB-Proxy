@@ -54,6 +54,8 @@ import cc.selfhosters.stbproxy.ui.picker.PickerPalette
 import cc.selfhosters.stbproxy.ui.picker.SearchField
 import cc.selfhosters.stbproxy.ui.picker.pickerPalette
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.StateFlow
+import cc.selfhosters.stbproxy.data.model.OnDemandCategory
 
 /**
  * Phone: one category's titles, below the On Demand screen. "‹ On Demand", the
@@ -128,7 +130,7 @@ fun OnDemandCategoryScreen(
  * its viewer state changes (back from the player, Mark watched).
  */
 class OnDemandDetailViewModel(
-    api: ApiClient,
+    private val api: ApiClient,
     session: SessionController,
     changes: OnDemandChanges,
     private val portal: String,
@@ -137,8 +139,12 @@ class OnDemandDetailViewModel(
 
     val detail = TitleDetailController(api, viewModelScope, changes, session::reportUnauthorized)
 
+    /** Names for the title's category chips. */
+    val categories: StateFlow<List<OnDemandCategory>> = CategoryDirectory.categories
+
     init {
         detail.load(portal, id)
+        viewModelScope.launch { CategoryDirectory.ensureLoaded(api) }
         viewModelScope.launch {
             changes.changes.collect { key ->
                 if (key == OnDemandChanges.ALL) detail.refreshShown() else detail.refresh(key)
@@ -176,6 +182,8 @@ fun OnDemandItemScreen(
     backLabel: String,
     onBack: () -> Unit,
     onPlay: (OnDemandPlayStart) -> Unit,
+    /** A category chip: that category's titles in On Demand. */
+    onOpenCategory: (id: String, name: String) -> Unit = { _, _ -> },
 ) {
     val container = LocalAppContainer.current
     val viewModel: OnDemandDetailViewModel = viewModel(
@@ -189,6 +197,7 @@ fun OnDemandItemScreen(
         ),
     )
     val state by viewModel.detail.state.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
     val play by rememberUpdatedState(onPlay)
     LaunchedEffect(viewModel) { viewModel.detail.playStarts.collect { play(it) } }
     FollowDownloads(viewModel.detail)
@@ -237,6 +246,8 @@ fun OnDemandItemScreen(
                 tv = tv,
                 entry = entry,
                 posterWidth = if (tv) 150.dp else 120.dp,
+                categories = categories,
+                onCategory = { onOpenCategory(it.id, it.name) },
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = designSizes().gutter, vertical = 8.dp),
@@ -278,6 +289,8 @@ internal fun OnDemandDetail.asItem(): OnDemandItem = OnDemandItem(
     poster = poster,
     progress = progress,
     upNext = upNext,
+    hd = hd,
+    votes = votes,
 )
 
 /** A phone title list with infinite scroll: the next page loads as the end comes into view. */

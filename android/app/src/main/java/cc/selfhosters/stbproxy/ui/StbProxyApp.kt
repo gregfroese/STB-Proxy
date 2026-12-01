@@ -37,6 +37,8 @@ import cc.selfhosters.stbproxy.data.ZapScopeStore
 import cc.selfhosters.stbproxy.di.AppContainer
 import cc.selfhosters.stbproxy.di.LocalAppContainer
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
+import cc.selfhosters.stbproxy.ui.common.BrowseRequests
+import cc.selfhosters.stbproxy.ui.common.OnDemandRequest
 import cc.selfhosters.stbproxy.ui.guide.GuideScreen
 import cc.selfhosters.stbproxy.ui.home.HomeScreen
 import cc.selfhosters.stbproxy.ui.login.LoginScreen
@@ -517,12 +519,26 @@ private fun AppNavHost(
             ),
         ) { entry ->
             val args = entry.arguments
+            val tv = isTvDevice()
             OnDemandItemScreen(
                 portal = args?.getString(Routes.ARG_PORTAL).orEmpty(),
                 id = args?.getString(Routes.ARG_ID).orEmpty(),
                 backLabel = args?.getString(Routes.ARG_BACK).orEmpty(),
                 onBack = { navController.popBackStack() },
                 onPlay = { navController.navigate(Routes.onDemandPlayer(it)) },
+                onOpenCategory = { id, name ->
+                    if (tv) {
+                        // TV: On Demand's own grid shows the category (back under this page, or as a tab).
+                        BrowseRequests.onDemand.value = OnDemandRequest.Category(id)
+                        if (!navController.popBackStack(Routes.ON_DEMAND, inclusive = false)) {
+                            // Opened from elsewhere (Home): leave this page first, so no tab keeps it.
+                            navController.popBackStack()
+                            navController.navigateTop(Routes.ON_DEMAND)
+                        }
+                    } else {
+                        navController.navigate(Routes.onDemandCategory(id, name))
+                    }
+                },
             )
         }
         composable(

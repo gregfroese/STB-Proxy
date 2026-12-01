@@ -239,6 +239,7 @@ class OnDemandViewModel(
     /** A Home "See all" for new titles. */
     fun apply(request: OnDemandRequest) = when (request) {
         OnDemandRequest.RecentlyAdded -> openGrid(null, OnDemandSort.ADDED)
+        is OnDemandRequest.Category -> openGrid(request.id)
     }
 
     private var overviewJob: Job? = null
@@ -253,6 +254,7 @@ class OnDemandViewModel(
                 // A saved portal the server no longer lists (or the only one left) falls back to All.
                 val portal = effectivePortal(preferences?.portalFilter(PortalScreen.ON_DEMAND)?.value ?: asked, onDemandPortals(result.portals))
                 if (portal != asked) result = api.fetchOnDemandCategories(portal)
+                CategoryDirectory.remember(result.categories)
                 val before = _state.value
                 _state.update {
                     it.copy(

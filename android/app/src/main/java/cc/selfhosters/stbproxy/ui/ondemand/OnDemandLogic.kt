@@ -5,6 +5,7 @@ import cc.selfhosters.stbproxy.data.model.OnDemandDetail
 import cc.selfhosters.stbproxy.data.model.OnDemandItem
 import cc.selfhosters.stbproxy.data.model.OnDemandPortalStatus
 import cc.selfhosters.stbproxy.data.model.OnDemandProgress
+import cc.selfhosters.stbproxy.data.model.OnDemandSeason
 import cc.selfhosters.stbproxy.data.network.ApiException
 import cc.selfhosters.stbproxy.ui.common.PortalOption
 import cc.selfhosters.stbproxy.ui.common.distinctPortals
@@ -101,6 +102,41 @@ fun factsLine(item: OnDemandItem): String = listOfNotNull(
     item.rating?.let { "★ ${ratingText(it)}" },
 ).joinToString(" · ")
 
+/** "12k votes", "1.2M votes", "950 votes", "1 vote". */
+fun votesText(votes: Int): String = when {
+    votes == 1 -> "1 vote"
+    votes >= 1_000_000 -> "${compact(votes / 1_000_000.0)}M votes"
+    votes >= 1_000 -> "${compact(votes / 1_000.0)}k votes"
+    else -> "$votes votes"
+}
+
+/** 12.0 → "12", 1.25 → "1.2", 123.4 → "123" (one decimal only below 10). */
+private fun compact(value: Double): String {
+    val rounded = if (value >= 10) kotlin.math.floor(value) else kotlin.math.floor(value * 10) / 10
+    return if (rounded % 1.0 == 0.0) rounded.toLong().toString() else "%.1f".format(java.util.Locale.ROOT, rounded)
+}
+
+/** The title page's rating: "★ 7.5 · 12k votes", "★ 7.5" without a count; null without a rating. */
+fun ratingLabel(rating: Double?, votes: Int?): String? {
+    val stars = rating?.let { "★ ${ratingText(it)}" } ?: return null
+    return votes?.takeIf { it > 0 }?.let { "$stars · ${votesText(it)}" } ?: stars
+}
+
+/** A Season tab: its name (or "Season 2"), then "· 10" when the portal counts its Episodes. */
+fun seasonTabLabel(season: OnDemandSeason, index: Int): String {
+    val name = season.name?.takeIf { it.isNotBlank() } ?: "Season ${season.number ?: (index + 1)}"
+    return season.episodeCount?.takeIf { it > 0 }?.let { "$name · $it" } ?: name
+}
+
+/**
+ * The title page's category chips: the detail's merged category [ids] that [known] names,
+ * in the detail's order; ids nobody named (hidden, or not loaded yet) are left out.
+ */
+fun categoryChips(ids: List<String>, known: List<OnDemandCategory>): List<OnDemandCategory> {
+    val byId = known.associateBy { it.id }
+    return ids.distinct().mapNotNull { byId[it] }
+}
+
 /** 8.3 stays 8.3; 7.0 reads 7. */
 fun ratingText(rating: Double): String =
     if (rating % 1.0 == 0.0) rating.toLong().toString() else "%.1f".format(java.util.Locale.ROOT, rating)
@@ -125,7 +161,7 @@ fun detailFacts(item: OnDemandItem, detail: OnDemandDetail?): String = listOfNot
     detail?.takeIf { it.isSeries && it.seasons.isNotEmpty() }?.seasons?.size
         ?.let { if (it == 1) "1 Season" else "$it Seasons" },
     detail?.ageRating,
-    item.rating?.let { "★ ${ratingText(it)}" },
+    ratingLabel(detail?.rating ?: item.rating, detail?.votes ?: item.votes),
 ).joinToString(" · ")
 
 /** Director, Cast (the first [CAST_SHOWN], "+n more") and Country, where known. */

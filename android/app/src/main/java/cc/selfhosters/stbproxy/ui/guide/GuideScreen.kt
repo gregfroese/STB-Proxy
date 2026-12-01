@@ -72,6 +72,7 @@ import cc.selfhosters.stbproxy.ui.picker.groupRail
 import cc.selfhosters.stbproxy.ui.picker.launchGroupFor
 import cc.selfhosters.stbproxy.ui.picker.pickerPalette
 import cc.selfhosters.stbproxy.ui.picker.portalLabel
+import cc.selfhosters.stbproxy.ui.theme.Tokens
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -205,8 +206,15 @@ fun GuideScreen(
                 } else {
                     // Browsing is the timeline grid, one Block's channels at a time.
                     val nowSec = now.epochSecond
-                    val window = gridWindow(nowSec)
-                    LaunchedEffect(visibleChannels, window) { viewModel.loadGrid(visibleChannels, nowSec) }
+                    val zone = ZoneId.systemDefault()
+                    val window = shownGridWindow(state.gridPage, nowSec)
+                    LaunchedEffect(visibleChannels, window) { viewModel.loadGrid(visibleChannels, window) }
+                    GuidePager(
+                        chips = guidePageChips(state.gridPage, nowSec, zone),
+                        caption = gridWindowCaption(window, nowSec, zone, ::hhmm),
+                        updated = guideUpdatedLabel(state.guideLoadedAt, nowSec),
+                        onPage = viewModel::showGridPage,
+                    )
                     GuideGrid(
                         channels = visibleChannels,
                         window = state.gridWindow,
@@ -227,6 +235,36 @@ fun GuideScreen(
     }
 }
 
+
+/**
+ * Now / Tonight / Later over the grid, which window it shows when that isn't the one
+ * around now, and when the server last loaded the Guide.
+ */
+@Composable
+private fun GuidePager(
+    chips: List<GuidePageChip>,
+    caption: String?,
+    updated: String?,
+    onPage: (Long?) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = designSizes().gutter, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        chips.forEach { chip ->
+            AppChip(label = chip.label, selected = chip.selected, onClick = { onPage(chip.start) })
+        }
+        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            caption?.let {
+                M3Text(it, color = Tokens.Text2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            updated?.let {
+                M3Text(it, color = Tokens.Text3, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
 
 private fun playHit(
     state: GuideUiState,

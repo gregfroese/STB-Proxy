@@ -780,7 +780,12 @@ fun PosterCard(
                 ),
         ) {
             TitleArt(item.poster, item.name, Modifier.fillMaxSize())
-            if (item.isSeries) Pill("SERIES", Modifier.align(Alignment.TopStart).padding(7.dp), background = Color(0x99000000))
+            if (item.isSeries || item.hd == true) {
+                Row(Modifier.align(Alignment.TopStart).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (item.isSeries) Pill("SERIES", background = Color(0x99000000))
+                    if (item.hd == true) Pill("HD", background = Color(0x99000000))
+                }
+            }
             if (item.progress?.watched == true) {
                 Box(
                     Modifier
