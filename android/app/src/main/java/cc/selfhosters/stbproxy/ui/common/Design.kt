@@ -50,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -58,7 +60,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -127,9 +128,11 @@ fun Modifier.focusLift(
             focused = it.isFocused
             onFocus(it.isFocused)
         }
-        .graphicsLayer {
-            scaleX = s
-            scaleY = s
+        // Scale the drawing only. A graphicsLayer scale would also scale the bounds the
+        // card asks its rows to scroll into view, and those grow while the lift animates:
+        // a TV row then settled a few pixels off on each move, so it jittered up and down.
+        .drawWithContent {
+            scale(s) { this@drawWithContent.drawContent() }
         }
         .then(if (focused) Modifier.shadow(18.dp, shape, clip = false) else Modifier)
         .border(if (focused) ring else 0.dp, if (focused) Color.White else Color.Transparent, shape)
@@ -748,8 +751,9 @@ fun PosterCard(
         }
         Spacer(Modifier.height(8.dp))
         CardText(item.name, focused, Tokens.Text1, sizes.cardTitle, fontWeight = FontWeight.SemiBold)
-        if (!facts.isNullOrBlank()) {
-            Text(facts, color = Tokens.Text3, fontSize = sizes.cardMeta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (facts != null) {
+            // Kept even when blank (no year or rating), so every card in a row lines up.
+            Text(facts.ifBlank { " " }, color = Tokens.Text3, fontSize = sizes.cardMeta, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         PortalTag(item.portalName.ifBlank { item.portal }, Modifier.padding(top = 4.dp))
     }
