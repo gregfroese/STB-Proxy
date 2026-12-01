@@ -6,6 +6,7 @@ import cc.selfhosters.stbproxy.ui.common.RoundIconButton
 import cc.selfhosters.stbproxy.ui.common.Shelf
 import cc.selfhosters.stbproxy.ui.common.LandscapeCard
 import cc.selfhosters.stbproxy.ui.common.designSizes
+import cc.selfhosters.stbproxy.ui.common.rememberRemovalFocus
 import cc.selfhosters.stbproxy.ui.common.artBrush
 import androidx.compose.foundation.layout.Spacer
 import cc.selfhosters.stbproxy.ui.theme.Tokens
@@ -151,6 +152,22 @@ private fun TvOnDemand(viewModel: OnDemandViewModel) {
     }
 
     val items = if (state.inContinue) state.shownContinue.orEmpty() else list.items
+
+    // A Continue watching row's long press: "Remove…"; once removed, focus moves to the
+    // next row (or the one before), or back to the Continue watching category.
+    var removing by remember { mutableStateOf<OnDemandItem?>(null) }
+    val removal = rememberRemovalFocus()
+    removing?.let { item ->
+        ContinueRemoveDialog(
+            item = item,
+            onRemove = { action ->
+                viewModel.detail.remove(item, action)
+                removal.moveOff(items.map(::itemKey), itemKey(item), fallback = categoryFocus)
+            },
+            onDismiss = { removing = null },
+        )
+    }
+
     val focusTarget = items.firstOrNull { itemKey(it) == focusKey }?.let(::itemKey)
         ?: items.firstOrNull()?.let(::itemKey)
     val shown = preview.item?.takeIf { p -> items.any { itemKey(it) == itemKey(p) } } ?: items.firstOrNull()
@@ -283,13 +300,17 @@ private fun TvOnDemand(viewModel: OnDemandViewModel) {
                                     viewModel.onPreviewFocus(item)
                                     if (!state.inContinue) viewModel.onRowFocus(index)
                                 },
-                                modifier = Modifier.onPreviewKeyEvent { event ->
-                                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
-                                        runCatching { paneFocus.requestFocus() }.isSuccess
-                                    } else {
-                                        false
-                                    }
-                                },
+                                // Continue watching: holding OK offers "Remove…" (as the pane's button does).
+                                onLongClick = if (state.inContinue) ({ removing = item }) else null,
+                                modifier = Modifier
+                                    .focusRequester(removal.requesterFor(key))
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
+                                            runCatching { paneFocus.requestFocus() }.isSuccess
+                                        } else {
+                                            false
+                                        }
+                                    },
                             )
                         }
                         if (!state.inContinue) {
@@ -515,10 +536,8 @@ private fun ContinueStrip(
 ) {
     var removing by remember { mutableStateOf<OnDemandItem?>(null) }
     removing?.let { item ->
-        RemoveTitleDialog(
+        ContinueRemoveDialog(
             item = item,
-            actions = removeActions(item, null).ifEmpty { listOf(RemoveAction.CLEAR_HISTORY) },
-            palette = palette,
             onRemove = { action -> onRemove(item, action) },
             onDismiss = { removing = null },
         )

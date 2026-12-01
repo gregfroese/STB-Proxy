@@ -517,6 +517,7 @@ private fun Modifier.showTileArt(name: String): Modifier {
  * under it the channel's name, the time left and what's next, and its portal. No LIVE
  * badge: everything here is live. Focused, lines that don't fit scroll by.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ShowTile(
     channel: Channel,
@@ -528,6 +529,8 @@ fun ShowTile(
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
     now: Instant = Instant.now(),
+    /** A long press (or holding OK on a remote): Recent's "remove this one". */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val sizes = designSizes()
     val tv = isTvDevice()
@@ -547,7 +550,10 @@ fun ShowTile(
                 .clip(shape)
                 .showTileArt(channel.name)
                 .then(if (current) Modifier.border(3.dp, Tokens.Accent, shape) else Modifier)
-                .clickable(onClick = onClick),
+                .then(
+                    if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                    else Modifier.clickable(onClick = onClick),
+                ),
         ) {
             Row(
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
@@ -615,9 +621,18 @@ private fun ShowHeadline(text: String, focused: Boolean, fontSize: TextUnit, mod
     )
 }
 
-/** A recent channel as a circle with its name, and its portal, under it. */
+/**
+ * A recent channel as a circle with its name, and its portal, under it. [onLongClick]
+ * (a long press, or holding OK on a remote) takes it out of Recent.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChannelCircle(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ChannelCircle(
+    channel: Channel,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+) {
     val sizes = designSizes()
     Column(modifier = modifier.width(sizes.circle + 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -625,7 +640,10 @@ fun ChannelCircle(channel: Channel, onClick: () -> Unit, modifier: Modifier = Mo
                 .size(sizes.circle)
                 .focusLift(CircleShape, scale = 1.1f)
                 .clip(CircleShape)
-                .clickable(onClick = onClick),
+                .then(
+                    if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                    else Modifier.clickable(onClick = onClick),
+                ),
         ) {
             ChannelLogoTile(channel, sizes.circle, shape = CircleShape)
         }

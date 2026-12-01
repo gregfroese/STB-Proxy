@@ -202,21 +202,10 @@ class TitleDetailController(
     }
 
     /**
-     * "Remove…" on [item]: off Continue watching, or its Watch history cleared. Throws on
-     * failure (the dialog shows it); on success every screen showing it refetches.
+     * "Remove…" on [item]: see [removeTitle].
      */
-    suspend fun remove(item: OnDemandItem, action: RemoveAction) {
-        try {
-            when (action) {
-                RemoveAction.FROM_CONTINUE -> api.removeFromContinue(item.portal, item.id)
-                RemoveAction.CLEAR_HISTORY -> api.clearOnDemandHistory(item.portal, item.id)
-            }
-        } catch (e: ApiException) {
-            if (e.code == 401) onUnauthorized()
-            throw e
-        }
-        changes.changed(item.portal, item.id)
-    }
+    suspend fun remove(item: OnDemandItem, action: RemoveAction) =
+        removeTitle(api, changes, item, action, onUnauthorized)
 
     /** Refetches the shown title whatever it is (every title's state changed). */
     fun refreshShown() {
@@ -412,4 +401,29 @@ class TitleDetailController(
     private companion object {
         const val DETAIL_CACHE = 50
     }
+}
+
+/**
+ * "Remove…" on [item]: off Continue watching, or its Watch history cleared. Throws on
+ * failure (the dialog shows it; a 401 also reaches [onUnauthorized]); on success
+ * [changes] tells every screen showing it to refetch. Shared by the title pages and
+ * Home's Continue watching row.
+ */
+suspend fun removeTitle(
+    api: ApiClient,
+    changes: OnDemandChanges,
+    item: OnDemandItem,
+    action: RemoveAction,
+    onUnauthorized: () -> Unit,
+) {
+    try {
+        when (action) {
+            RemoveAction.FROM_CONTINUE -> api.removeFromContinue(item.portal, item.id)
+            RemoveAction.CLEAR_HISTORY -> api.clearOnDemandHistory(item.portal, item.id)
+        }
+    } catch (e: ApiException) {
+        if (e.code == 401) onUnauthorized()
+        throw e
+    }
+    changes.changed(item.portal, item.id)
 }
