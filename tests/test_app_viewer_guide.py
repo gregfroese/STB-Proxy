@@ -268,5 +268,26 @@ class GridTest(ViewerGuideTestCase):
         self.assertEqual(self.grid(**{"from": "soon"}).status_code, 400)
 
 
+class FullDescriptionTest(ViewerGuideTestCase):
+    """The Guide's programme panel shows a Programme's whole description, not the first 300
+    characters the search reads."""
+
+    def setUp(self):
+        super().setUp()
+        self.long = "A long description. " * 60  # 1200 characters
+        self.epg["1"][0]["descr"] = self.long
+
+    def test_the_grid_and_the_channel_timeline_have_all_of_it(self):
+        grid = self.client.get("/api/guide/grid", headers=basic("katie", "secret")).get_json()
+        [one] = [c for c in grid["channels"] if c["channelId"] == "1"]
+        self.assertEqual(one["programmes"][0]["desc"], self.long.strip())
+        timeline = self.channelGuide("katie", portal=PORTAL, channelId="1").get_json()
+        self.assertEqual(timeline["programmes"][0]["desc"], self.long.strip())
+
+    def test_a_search_hit_has_all_of_it_too(self):
+        [hit] = self.search("katie", q="description")["results"]
+        self.assertEqual(hit["desc"], self.long.strip())
+
+
 if __name__ == "__main__":
     unittest.main()
