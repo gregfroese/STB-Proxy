@@ -241,7 +241,7 @@ fun PlayerScreen(
 
     // Audio / Subtitles / Quality: a menu from the controls row, or the remote's audio
     // and captions keys straight to their section.
-    val tracks = rememberPlayerTracks(player, container.viewerPreferences)
+    val tracks = rememberPlayerTracks(player, container.viewerPreferences, hideUnprovenCaptions = true)
     var trackMenuOpen by remember { mutableStateOf(false) }
     var trackMenuFocus by remember { mutableStateOf<TrackKind?>(null) }
     val openTracks = { kind: TrackKind? ->

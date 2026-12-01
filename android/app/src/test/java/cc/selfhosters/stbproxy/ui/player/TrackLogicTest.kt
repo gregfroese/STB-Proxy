@@ -127,6 +127,21 @@ class TrackLogicTest {
     }
 
     @Test
+    fun `live hides closed captions that haven't shown a caption yet`() {
+        val cc = text(1, null, mime = "application/cea-608")
+        val live = TrackState(listOf(audio(0, "en", selected = true), cc), hideUnprovenCaptions = true)
+        // Only an unproven captions track: no Subtitles menu, so no menu at all.
+        assertTrue(trackMenus(live, en).isEmpty())
+        // Once it has produced a cue, it's a real choice.
+        assertEquals(listOf("Off", "Closed captions"), trackMenus(live.copy(captionsSeen = true), en).single().entries.map { it.label })
+        // Real subtitle tracks still show, without the unproven captions.
+        val withSubs = live.copy(tracks = live.tracks + text(2, "fr"))
+        assertEquals(listOf("Off", "French"), trackMenus(withSubs, en).single().entries.map { it.label })
+        // On Demand doesn't hide them.
+        assertEquals(listOf("Off", "Closed captions"), trackMenus(live.copy(hideUnprovenCaptions = false), en).single().entries.map { it.label })
+    }
+
+    @Test
     fun `quality lists each height, highest first, after Auto`() {
         val state = TrackState(
             listOf(video(0, 480, 900_000), video(1, 1080, 5_000_000), video(2, 720, 3_200_000), video(3, 720, 3_200_000)),

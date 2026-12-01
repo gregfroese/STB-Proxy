@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
@@ -25,7 +27,12 @@ import cc.selfhosters.stbproxy.data.ViewerPreferences
 class PlayerTracks internal constructor(
     private val player: Player,
     private val preferences: ViewerPreferences,
+    /** See [TrackState.hideUnprovenCaptions] (the live player). */
+    private val hideUnprovenCaptions: Boolean = false,
 ) {
+    /** A closed-caption track has shown a caption since this stream started. */
+    private var captionsSeen = false
+
     /** The menus with a real choice in them, Audio / Subtitles / Quality order; empty for none. */
     var menus: List<TrackMenu> by mutableStateOf(emptyList())
         private set
@@ -39,6 +46,24 @@ class PlayerTracks internal constructor(
         override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) = refresh()
 
         override fun onVideoSizeChanged(videoSize: VideoSize) = refresh()
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // A new stream (a zap, a restart) has to show its captions again.
+            if (captionsSeen) {
+                captionsSeen = false
+                refresh()
+            }
+        }
+
+        override fun onCues(cueGroup: CueGroup) {
+            if (captionsSeen || cueGroup.cues.isEmpty()) return
+            val captionsOn = trackInfos(player.currentTracks.groups)
+                .any { it.kind == TrackKind.TEXT && it.selected && isClosedCaptions(it.mimeType) }
+            if (captionsOn) {
+                captionsSeen = true
+                refresh()
+            }
+        }
     }
 
     internal fun attach() {
@@ -99,6 +124,8 @@ class PlayerTracks internal constructor(
             textDisabled = C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes,
             videoOverridden = overridden(C.TRACK_TYPE_VIDEO),
             playingHeight = player.videoSize.height.takeIf { it > 0 },
+            hideUnprovenCaptions = hideUnprovenCaptions,
+            captionsSeen = captionsSeen,
         )
     }
 
@@ -138,8 +165,13 @@ class PlayerTracks internal constructor(
 
 /** The [PlayerTracks] of [player], listening for as long as it's composed. */
 @Composable
-fun rememberPlayerTracks(player: Player, preferences: ViewerPreferences): PlayerTracks {
-    val tracks = remember(player) { PlayerTracks(player, preferences) }
+fun rememberPlayerTracks(
+    player: Player,
+    preferences: ViewerPreferences,
+    /** Live: no Subtitles menu for closed-caption tracks that haven't shown a caption yet. */
+    hideUnprovenCaptions: Boolean = false,
+): PlayerTracks {
+    val tracks = remember(player) { PlayerTracks(player, preferences, hideUnprovenCaptions) }
     DisposableEffect(tracks) {
         tracks.attach()
         onDispose { tracks.detach() }

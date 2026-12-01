@@ -50,6 +50,14 @@ data class TrackState(
     val textDisabled: Boolean = false,
     val videoOverridden: Boolean = false,
     val playingHeight: Int? = null,
+    /**
+     * Leave out closed-caption tracks (CEA-608/708) until one has shown a caption
+     * ([captionsSeen]): Media3 lists one on most live H.264 channels whether or not they
+     * carry any (the live player).
+     */
+    val hideUnprovenCaptions: Boolean = false,
+    /** A closed-caption track has produced a cue during this stream. */
+    val captionsSeen: Boolean = false,
 )
 
 /** A menu entry's effect. */
@@ -111,7 +119,10 @@ private fun audioMenu(state: TrackState, display: Locale): TrackMenu? {
 }
 
 private fun subtitleMenu(state: TrackState, display: Locale): TrackMenu? {
-    val tracks = state.tracks.filter { it.kind == TrackKind.TEXT && it.supported }
+    val hideCaptions = state.hideUnprovenCaptions && !state.captionsSeen
+    val tracks = state.tracks.filter {
+        it.kind == TrackKind.TEXT && it.supported && !(hideCaptions && isClosedCaptions(it.mimeType))
+    }
     if (tracks.isEmpty()) return null
     val on = !state.textDisabled && tracks.any { it.selected }
     val entries = mutableListOf(MenuEntry("Off", selected = !on, choice = TrackChoice.SubtitlesOff))
