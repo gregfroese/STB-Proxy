@@ -20,6 +20,8 @@
   import {
     CHANNEL_ENTRY_MS,
     LIVE_SHORTCUTS,
+    PHONE_PORTRAIT,
+    playerLayout,
     channelByNumber,
     epgRefreshAction,
     liveKey,
@@ -38,6 +40,7 @@
   import type { Channel } from "../lib/types";
   import { allBusyNotice, tunersFreeLabel } from "../lib/tunerLogic";
   import { tuners, watchTuners } from "../lib/tuners";
+  import { mediaQuery } from "../lib/viewport";
 
   let videoEl: HTMLVideoElement | undefined = $state();
   let stageEl: HTMLDivElement | undefined = $state();
@@ -75,6 +78,11 @@
   // "page" full screen: the player fills the window (and the page is fullscreened
   // when the browser allows it), rather than the video element going full screen.
   let fullWindow = $state(false);
+  // A phone in portrait: the video on top, what's on and the channel list under it
+  // (the list is the Channels strip, always open). Rotating it gives the full player.
+  const phonePortrait = mediaQuery(PHONE_PORTRAIT);
+  const stacked = $derived(playerLayout($phonePortrait, fullWindow) === "stacked");
+  let listEl: HTMLDivElement | undefined = $state();
 
   const params = $derived({
     portal: $route.query.get("portal") ?? "",
@@ -208,10 +216,44 @@
   let stripOpen = $state(false);
   let idleTimer: number | undefined;
 
-  // The Channels strip shows the free Tuners, polled only while it's open.
+  // The Channels strip shows the free Tuners, polled only while it's open (or, on a
+  // phone in portrait, while its list shows under the video).
   $effect(() => {
-    if (stripOpen) return watchTuners();
+    if (stripOpen || stacked) return watchTuners();
   });
+
+  // The list under the video replaces the strip; a strip left open closes on rotating.
+  $effect(() => {
+    if (stacked) untrack(() => (stripOpen = false));
+  });
+
+  // The list under the video keeps the playing channel in view as it changes, and once
+  // its programme arrives (the details above grow, so the list gets shorter). Only these
+  // changes count: the minute ticking over mustn't pull a viewer back while they browse.
+  const playingKeyShown = $derived(channel ? channelKey(channel) : null);
+  const detailsShape = $derived(
+    `${resolved?.now != null}:${resolved?.next != null}:${zapChannels.length}`,
+  );
+  $effect(() => {
+    const key = playingKeyShown;
+    void detailsShape;
+    if (!stacked || !listEl || !key) return;
+    void tick().then(() => revealCurrent());
+  });
+
+  /** Scrolls the list under the video just enough to show the playing channel. */
+  function revealCurrent(): HTMLElement | null {
+    const list = listEl;
+    const card = list?.querySelector<HTMLElement>(".livecard.current") ?? null;
+    if (!list || !card) return card;
+    const top = card.offsetTop;
+    const bottom = top + card.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = Math.max(0, top - 8);
+    else if (bottom > list.scrollTop + list.clientHeight) {
+      list.scrollTop = bottom - list.clientHeight + 8;
+    }
+    return card;
+  }
   const tunerLabel = $derived(tunersFreeLabel($tuners));
   const busyNotice = $derived(allBusyNotice($tuners));
 
@@ -219,7 +261,9 @@
     uiVisible = true;
     window.clearTimeout(idleTimer);
     idleTimer = window.setTimeout(() => {
-      if (!error && !stripOpen && !infoOpen && !tracksOpen) uiVisible = false;
+      // (Under the video, the opened description doesn't hold the controls up.)
+      const infoOverVideo = infoOpen && !stacked;
+      if (!error && !stripOpen && !infoOverVideo && !tracksOpen) uiVisible = false;
     }, IDLE_MS);
   }
 
@@ -378,6 +422,11 @@
   }
 
   async function openStrip() {
+    if (stacked) {
+      // The list is already under the video: go to the playing channel in it.
+      revealCurrent()?.focus({ preventScroll: true });
+      return;
+    }
     stripOpen = true;
     await tick();
     // Start at the playing channel, not the top of a long list.
@@ -570,6 +619,7 @@
   class:idle={!uiVisible}
   class:strip={stripOpen}
   class:info={infoOpen}
+  class:stacked
 >
   <div
     class="stage"
@@ -610,7 +660,7 @@
       </div>
     {/if}
 
-    {#if infoOpen && resolved?.now}
+    {#if infoOpen && resolved?.now && !stacked}
       <div class="infopanel" role="dialog" aria-label="What's on">
         <div class="h">
           <b>{channel?.name ?? ""}</b>
@@ -705,12 +755,15 @@
           </div>
         {/if}
         <div class="ctrls">
-          <button class="iconbtn" title="Channel down" onclick={() => zap(-1)}
-            ><Icon name="chevD" size={24} /></button
-          >
-          <button class="iconbtn" title="Channel up" onclick={() => zap(1)}
-            ><Icon name="chevU" size={24} /></button
-          >
+          <!-- Upright on a phone, the channel list under the video does what these do. -->
+          {#if !stacked}
+            <button class="iconbtn" title="Channel down" onclick={() => zap(-1)}
+              ><Icon name="chevD" size={24} /></button
+            >
+            <button class="iconbtn" title="Channel up" onclick={() => zap(1)}
+              ><Icon name="chevU" size={24} /></button
+            >
+          {/if}
           {#if previousKey}
             <button class="iconbtn" title="Previous channel (L)" onclick={gotoPrevious}
               ><Icon name="history" size={22} /></button
@@ -730,7 +783,7 @@
             onselect={selectTrack}
             onopen={(open) => (tracksOpen = open)}
           />
-          {#if resolved?.now}
+          {#if resolved?.now && !stacked}
             <button
               class="labelbtn"
               class:on={infoOpen}
@@ -741,9 +794,11 @@
               <Icon name="info" /><span>Info</span>
             </button>
           {/if}
-          <button class="labelbtn" onclick={() => void openStrip()}>
-            <Icon name="list" /><span>Channels</span>
-          </button>
+          {#if !stacked}
+            <button class="labelbtn" onclick={() => void openStrip()}>
+              <Icon name="list" /><span>Channels</span>
+            </button>
+          {/if}
           <button class="labelbtn" onclick={() => navigate("/guide")}>
             <Icon name="guide" /><span>Guide</span>
           </button>
@@ -782,7 +837,7 @@
       {/if}
     </div>
 
-    <div class="zapstrip" aria-hidden={!stripOpen}>
+    <div class="zapstrip" aria-hidden={!stripOpen} hidden={stacked}>
       <div class="h">
         <b>{scopeLabel}</b>
         <span>Channel up and down stay in this list</span>
@@ -813,4 +868,72 @@
       <div class="debug">{debugText}</div>
     {/if}
   </div>
+
+  {#if stacked}
+    <!-- Upright on a phone: what's on, then this list's channels to switch to. -->
+    <div class="pdetail">
+      <section class="pnow" aria-label="What's on">
+        {#if channel}
+          <div class="pchan">
+            <Logo name={channel.name} logo={channel.logo} size={36} />
+            <div class="who">
+              <b>{channel.name}</b>
+              <span
+                >{channel.number ? `CH ${channel.number} · ` : ""}{scopeLabel}
+                <PortalTag portal={channel.portal} name={channel.portalName} /></span
+              >
+            </div>
+            {#if autoMuted}
+              <button class="btn sm" onclick={unmute}><Icon name="mute" size={18} /> Unmute</button>
+            {/if}
+          </div>
+        {/if}
+        {#if resolved?.now}
+          <div class="pmeta">
+            <span class="badge-live">LIVE</span>
+            <span>{timeRange(resolved.now)}</span>
+            <span class="left">{minutesLeftLabel(minutesLeft)}</span>
+          </div>
+          <h1>{resolved.now.title}</h1>
+          <div class="prog live"><i style="width:{Math.round(progress * 100)}%"></i></div>
+          {#if resolved.now.description}
+            <button
+              class="pdesc"
+              class:open={infoOpen}
+              aria-expanded={infoOpen}
+              title={infoOpen ? "Show less" : "Show more"}
+              onclick={() => (infoOpen = !infoOpen)}>{resolved.now.description}</button
+            >
+          {/if}
+          {#if resolved.next}
+            <div class="pnext">
+              <span class="lbl">Up next · {formatTime(resolved.next.start)}</span>
+              <b>{resolved.next.title}</b>
+              {#if infoOpen && resolved.next.description}<p>{resolved.next.description}</p>{/if}
+            </div>
+          {/if}
+        {:else if channel}
+          <p class="none">No guide data for this channel.</p>
+        {/if}
+      </section>
+
+      <section class="pzap" aria-label="Channels">
+        <div class="h">
+          <b>{scopeLabel || "Channels"}</b>
+          {#if tunerLabel}<span class="tunerpill" class:none={busyNotice != null}>{tunerLabel}</span
+            >{/if}
+        </div>
+        {#if busyNotice}<div class="stripnote" role="status">{busyNotice}</div>{/if}
+        <div class="plist" bind:this={listEl}>
+          {#each zapChannels as item (channelKey(item))}
+            <LiveCard
+              channel={item}
+              current={channel != null && channelKey(item) === channelKey(channel)}
+              onpick={goto}
+            />
+          {/each}
+        </div>
+      </section>
+    </div>
+  {/if}
 </div>

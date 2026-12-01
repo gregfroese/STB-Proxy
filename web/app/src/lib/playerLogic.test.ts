@@ -24,6 +24,7 @@ import {
   tunerWaitDelay,
   TUNER_WAIT_GIVE_UP_MS,
   TUNER_WAIT_RETRY_MS,
+  playerLayout,
 } from "./playerLogic";
 
 const t0 = new Date("2024-01-01T12:00:00Z");
@@ -373,5 +374,17 @@ describe("channel by number", () => {
     expect(channelByNumber("55", [one], [one, two])).toBeNull();
     expect(channelByNumber("", [one], [one])).toBeNull();
     expect(channelByNumber("000", [one], [one])).toBeNull();
+  });
+});
+
+describe("playerLayout", () => {
+  it("stacks the video over what's on and the channels on a phone in portrait", () => {
+    expect(playerLayout(true, false)).toBe("stacked");
+  });
+
+  it("keeps the full-screen player in landscape, on wider screens and in full screen", () => {
+    expect(playerLayout(false, false)).toBe("overlay");
+    expect(playerLayout(true, true)).toBe("overlay");
+    expect(playerLayout(false, true)).toBe("overlay");
   });
 });
