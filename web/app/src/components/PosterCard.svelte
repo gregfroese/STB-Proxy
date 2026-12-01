@@ -33,7 +33,6 @@
     {#if item.year != null}<span>{item.year}</span>{/if}
     {#if item.rating != null}<span class="star"><Icon name="star" size={11} /> {item.rating}</span
       >{/if}
-    {#if item.hd}<span class="hdtag" title="HD">HD</span>{/if}
     <PortalTag portal={item.portal} name={item.portalName} />
   </div>
 </button>

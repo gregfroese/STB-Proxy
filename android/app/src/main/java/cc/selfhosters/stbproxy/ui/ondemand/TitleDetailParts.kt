@@ -151,9 +151,6 @@ internal fun TitleDetailBody(
                         modifier = Modifier.padding(end = 8.dp),
                     )
                     PortalTag(portalLabel(item))
-                    if (item.hd == true || detail?.hd == true) {
-                        Pill("HD", Modifier.padding(start = 8.dp), background = Tokens.Surface3, color = Tokens.Text1)
-                    }
                 }
                 Label(item.name, Tokens.Text1, if (tv) 30.sp else 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3)
                 detail?.originalName?.takeIf { it.isNotBlank() && it != item.name }?.let {

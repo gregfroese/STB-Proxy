@@ -389,7 +389,6 @@
               >{Math.floor(hero.durationMin / 60)}h {hero.durationMin % 60}m</span
             >{/if}
           {#if hero.ageRating}<span class="pill">{hero.ageRating}</span>{/if}
-          {#if hero.hd}<span class="pill">HD</span>{/if}
           {#if hero.rating != null}<span class="star"
               ><Icon name="star" size={13} /> {ratingText(hero.rating, hero.votes)}</span
             >{/if}

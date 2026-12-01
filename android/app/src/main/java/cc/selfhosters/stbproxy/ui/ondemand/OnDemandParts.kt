@@ -183,10 +183,6 @@ internal fun TitleRow(
                 ProgressLine(fraction, palette, Modifier.padding(top = 4.dp))
             }
         }
-        if (item.hd == true) {
-            Spacer(Modifier.width(6.dp))
-            Badge("HD", palette.muted, palette)
-        }
         if (item.isSeries) {
             Spacer(Modifier.width(6.dp))
             Badge("Series", palette.muted, palette)

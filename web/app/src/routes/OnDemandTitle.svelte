@@ -470,11 +470,10 @@
           <div class="odsrc"><PortalTag portal={detail.portal} name={detail.portalName} /></div>
           <h1>{detail.name}</h1>
           {#if detail.originalName}<div class="orig">{detail.originalName}</div>{/if}
-          {#if factParts.length > 0 || detail.ageRating || detail.rating != null || detail.hd}
+          {#if factParts.length > 0 || detail.ageRating || detail.rating != null}
             <div class="facts">
               {#if factParts.length > 0}<span>{factParts.join(" · ")}</span>{/if}
               {#if detail.ageRating}<span class="age">{detail.ageRating}</span>{/if}
-              {#if detail.hd}<span class="age">HD</span>{/if}
               {#if detail.rating != null}<span class="star"
                   ><Icon name="star" size={14} /> {ratingText(detail.rating, detail.votes)}</span
                 >{/if}

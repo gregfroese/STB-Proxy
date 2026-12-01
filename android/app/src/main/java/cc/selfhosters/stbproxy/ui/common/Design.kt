@@ -780,10 +780,10 @@ fun PosterCard(
                 ),
         ) {
             TitleArt(item.poster, item.name, Modifier.fillMaxSize())
-            if (item.isSeries || item.hd == true) {
+            // No HD badge: portals flag nearly every title HD, so it would say nothing.
+            if (item.isSeries) {
                 Row(Modifier.align(Alignment.TopStart).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (item.isSeries) Pill("SERIES", background = Color(0x99000000))
-                    if (item.hd == true) Pill("HD", background = Color(0x99000000))
+                    Pill("SERIES", background = Color(0x99000000))
                 }
             }
             if (item.progress?.watched == true) {
