@@ -2078,6 +2078,43 @@ a.btn {
   width: 100%;
 }
 
+.chwrap {
+  position: relative;
+  flex: none;
+}
+
+.chx {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid var(--line2);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.chwrap:hover .chx,
+.chx:focus-visible {
+  opacity: 1;
+}
+
+.chx:hover {
+  background: rgba(0, 0, 0, 0.9);
+}
+
+@media (hover: none) {
+  .chx {
+    opacity: 1;
+  }
+}
+
 /* ---------- poster card ---------- */
 
 .pcard {

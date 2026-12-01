@@ -15,7 +15,7 @@
   import { clock } from "../lib/clock";
   import { epg, loadEpg } from "../lib/epg";
   import { formatTime } from "../lib/format";
-  import { featuredChannel, liveInfo, recentChannels } from "../lib/homeLogic";
+  import { featuredChannel, liveInfo, recentChannels, withoutRecent } from "../lib/homeLogic";
   import { lineup, lineupError, lineupLoading, loadLineup, onDemandRevoked } from "../lib/lineup";
   import { channelsNotice, loadContinue, removeFromContinue } from "../lib/onDemand";
   import {
@@ -26,6 +26,7 @@
     withoutTitle,
   } from "../lib/onDemandLogic";
   import {
+    channelKey,
     channelsInGroup,
     effectiveGroupMode,
     groupRail,
@@ -170,7 +171,12 @@
     {#if recent.length > 0}
       <Shelf title="Recent channels">
         {#each recent as channel (`${channel.portal}:${channel.channelId}`)}
-          <ChannelCircle {channel} onpick={inList(recent, "Recent")} />
+          <ChannelCircle
+            {channel}
+            onpick={inList(recent, "Recent")}
+            onremove={(gone) =>
+              recentChannelKeys.update((keys) => withoutRecent(keys, channelKey(gone)))}
+          />
         {/each}
       </Shelf>
     {/if}
