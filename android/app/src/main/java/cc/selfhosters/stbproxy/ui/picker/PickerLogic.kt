@@ -82,15 +82,6 @@ fun blockMatchCounts(
 }
 
 /**
- * The `+N` badge count: how many *other* Blocks this channel is in, beyond the
- * active rail entry. Zero while searching (all tags are shown) and on "Other".
- */
-fun extraBlockCount(channel: Channel, activeBlock: String?, searching: Boolean): Int {
-    if (searching || activeBlock == null || activeBlock == OTHER_BLOCK) return 0
-    return channel.blocks.count { it != activeBlock }
-}
-
-/**
  * The Block a channel is launched into the player from (its zap list): the
  * active rail entry when the channel belongs to it, else the channel's first
  * Block, else "Other".
@@ -243,9 +234,10 @@ data class LiveChannelView(
 )
 
 /**
- * Where TV focus lands in a [view]: the card of the channel with [key] (`portal/channelId`)
- * when it is shown, else the first card. [shelf] is the row in the All view (0 in a grid);
- * [found] says whether [key]'s card is there.
+ * Where TV focus lands in a [view]: the row of the channel with [key] (`portal/channelId`)
+ * when it is shown (under All, among a section's first [LIST_SHELF_ROWS]), else the first
+ * row. [shelf] is the section in the All view (0 in a tab); [found] says whether [key]'s
+ * row is there.
  */
 data class LiveFocusTarget(val shelf: Int, val index: Int, val found: Boolean)
 
@@ -253,7 +245,7 @@ fun liveFocusTarget(view: LiveChannelView, key: String?): LiveFocusTarget {
     fun keyOf(c: Channel) = "${c.portal}/${c.channelId}"
     if (view.showAll) {
         view.shelves.forEachIndexed { i, shelf ->
-            val j = shelf.channels.indexOfFirst { keyOf(it) == key }
+            val j = shelf.channels.take(LIST_SHELF_ROWS).indexOfFirst { keyOf(it) == key }
             if (j >= 0) return LiveFocusTarget(i, j, true)
         }
         return LiveFocusTarget(0, 0, false)
@@ -291,7 +283,7 @@ fun liveLaunchScope(
 const val NO_GUIDE_DATA = "No guide data"
 
 /**
- * A phone list row's grey line: what's on now and the time left ("Evening News · 23 min
+ * A list row's grey line: what's on now and the time left ("Evening News · 23 min
  * left"), or [NO_GUIDE_DATA]. The NEW mark is drawn before it.
  */
 fun channelRowLine(nowNext: NowNext?, now: Instant): String {
@@ -299,10 +291,26 @@ fun channelRowLine(nowNext: NowNext?, now: Instant): String {
     return listOfNotNull(programme.title, timeLeftLabel(programme.stop, now)).joinToString(" · ")
 }
 
-/** On a phone, each group under All shows this many rows, then "See all". */
+/** Each group under All shows this many rows, then "See all". */
 const val LIST_SHELF_ROWS = 4
 
-/** The tab a phone section's "See all" opens: Recent, Favourites or the group's own. */
+/** A section's items in the list: its title, the column heads, its rows, and See all when there are more. */
+private fun listSectionSize(shelf: LiveShelf): Int =
+    2 + minOf(shelf.channels.size, LIST_SHELF_ROWS) + if (shelf.channels.size > LIST_SHELF_ROWS) 1 else 0
+
+/** The list item [target]'s row is, for scrolling it into view (before any header items). */
+fun liveListIndex(view: LiveChannelView, target: LiveFocusTarget): Int =
+    if (view.showAll) view.shelves.take(target.shelf).sumOf(::listSectionSize) + 2 + target.index
+    else 1 + target.index
+
+/** The list item of section [shelf]'s See all, or -1 when it has none. */
+fun liveSeeAllIndex(view: LiveChannelView, shelf: Int): Int {
+    val section = view.shelves.getOrNull(shelf) ?: return -1
+    if (section.channels.size <= LIST_SHELF_ROWS) return -1
+    return view.shelves.take(shelf).sumOf(::listSectionSize) + 2 + LIST_SHELF_ROWS
+}
+
+/** The tab a section's "See all" opens: Recent, Favourites or the group's own. */
 fun shelfTab(shelf: LiveShelf): String = when {
     shelf.recent -> RECENT_TAB
     shelf.group == null -> FAVOURITES_TAB
@@ -319,15 +327,6 @@ fun timeLeftLabel(stop: Instant?, now: Instant): String? {
 /** The big line on a show tile: the programme on now, else the channel's name. */
 fun showTileHeadline(channel: Channel, nowNext: NowNext?): String =
     nowNext?.now?.title?.takeIf { it.isNotBlank() } ?: channel.name
-
-/**
- * The line under a logo card's title: the channel's name and the time left ("News 1 ·
- * 23 min left"); without guide data the title is the name already, so "No guide data".
- */
-fun logoCardMeta(channel: Channel, nowNext: NowNext?, now: Instant): String {
-    val programme = nowNext?.now?.takeIf { it.title.isNotBlank() } ?: return NO_GUIDE_DATA
-    return listOfNotNull(channel.name, timeLeftLabel(programme.stop, now)).joinToString(" · ")
-}
 
 /** The line under a show tile's channel name: "1h 50m left · Next <title>", or "No guide data". */
 fun showTileMeta(nowNext: NowNext?, now: Instant): String {

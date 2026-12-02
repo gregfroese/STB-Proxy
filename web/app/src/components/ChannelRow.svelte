@@ -1,9 +1,9 @@
 <script lang="ts">
-  // One live channel as a row of the phone's channel list (ChannelList.svelte): its number,
-  // the logo small on its plate, the name with a favourite star and the portal it comes
-  // from; under the name what's on now and the time left (with a NEW mark), never
-  // scrolling. The tuner pill LogoCard shows (playing on another screen, portal full) leads
-  // that line. The whole row is the tap target.
+  // One live channel as a row of the phone's channel list (ChannelList.svelte): its number
+  // and the logo small on its plate, then three lines: the name with a favourite star, the
+  // portal it comes from (with the tuner pill LogoCard shows: playing on another screen,
+  // portal full), and what's on now with the time left (and a NEW mark), never scrolling.
+  // The whole row is the tap target.
   import { rowLine, isStarred } from "../lib/channelListLogic";
   import { clock } from "../lib/clock";
   import { epg } from "../lib/epg";
@@ -46,9 +46,11 @@
       <span class="fav" title="Favourite"><Icon name="star" size={13} /></span>
     {/if}
   </span>
-  <span class="src"><PortalTag portal={channel.portal} name={channel.portalName} /></span>
-  <span class="sub">
+  <span class="src">
+    <PortalTag portal={channel.portal} name={channel.portalName} />
     {#if mark}<span class="tmark {mark.kind}" title={mark.text}>{mark.text}</span>{/if}
+  </span>
+  <span class="sub">
     {#if line.isNew}<span class="newmark">NEW</span>{/if}
     <span class="ell">{line.text}</span>
   </span>

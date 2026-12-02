@@ -3,7 +3,6 @@ package cc.selfhosters.stbproxy.ui.picker
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -35,15 +34,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,14 +52,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,8 +71,6 @@ import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.RecentChannels
 import cc.selfhosters.stbproxy.data.ZapScope
 import cc.selfhosters.stbproxy.data.epg.NowNext
-import cc.selfhosters.stbproxy.data.epg.episodeLine
-import cc.selfhosters.stbproxy.data.epg.episodeTeaser
 import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
 import cc.selfhosters.stbproxy.data.network.NO_CHANNELS_NOTICE
@@ -100,9 +95,7 @@ import cc.selfhosters.stbproxy.ui.common.LocalTunerMarks
 import cc.selfhosters.stbproxy.ui.common.MetaTextButton
 import cc.selfhosters.stbproxy.ui.common.MultiviewIcon
 import cc.selfhosters.stbproxy.ui.common.NoticeBanner
-import cc.selfhosters.stbproxy.ui.common.LogoCard
 import cc.selfhosters.stbproxy.ui.common.ChannelTableRow
-import cc.selfhosters.stbproxy.ui.common.liveAsList
 import cc.selfhosters.stbproxy.ui.common.TvEditable
 import cc.selfhosters.stbproxy.ui.common.TvPill
 import cc.selfhosters.stbproxy.ui.common.countLabel
@@ -116,7 +109,6 @@ import cc.selfhosters.stbproxy.ui.common.removedFromRecentText
 import cc.selfhosters.stbproxy.ui.common.showPortalFilter
 import cc.selfhosters.stbproxy.ui.common.tabStrip
 import cc.selfhosters.stbproxy.ui.common.tunersFreeText
-import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -142,8 +134,8 @@ internal enum class LivePanel { FILTER, MORE }
  * Live TV (`.scratch/ui-filters-prototype`, variant A): the title with the Filter, one row
  * of tabs — All, ★ Favourites, Recent, then each Block or Genre (past eight, behind More) —
  * and the channels. All shows a hero for something on now (a favourite when one is) and a
- * row per group, Recent and Favourites first; any other tab that one grid (a row's See all
- * selects its tab). Every channel is a [LogoCard] (`.scratch/live-tv-cards`, variant B). The Filter groups by Blocks or Genres,
+ * section per group, Recent and Favourites first; any other tab one list (a section's See all
+ * selects its tab). Every channel is a [ChannelTableRow] (`.scratch/live-tv-list`, variant B). The Filter groups by Blocks or Genres,
  * keeps to Block favourites, and (with two or more portals) to one portal's channels, which
  * the player opened from here zaps through too. Search is its own screen. [onChannelClick]
  * carries the zap scope: Favourites walk the favourites, anything else the channel's group.
@@ -219,7 +211,7 @@ fun PickerScreen(
     }
     val cardFocus = remember { FocusRequester() }
     // Recent: a long press (holding OK) takes that channel out; TV focus moves to the
-    // next card (or the one before), or back to the tabs once none are left.
+    // next row (or the one before), or back to the tabs once none are left.
     val recentRemoval = rememberRemovalFocus()
     val context = LocalContext.current
     /** Takes [channel] out of Recent; TV focus moves to its neighbour in [shown] first. */
@@ -236,7 +228,7 @@ fun PickerScreen(
     var contentFocused by remember { mutableStateOf(false) }
     val ready = !state.loading && state.error == null && state.channels.isNotEmpty()
 
-    // A Home "See all": Favourites, or one Block (on TV, focus then goes to its first card).
+    // A Home "See all": Favourites, or one Block (on TV, focus then goes to its first row).
     val request by BrowseRequests.live.collectAsState()
     var focusCardNext by remember { mutableStateOf(false) }
     LaunchedEffect(request) {
@@ -249,7 +241,7 @@ fun PickerScreen(
     }
 
     // TV: the content swaps (rows for a grid, or back) while focus waits on the tabs: a
-    // focused card that vanished would drop focus onto the nav rail, which keeps it.
+    // focused row that vanished would drop focus onto the nav rail, which keeps it.
     val rail = LocalNavRail.current
     var returnGroup by remember { mutableStateOf<String?>(null) }
     val returnFocus = remember { FocusRequester() }
@@ -260,15 +252,15 @@ fun PickerScreen(
             swap()
         }
     }
-    // A row's See all: its tab, focus on the first card.
+    // A section's See all: its tab, focus on the first row.
     fun openGroup(group: String) = parkFocusThen {
         focusCardNext = true
         viewModel.onTabSelected(group)
     }
-    // Back from another tab: to All's rows; from a group's grid, on TV onto the See all
-    // card of the row it came from (from the tabs, onto All).
+    // Back from another tab: to All's sections; from a tab's rows, on TV onto the See all
+    // of the section it came from (from the tabs, or a section without one, onto the tabs).
     BackHandler(enabled = !showAll) {
-        val from = activeTab.takeIf { contentFocused && it != FAVOURITES_TAB && it != RECENT_TAB }
+        val from = activeTab.takeIf { contentFocused }
         parkFocusThen {
             returnGroup = from
             seeded = true
@@ -284,7 +276,7 @@ fun PickerScreen(
         runCatching { rail?.requestFocus() }
     }
     if (isTv) {
-        // A grid opened from a row's See all (or Home): from the tabs onto its first card.
+        // A tab opened from a See all (or Home): from the tabs onto its first row.
         LaunchedEffect(showAll, activeTab, focusCardNext, gridChannels.isNotEmpty()) {
             if (showAll || !focusCardNext || gridChannels.isEmpty()) return@LaunchedEffect
             focusCardNext = false
@@ -298,20 +290,22 @@ fun PickerScreen(
         LaunchedEffect(showAll, returnGroup) {
             val group = returnGroup ?: return@LaunchedEffect
             if (!showAll) return@LaunchedEffect
-            val shelf = view.shelves.indexOfFirst { it.group == group }
-            if (shelf >= 0) {
-                gridState.scrollToItem((if (hero != null) 1 else 0) + shelf)
+            val seeAll = liveSeeAllIndex(view, view.shelves.indexOfFirst { shelfTab(it) == group })
+            if (seeAll >= 0) {
+                gridState.scrollToItem((if (hero != null) 1 else 0) + seeAll)
                 for (attempt in 0 until 20) {
                     runCatching { returnFocus.requestFocus() }
                     if (contentFocused) break
                     delay(50)
                 }
+            } else {
+                browseFocus.focusTabs()
             }
             returnGroup = null
         }
     }
 
-    // Where focus lands (TV): the card last opened, else the hero, else the first card.
+    // Where focus lands (TV): the row last opened, else the hero, else the first row.
     val focusTarget = liveFocusTarget(view, lastOpened)
     val reopened = focusTarget.found
     val headerItems = if (hero != null) 1 else 0
@@ -337,8 +331,8 @@ fun PickerScreen(
                 return@LaunchedEffect
             }
             if (!focus(cardFocus)) {
-                // The card is not laid out yet (scrolled away): bring its row in, then focus it.
-                gridState.scrollToItem(headerItems + if (showAll) focusTarget.shelf else focusTarget.index)
+                // The row is not laid out yet (scrolled away): bring it in, then focus it.
+                gridState.scrollToItem(headerItems + liveListIndex(view, focusTarget))
                 delay(100)
                 focus(cardFocus)
             }
@@ -453,19 +447,16 @@ fun PickerScreen(
                 }
                 return@Box
             }
-            val asList = liveAsList()
             BrowseRefresh(refreshing = state.refreshing, onRefresh = viewModel::pullRefresh) {
                 LazyVerticalGrid(
                     state = gridState,
-                    columns = liveGridColumns(),
+                    columns = LiveColumns,
                     modifier = Modifier
                         .fillMaxSize()
                         .onFocusChanged { contentFocused = it.hasFocus }
                         .focusGroup(),
-                    // The gutter is for the grid's cards: full-width rows (hero, shelves) bleed into it.
+                    // The gutter is the list's: on a phone the rows (and the hero) bleed into it.
                     contentPadding = PaddingValues(start = sizes.gutter, end = sizes.gutter, top = if (showAll) 0.dp else 8.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(liveRowSpacing(view)),
-                    horizontalArrangement = Arrangement.spacedBy(if (isTv) 18.dp else 14.dp),
                 ) {
                     if (hero != null) {
                         item(key = "__hero__", span = { GridItemSpan(maxLineSpan) }) {
@@ -508,24 +499,13 @@ fun PickerScreen(
                                 val favourites = shelf.channels.takeIf { shelf.group == null && !shelf.recent }
                                 launch(c, liveLaunchScope(mode, c, shelf.group, portal, favourites))
                             }
-                            if (asList) {
-                                ChannelTableRow(
-                                    channel = c,
-                                    nowNext = nn(c),
-                                    onClick = play,
-                                    gutter = sizes.gutter,
-                                    now = now,
-                                    modifier = Modifier.bleed(sizes.gutter).then(removable?.modifier ?: Modifier),
-                                    onLongClick = removable?.onLongClick,
-                                )
-                                return@liveChannelItems
-                            }
-                            LogoCard(
+                            ChannelTableRow(
                                 channel = c,
                                 nowNext = nn(c),
                                 onClick = play,
+                                gutter = sizes.gutter,
                                 now = now,
-                                modifier = removable?.modifier ?: Modifier,
+                                modifier = Modifier.rowBleed(sizes.gutter).then(removable?.modifier ?: Modifier),
                                 focusRequester = if (isTv && here) cardFocus else null,
                                 onLongClick = removable?.onLongClick,
                             )
@@ -537,33 +517,18 @@ fun PickerScreen(
                                 val favourites = gridChannels.takeIf { activeTab == FAVOURITES_TAB }
                                 launch(c, liveLaunchScope(mode, c, activeTab, portal, favourites))
                             }
-                            if (asList) {
-                                ChannelTableRow(
-                                    channel = c,
-                                    nowNext = nn(c),
-                                    onClick = play,
-                                    gutter = sizes.gutter,
-                                    now = now,
-                                    modifier = Modifier.bleed(sizes.gutter).then(removable?.modifier ?: Modifier),
-                                    onLongClick = removable?.onLongClick,
-                                )
-                                return@liveChannelItems
-                            }
-                            LogoCard(
+                            ChannelTableRow(
                                 channel = c,
                                 nowNext = nn(c),
                                 onClick = play,
-                                width = Dp.Unspecified,
+                                gutter = sizes.gutter,
                                 now = now,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(removable?.modifier ?: Modifier),
+                                modifier = Modifier.rowBleed(sizes.gutter).then(removable?.modifier ?: Modifier),
                                 focusRequester = if (isTv && here) cardFocus else null,
                                 onLongClick = removable?.onLongClick,
                             )
                         },
                         seeAllReturn = returnGroup?.takeIf { isTv }?.let { it to returnFocus },
-                        asList = asList,
                     )
                 }
             }

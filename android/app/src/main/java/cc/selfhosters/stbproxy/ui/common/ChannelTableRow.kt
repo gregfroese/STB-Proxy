@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -22,7 +23,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -39,21 +43,26 @@ import cc.selfhosters.stbproxy.ui.theme.Tokens
 import java.time.Instant
 
 /*
- * Live TV on a phone as a table (`.scratch/live-tv-list`, variant B): one channel per row,
- * its number, logo, name and portal, and what's on underneath. Easier to read at phone
- * width than poster cards, whose titles had to scroll. TVs keep the logo cards.
+ * Live TV as a table (`.scratch/live-tv-list`, variant B), on phones and TVs: one channel
+ * per row, its number and logo, then three lines: its name, its portal, and what's on.
+ * Easier to read than poster cards, whose titles had to scroll.
  */
 
-/** Phones (anything that isn't a TV) list Live TV's channels as rows. */
-@Composable
-fun liveAsList(): Boolean = !isTvDevice()
-
 private val NumberWidth = 44.dp
-private val ThumbSize = 36.dp
-private val ColumnGap = 10.dp
+private val ThumbSize = 44.dp
+private val ColumnGap = 12.dp
 private val Hairline = Color(0x12FFFFFF)
+private val TvInset = 14.dp
+private val TvShape = RoundedCornerShape(10.dp)
 
-/** The column heads over a list: No., Channel, Portal. [gutter] matches the rows'. */
+/**
+ * The rows' side padding. A phone's rows run edge to edge (the caller bleeds them into the
+ * [gutter]) and pad by it; a TV's sit inside the gutter, so the focus ring has room.
+ */
+@Composable
+private fun rowInset(gutter: Dp): Dp = if (isTvDevice()) TvInset else gutter
+
+/** The column heads over a list: No., Channel. [gutter] matches the rows'. */
 @Composable
 fun ChannelTableHeader(gutter: Dp, modifier: Modifier = Modifier) {
     val style = TextStyle(color = Tokens.Text3, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
@@ -61,21 +70,21 @@ fun ChannelTableHeader(gutter: Dp, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .hairline()
-            .padding(horizontal = gutter, vertical = 6.dp),
+            .padding(horizontal = rowInset(gutter), vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("NO.", style = style, modifier = Modifier.width(NumberWidth))
         Spacer(Modifier.width(ThumbSize + ColumnGap))
         Text("CHANNEL", style = style, modifier = Modifier.weight(1f))
-        Text("PORTAL", style = style)
     }
 }
 
 /**
- * One channel as a table row: number, logo, name (★ for a favourite) and portal, then
- * what's on and the time left (or "No guide data") in grey, with the Tuner mark first when
- * one applies. Nothing scrolls: text that doesn't fit ends in "…". [current] (Multiview's
- * Tile) gets an accent bar; [striped] shades every other row.
+ * One channel as a table row: number and logo, then its name (★ for a favourite), its
+ * portal (with the Tuner mark when one applies), and what's on with the time left (or "No
+ * guide data") in grey. Nothing scrolls: text that doesn't fit ends in "…". [current]
+ * (Multiview's Tile) gets an accent bar. On TV the focused row gets a white ring;
+ * [focusRequester] and [onFocused] let a screen seed focus on it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -87,23 +96,21 @@ fun ChannelTableRow(
     modifier: Modifier = Modifier,
     now: Instant = Instant.now(),
     current: Boolean = false,
-    striped: Boolean = false,
-    /** A long press: Recent's "remove this one". */
+    focusRequester: FocusRequester? = null,
+    onFocused: () -> Unit = {},
+    /** A long press (holding OK on a remote): Recent's "remove this one". */
     onLongClick: (() -> Unit)? = null,
 ) {
+    val tv = isTvDevice()
     val programme = nowNext?.now?.takeIf { it.title.isNotBlank() }
     val mark = LocalTunerMarks.current?.markFor(channel, current)
     Box(
         modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .background(
-                when {
-                    current -> Tokens.Accent.copy(alpha = 0.10f)
-                    striped -> Color(0x05FFFFFF)
-                    else -> Color.Transparent
-                },
-            )
+            .then(if (tv) Modifier.focusLift(TvShape, scale = 1f, ring = 2.dp, onFocus = { if (it) onFocused() }).clip(TvShape) else Modifier)
+            .background(if (current) Tokens.Accent.copy(alpha = 0.10f) else Color.Transparent)
             .hairline()
             .then(
                 if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -114,7 +121,7 @@ fun ChannelTableRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = gutter, vertical = 8.dp),
+                .padding(horizontal = rowInset(gutter), vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -131,7 +138,6 @@ fun ChannelTableRow(
             Spacer(Modifier.width(ColumnGap))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                  Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         channel.name,
                         color = Tokens.Text1,
@@ -149,11 +155,12 @@ fun ChannelTableRow(
                             modifier = Modifier.padding(start = 5.dp).size(14.dp),
                         )
                     }
-                  }
-                    PortalTag(portalLabel(channel), Modifier.padding(start = 8.dp))
                 }
-                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (mark != null) TunerMarkLabel(mark, Modifier.padding(end = 8.dp))
+                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PortalTag(portalLabel(channel), Modifier.padding(end = 8.dp))
+                    if (mark != null) TunerMarkLabel(mark)
+                }
+                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (programme?.isNew == true) NewMark(Modifier.padding(end = 5.dp), fontSize = 8.sp)
                     Text(
                         channelRowLine(nowNext, now),

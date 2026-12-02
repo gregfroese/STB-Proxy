@@ -5,7 +5,7 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * The background a channel's logo sits on in a [LogoCard]. Portal logos are drawn for one
+ * The background a channel's logo sits on in a [LogoThumb]. Portal logos are drawn for one
  * or the other: a dark wordmark on a transparent background vanishes on the app's dark
  * surface, a white one on a light plate.
  */

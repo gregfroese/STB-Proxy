@@ -2,13 +2,10 @@ package cc.selfhosters.stbproxy.ui.picker
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,27 +13,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import cc.selfhosters.stbproxy.ui.common.focusLift
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.layout
@@ -50,8 +46,6 @@ import cc.selfhosters.stbproxy.data.GroupMode
 import cc.selfhosters.stbproxy.data.epg.NowNext
 import cc.selfhosters.stbproxy.data.epg.resolvedFor
 import cc.selfhosters.stbproxy.data.model.Channel
-import cc.selfhosters.stbproxy.ui.common.PortalOption
-import cc.selfhosters.stbproxy.ui.common.Shelf
 import cc.selfhosters.stbproxy.ui.common.designSizes
 import cc.selfhosters.stbproxy.ui.common.isTvDevice
 import cc.selfhosters.stbproxy.ui.common.showPortalFilter
@@ -68,37 +62,32 @@ import cc.selfhosters.stbproxy.ui.common.FilterPanel
 import cc.selfhosters.stbproxy.ui.common.FilterSection
 import cc.selfhosters.stbproxy.ui.common.HeaderIcon
 import cc.selfhosters.stbproxy.ui.common.TvPill
-import cc.selfhosters.stbproxy.ui.common.LogoCard
-import cc.selfhosters.stbproxy.ui.common.logoCardArtHeight
 import cc.selfhosters.stbproxy.ui.common.rememberBrowseFocus
 import cc.selfhosters.stbproxy.ui.common.tabStrip
 import cc.selfhosters.stbproxy.ui.common.LiveFilters
 import cc.selfhosters.stbproxy.ui.common.liveFiltersChanged
 import cc.selfhosters.stbproxy.ui.common.ALL_PORTALS_LABEL
-import cc.selfhosters.stbproxy.ui.common.liveAsList
 import cc.selfhosters.stbproxy.ui.common.ChannelTableRow
 import cc.selfhosters.stbproxy.ui.common.ChannelTableHeader
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Text
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.clickable
 /*
- * The pieces Live TV and Multiview's channel picker share: the channel area (a row per
- * group under All, else one grid of logo cards), sized like On Demand's posters.
+ * The pieces Live TV and Multiview's channel picker share: the channel list (a section per
+ * group under All, else one list), a row per channel, on phones and TVs alike.
  */
 
-/** TV: columns of logo cards, as many as fit (On Demand's poster grid). Phone: one row per channel. */
-@Composable
-internal fun liveGridColumns(): GridCells = if (liveAsList()) GridCells.Fixed(1) else GridCells.Adaptive(minSize = 124.dp)
+/** The list's one column: Live TV and the picker lay their rows out in a grid for its span and state. */
+internal val LiveColumns = GridCells.Fixed(1)
 
 /**
- * The channels of a [view] in a grid: under the All chip a row per group (Favourites
- * first), each opening its group with "See all" ([onSeeAll]); otherwise one grid of
- * tiles, or [emptyText]. [focus] says which card the screen seeds TV focus on (its row
- * starts scrolled to it); [shelfTile] and [gridTile] draw a card, told whether it is that one.
- * With [asList] (phones) it is a table instead: under All a section per group with its
- * first [LIST_SHELF_ROWS] rows and "See all N", otherwise one list, each under column heads.
+ * The channels of a [view] as a table: under the All chip a section per group (Favourites
+ * first) with its first [LIST_SHELF_ROWS] rows and "See all N" ([onSeeAll], with the tab
+ * to open), otherwise one list or [emptyText], each under column heads. [focus] says which
+ * row the screen seeds TV focus on; [shelfTile] and [gridTile] draw a row, told whether it
+ * is that one. [seeAllReturn]: TV, the section (by its tab) whose See all focus returns to
+ * (Back from its tab), with the requester.
  */
 internal fun LazyGridScope.liveChannelItems(
     view: LiveChannelView,
@@ -108,64 +97,7 @@ internal fun LazyGridScope.liveChannelItems(
     focus: LiveFocusTarget,
     shelfTile: @Composable (shelf: LiveShelf, channel: Channel, focusHere: Boolean) -> Unit,
     gridTile: @Composable (channel: Channel, focusHere: Boolean) -> Unit,
-    /** TV: the row whose See all card focus returns to (Back from its grid), with the requester. */
     seeAllReturn: Pair<String, FocusRequester>? = null,
-    asList: Boolean = false,
-) {
-    if (asList) {
-        liveChannelList(view, gutter, emptyText, onSeeAll, shelfTile, gridTile)
-        return
-    }
-    when {
-        view.showAll && view.shelves.isEmpty() -> item(key = "__empty__", span = { GridItemSpan(maxLineSpan) }) {
-            EmptyNotice(NO_MATCH_NOTICE)
-        }
-        view.showAll -> itemsIndexed(
-            view.shelves,
-            key = { _, shelf -> if (shelf.recent) "__recent__" else shelf.group?.let { "shelf:$it" } ?: "__favourites__" },
-            span = { _, _ -> GridItemSpan(maxLineSpan) },
-        ) { i, shelf ->
-            val rowState = rememberLazyListState(
-                initialFirstVisibleItemIndex = if (i == focus.shelf) (focus.index - 1).coerceAtLeast(0) else 0,
-            )
-            val seeAllFocus = seeAllReturn?.takeIf { it.first == shelf.group }?.second
-            if (seeAllFocus != null) {
-                // See all sits after the channels: bring it in so focus can land on it.
-                LaunchedEffect(Unit) {
-                    if (rowState.layoutInfo.visibleItemsInfo.none { it.index == shelf.channels.size }) {
-                        rowState.scrollToItem((shelf.channels.size - 2).coerceAtLeast(0))
-                    }
-                }
-            }
-            Shelf(
-                title = shelf.title,
-                modifier = Modifier.bleed(gutter).padding(top = 14.dp),
-                onSeeAll = shelf.group?.let { group -> { onSeeAll(group) } },
-                state = rowState,
-                seeAllHeight = logoCardArtHeight(),
-                seeAllFocus = seeAllFocus,
-            ) {
-                lazyItemsIndexed(shelf.channels, key = { _, c -> rowKey(c) }) { j, c ->
-                    shelfTile(shelf, c, i == focus.shelf && j == focus.index)
-                }
-            }
-        }
-        view.grid.isEmpty() -> item(key = "__empty__", span = { GridItemSpan(maxLineSpan) }) {
-            EmptyNotice(emptyText)
-        }
-        else -> itemsIndexed(view.grid, key = { _, c -> rowKey(c) }) { j, c ->
-            gridTile(c, j == focus.index)
-        }
-    }
-}
-
-private fun LazyGridScope.liveChannelList(
-    view: LiveChannelView,
-    gutter: Dp,
-    emptyText: String,
-    onSeeAll: (String) -> Unit,
-    shelfTile: @Composable (shelf: LiveShelf, channel: Channel, focusHere: Boolean) -> Unit,
-    gridTile: @Composable (channel: Channel, focusHere: Boolean) -> Unit,
 ) {
     val empty = if (view.showAll) view.shelves.isEmpty() else view.grid.isEmpty()
     if (empty) {
@@ -173,47 +105,58 @@ private fun LazyGridScope.liveChannelList(
         return
     }
     if (!view.showAll) {
-        item(key = "__heads__") { ChannelTableHeader(gutter, Modifier.bleed(gutter)) }
-        items(view.grid, key = { rowKey(it) }) { gridTile(it, false) }
+        item(key = "__heads__") { ChannelTableHeader(gutter, Modifier.rowBleed(gutter)) }
+        itemsIndexed(view.grid, key = { _, c -> rowKey(c) }) { j, c -> gridTile(c, j == focus.index) }
         return
     }
-    for (shelf in view.shelves) {
+    view.shelves.forEachIndexed { i, shelf ->
         val key = shelfTab(shelf)
         item(key = "title:$key") { ListSectionTitle(shelf.title, shelf.channels.size) }
-        item(key = "heads:$key") { ChannelTableHeader(gutter, Modifier.bleed(gutter)) }
-        items(shelf.channels.take(LIST_SHELF_ROWS), key = { "$key/${rowKey(it)}" }) { shelfTile(shelf, it, false) }
+        item(key = "heads:$key") { ChannelTableHeader(gutter, Modifier.rowBleed(gutter)) }
+        itemsIndexed(shelf.channels.take(LIST_SHELF_ROWS), key = { _, c -> "$key/${rowKey(c)}" }) { j, c ->
+            shelfTile(shelf, c, i == focus.shelf && j == focus.index)
+        }
         if (shelf.channels.size > LIST_SHELF_ROWS) {
-            item(key = "more:$key") { SeeAllLink(shelf.channels.size) { onSeeAll(key) } }
+            item(key = "more:$key") {
+                SeeAllLink(shelf.channels.size, seeAllReturn?.takeIf { it.first == key }?.second) { onSeeAll(key) }
+            }
         }
     }
 }
 
 @Composable
 private fun ListSectionTitle(title: String, count: Int) {
-    Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+    val inset = if (isTvDevice()) 14.dp else 0.dp
+    Row(Modifier.fillMaxWidth().padding(start = inset, end = inset, top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
         Text(title, color = Tokens.Text1, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text("$count", color = Tokens.Text3, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
+/** "See all N ›" under a section; on TV a stop for the D-pad, with a ring while focused. */
 @Composable
-private fun SeeAllLink(count: Int, onClick: () -> Unit) {
-    Text(
-        "See all $count ›",
-        color = Tokens.Accent,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clickable(onClick = onClick).padding(vertical = 12.dp),
-    )
+private fun SeeAllLink(count: Int, focusRequester: FocusRequester?, onClick: () -> Unit) {
+    val tv = isTvDevice()
+    val shape = RoundedCornerShape(8.dp)
+    // The list stretches its items: the box takes the width, so the link (and its ring) hugs its text.
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(
+            "See all $count ›",
+            color = Tokens.Accent,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .then(if (tv) Modifier.focusLift(shape, scale = 1f, ring = 2.dp).clip(shape) else Modifier)
+                .clickable(onClick = onClick)
+                .padding(horizontal = if (tv) 14.dp else 0.dp, vertical = 8.dp),
+        )
+    }
 }
 
-/** The grid's spacing: rows sit close under the All chip, cards further apart in a grid; a list's rows touch. */
+/** A row runs edge to edge on a phone (under the list's side padding); on TV it stays inside it. */
 @Composable
-internal fun liveRowSpacing(view: LiveChannelView): Dp = when {
-    liveAsList() -> 0.dp
-    view.showAll -> 4.dp
-    else -> 22.dp
-}
+internal fun Modifier.rowBleed(gutter: Dp): Modifier = if (isTvDevice()) this else bleed(gutter)
 
 @Composable
 internal fun EmptyNotice(text: String) {
@@ -241,7 +184,7 @@ internal fun Modifier.bleed(gutter: Dp): Modifier = layout { measurable, constra
  * Multiview's channel picker (spec 2.7 Pick): Live TV over the whole screen, so one Tile's
  * channel can be chosen without leaving the grid. The same header, tabs (All, Favourites,
  * Recent, each Block or Genre, More), Filter (Blocks / Genres and the portal shared with
- * Live TV through [groupMode] / [portalPref], Block favourites) and logo cards, plus a
+ * Live TV through [groupMode] / [portalPref], Block favourites) and channel rows, plus a
  * search field: the picker can't send you to the Search tab. The Tile's [current] channel
  * is outlined and focused first on TV. Choosing a channel hands it to [onSelect]; Back or
  * ✕ cancels.
@@ -283,20 +226,21 @@ fun ChannelPickerOverlay(
     val gridState = rememberLazyGridState()
     val cardFocus = remember { FocusRequester() }
     val browseFocus = rememberBrowseFocus()
-    // TV: set once the card focus is seeded on has taken it.
+    // TV: set once the row focus is seeded on has taken it.
     var cardFocused by remember { mutableStateOf(false) }
     fun nn(c: Channel): NowNext? = nowNext.resolvedFor(c.epgId, now)
-    val asList = liveAsList()
 
     @Composable
-    fun PickRow(c: Channel) = ChannelTableRow(
+    fun PickRow(c: Channel, here: Boolean) = ChannelTableRow(
         channel = c,
         nowNext = nn(c),
         onClick = { onSelect(c) },
         gutter = sizes.gutter,
         now = now,
         current = rowKey(c) == currentKey,
-        modifier = Modifier.bleed(sizes.gutter),
+        modifier = Modifier.rowBleed(sizes.gutter),
+        focusRequester = if (isTv && here) cardFocus else null,
+        onFocused = { if (here) cardFocused = true },
     )
     fun selectTab(key: String) {
         tab = key
@@ -315,7 +259,7 @@ fun ChannelPickerOverlay(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         if (isTv) {
-            // TV: start on the Tile's channel (else the first card). The grid lays its
+            // TV: start on the Tile's channel (else the first row). The grid lays its
             // rows out a frame or two later, so try until focus is in.
             LaunchedEffect(Unit) {
                 suspend fun tryFocus(): Boolean {
@@ -326,10 +270,9 @@ fun ChannelPickerOverlay(
                     }
                     return false
                 }
-                val item = if (view.showAll) focus.shelf else focus.index
                 if (!tryFocus()) {
-                    // The card is not laid out yet (further down): bring its row in, then focus it.
-                    gridState.scrollToItem(item)
+                    // The row is not laid out yet (further down): bring it in, then focus it.
+                    gridState.scrollToItem(liveListIndex(view, focus))
                     delay(100)
                     tryFocus()
                 }
@@ -397,12 +340,9 @@ fun ChannelPickerOverlay(
             )
             LazyVerticalGrid(
                 state = gridState,
-                columns = liveGridColumns(),
+                columns = LiveColumns,
                 modifier = Modifier.weight(1f).fillMaxWidth().focusGroup(),
-                // The gutter is for the grid's cards: full-width rows (shelves) bleed into it.
                 contentPadding = PaddingValues(start = sizes.gutter, end = sizes.gutter, top = if (view.showAll) 0.dp else 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(liveRowSpacing(view)),
-                horizontalArrangement = Arrangement.spacedBy(if (isTv) 18.dp else 14.dp),
             ) {
                 liveChannelItems(
                     view = view,
@@ -415,39 +355,8 @@ fun ChannelPickerOverlay(
                     },
                     onSeeAll = ::selectTab,
                     focus = focus,
-                    asList = asList,
-                    shelfTile = { _, c, here ->
-                        if (asList) {
-                            PickRow(c)
-                            return@liveChannelItems
-                        }
-                        LogoCard(
-                            channel = c,
-                            nowNext = nn(c),
-                            onClick = { onSelect(c) },
-                            now = now,
-                            current = rowKey(c) == currentKey,
-                            focusRequester = if (isTv && here) cardFocus else null,
-                            onFocused = { if (here) cardFocused = true },
-                        )
-                    },
-                    gridTile = { c, here ->
-                        if (asList) {
-                            PickRow(c)
-                            return@liveChannelItems
-                        }
-                        LogoCard(
-                            channel = c,
-                            nowNext = nn(c),
-                            onClick = { onSelect(c) },
-                            width = Dp.Unspecified,
-                            now = now,
-                            current = rowKey(c) == currentKey,
-                            modifier = Modifier.fillMaxWidth(),
-                            focusRequester = if (isTv && here) cardFocus else null,
-                            onFocused = { if (here) cardFocused = true },
-                        )
-                    },
+                    shelfTile = { _, c, here -> PickRow(c, here) },
+                    gridTile = { c, here -> PickRow(c, here) },
                 )
             }
         }
