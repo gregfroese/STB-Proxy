@@ -2,6 +2,14 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.39.0] - 2026-12-02
+
+### Channel rows on TVs, with the portal on its own line (Android 1.27.0 and the web viewer)
+
+- **Each channel row is one line taller**: the channel's name gets the whole width, its portal sits on the line under it (with "Playing on another screen" or "<portal> is full" when that applies), and what's on with the time left is the third line. The list's column heads are now just No. and Channel.
+- **TVs list channels the same way** in Live TV and the Multiview channel picker, in place of the logo cards. The focused row gets a white ring, and so does "See all". In the picker, focus starts on the Tile's current channel, which is highlighted. Back from a tab opened with See all returns focus to that See all.
+- The web viewer on wider screens keeps the logo cards.
+
 ## [1.38.0] - 2026-12-01
 
 ### Live TV as a channel list on phones (Android 1.26.0 and the web viewer)
