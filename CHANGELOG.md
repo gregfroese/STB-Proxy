@@ -2,6 +2,12 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.39.1] - 2026-12-02
+
+### Long channel names show in full (Android 1.27.1 and the web viewer)
+
+- **A channel's name wraps onto as many lines as it needs** in the channel list, in place of ending in "…", so event channels that name the game can be read on a phone. Short names still take one line.
+
 ## [1.39.0] - 2026-12-02
 
 ### Channel rows on TVs, with the portal on its own line (Android 1.27.0 and the web viewer)

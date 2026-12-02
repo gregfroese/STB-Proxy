@@ -3,6 +3,7 @@
   // and the logo small on its plate, then three lines: the name with a favourite star, the
   // portal it comes from (with the tuner pill LogoCard shows: playing on another screen,
   // portal full), and what's on now with the time left (and a NEW mark), never scrolling.
+  // The name wraps to show in full (event channels name the game).
   // The whole row is the tap target.
   import { rowLine, isStarred } from "../lib/channelListLogic";
   import { clock } from "../lib/clock";
@@ -41,7 +42,7 @@
   <span class="no">{channel.number ?? ""}</span>
   <span class="logo"><LogoPlate name={channel.name} logo={channel.logo} /></span>
   <span class="nm">
-    <span class="ell">{channel.name}</span>
+    <span class="name">{channel.name}</span>
     {#if isStarred(channel)}
       <span class="fav" title="Favourite"><Icon name="star" size={13} /></span>
     {/if}

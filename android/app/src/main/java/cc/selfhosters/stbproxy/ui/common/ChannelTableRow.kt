@@ -82,7 +82,8 @@ fun ChannelTableHeader(gutter: Dp, modifier: Modifier = Modifier) {
 /**
  * One channel as a table row: number and logo, then its name (★ for a favourite), its
  * portal (with the Tuner mark when one applies), and what's on with the time left (or "No
- * guide data") in grey. Nothing scrolls: text that doesn't fit ends in "…". [current]
+ * guide data") in grey. Nothing scrolls: the name wraps to show in full (event
+ * channels name the game); other text that doesn't fit ends in "…". [current]
  * (Multiview's Tile) gets an accent bar. On TV the focused row gets a white ring;
  * [focusRequester] and [onFocused] let a screen seed focus on it.
  */
@@ -137,14 +138,13 @@ fun ChannelTableRow(
             LogoThumb(channel, ThumbSize)
             Spacer(Modifier.width(ColumnGap))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.Top) {
                     Text(
                         channel.name,
                         color = Tokens.Text1,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 19.sp,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (channel.favourite) {
@@ -152,7 +152,7 @@ fun ChannelTableRow(
                             Icons.Filled.Star,
                             contentDescription = "Favourite",
                             tint = Tokens.Star,
-                            modifier = Modifier.padding(start = 5.dp).size(14.dp),
+                            modifier = Modifier.padding(start = 5.dp, top = 2.5.dp).size(14.dp),
                         )
                     }
                 }
