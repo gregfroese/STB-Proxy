@@ -182,4 +182,28 @@ class LiveChannelViewTest {
         assertEquals(LiveFocusTarget(0, 0, false), liveFocusTarget(view(), null))
         assertEquals(LiveFocusTarget(0, 0, false), liveFocusTarget(view(active = "Kids"), "a/1"))
     }
+
+    @Test
+    fun `under All focus only lands on a section's first rows`() {
+        val many = (1..6).map { channel("$it", "Sport $it", listOf("Sports")) }
+        val v = pickerTabView(GroupMode.BLOCKS, listOf("Sports"), many, null, ALL_GROUPS, false, "", emptyList())
+        assertEquals(LiveFocusTarget(0, 3, true), liveFocusTarget(v, "a/4"))
+        assertEquals(LiveFocusTarget(0, 0, false), liveFocusTarget(v, "a/5"))
+        assertEquals(LiveFocusTarget(0, 4, true), liveFocusTarget(view = pickerTabView(GroupMode.BLOCKS, listOf("Sports"), many, null, "Sports", false, "", emptyList()), key = "a/5"))
+    }
+
+    @Test
+    fun `a row's place in the list counts each section's title, heads and See all`() {
+        // Favourites (1), Kids (1), News (1), Sports (2): title + heads + rows each.
+        val all = view()
+        assertEquals(2, liveListIndex(all, LiveFocusTarget(0, 0, true)))
+        assertEquals(12, liveListIndex(all, LiveFocusTarget(3, 1, true)))
+        // A tab: the column heads, then its rows.
+        assertEquals(2, liveListIndex(view(active = "Sports"), LiveFocusTarget(0, 1, true)))
+        val many = (1..6).map { channel("$it", "Sport $it", listOf("Sports"), favourite = it == 1) }
+        val v = pickerTabView(GroupMode.BLOCKS, listOf("Sports"), many, null, ALL_GROUPS, false, "", emptyList())
+        // Favourites: title, heads, 1 row; Sports: title, heads, 4 rows, See all.
+        assertEquals(3 + 2 + LIST_SHELF_ROWS, liveSeeAllIndex(v, 1))
+        assertEquals(-1, liveSeeAllIndex(v, 0))
+    }
 }

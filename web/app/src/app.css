@@ -2609,8 +2609,8 @@ a.btn {
 .chhead,
 .chrow {
   display: grid;
-  grid-template-columns: 44px 36px minmax(0, 1fr) auto;
-  column-gap: 10px;
+  grid-template-columns: 44px 44px minmax(0, 1fr);
+  column-gap: 12px;
   align-items: center;
   padding: 0 var(--gutter);
   border-bottom: 1px solid var(--line);
@@ -2628,9 +2628,9 @@ a.btn {
 
 .chrow {
   width: 100%;
-  min-height: 52px;
-  padding-top: 7px;
-  padding-bottom: 7px;
+  min-height: 64px;
+  padding-top: 9px;
+  padding-bottom: 9px;
   text-align: left;
 }
 
@@ -2659,7 +2659,7 @@ a.btn {
 }
 
 .chrow .no {
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 3;
   font-size: 15px;
   font-weight: 700;
   color: var(--t2);
@@ -2670,10 +2670,10 @@ a.btn {
 }
 
 .chrow .logo {
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 3;
   position: relative;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--r-sm);
   overflow: hidden;
   background: var(--s2);
@@ -2685,7 +2685,7 @@ a.btn {
 }
 
 .chrow .plate .init {
-  font-size: 13px;
+  font-size: 16px;
   letter-spacing: -0.02em;
 }
 
@@ -2713,18 +2713,19 @@ a.btn {
 
 .chrow .src {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  max-width: 120px;
+  margin-top: 3px;
 }
 
 .chrow .sub {
-  grid-column: 3 / 5;
+  grid-column: 3;
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  margin-top: 2px;
+  margin-top: 3px;
   font-size: 12.5px;
   color: var(--t3);
 }
@@ -2735,7 +2736,7 @@ a.btn {
   font-size: 9px;
 }
 
-.chrow .sub .tmark {
+.chrow .src .tmark {
   display: block; /* an ellipsis needs a block box, not a flex one */
   flex: none;
   max-width: 60%;

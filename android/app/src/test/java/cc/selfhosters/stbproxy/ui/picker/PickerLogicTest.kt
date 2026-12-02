@@ -81,14 +81,6 @@ class PickerLogicTest {
     }
 
     @Test
-    fun `plus-N badge counts the channel's other blocks only`() {
-        assertEquals(1, extraBlockCount(multi, "Sports", searching = false))
-        assertEquals(0, extraBlockCount(kids, "Kids", searching = false))
-        assertEquals(0, extraBlockCount(multi, "Sports", searching = true))
-        assertEquals(0, extraBlockCount(ungrouped, OTHER_BLOCK, searching = false))
-    }
-
-    @Test
     fun `launch block prefers the active block else the channel's first`() {
         assertEquals("Sports", launchBlockFor(multi, "Sports"))
         assertEquals("Sports", launchBlockFor(multi, "Kids"))

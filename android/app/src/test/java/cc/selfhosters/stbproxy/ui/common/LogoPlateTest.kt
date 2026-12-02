@@ -9,7 +9,6 @@ import cc.selfhosters.stbproxy.ui.picker.NO_GUIDE_DATA
 import cc.selfhosters.stbproxy.ui.picker.RECENT_TAB
 import cc.selfhosters.stbproxy.ui.picker.channelRowLine
 import cc.selfhosters.stbproxy.ui.picker.shelfTab
-import cc.selfhosters.stbproxy.ui.picker.logoCardMeta
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
@@ -71,24 +70,7 @@ class LogoPlateTest {
     private val now = Instant.parse("2026-12-01T18:00:00Z")
 
     @Test
-    fun `the meta line is the channel and the time left`() {
-        val nn = NowNext(now = Programme("News at Six", now.minusSeconds(600), now.plusSeconds(23 * 60)))
-        assertEquals("News 7 · 23 min left", logoCardMeta(channel, nn, now))
-    }
-
-    @Test
-    fun `without guide data the meta line says so`() {
-        assertEquals(NO_GUIDE_DATA, logoCardMeta(channel, null, now))
-        assertEquals(NO_GUIDE_DATA, logoCardMeta(channel, NowNext(now = Programme(" ", now, now.plusSeconds(60))), now))
-    }
-
-    @Test
-    fun `a programme with no end gives just the channel`() {
-        assertEquals("News 7", logoCardMeta(channel, NowNext(now = Programme("Open air", now)), now))
-    }
-
-    @Test
-    fun `a phone row's line is what's on and the time left`() {
+    fun `a list row's line is what's on and the time left`() {
         val nn = NowNext(now = Programme("News at Six", now.minusSeconds(600), now.plusSeconds(23 * 60)))
         assertEquals("News at Six · 23 min left", channelRowLine(nn, now))
         assertEquals("Open air", channelRowLine(NowNext(now = Programme("Open air", now)), now))
