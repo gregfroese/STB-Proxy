@@ -2,6 +2,13 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.39.2] - 2026-12-03
+
+### A busy portal no longer hides its channels
+
+- **A portal's genre list is kept for a day**, like its channel list, and if fetching it fails, the last good copy is used. Before, the genres were fetched on every Live TV load, and one refused request (say, while On Demand was refreshing the same portal and someone was watching) showed "<portal> isn't answering" and hid all its channels.
+- A failed genre fetch is now logged. The channel-list and genre requests now give up after a stall (60 and 15 seconds) instead of waiting forever.
+
 ## [1.39.1] - 2026-12-02
 
 ### Long channel names show in full (Android 1.27.1 and the web viewer)
