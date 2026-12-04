@@ -3,11 +3,14 @@ from requests.adapters import HTTPAdapter, Retry
 from urllib.parse import urlparse
 import re
 import json
+import logging
 import os
 import threading
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
+logger = logging.getLogger("STB-Proxy")
 
 s = requests.Session()
 # Portal lookups and tests are small calls made while someone waits on the form.
@@ -370,6 +373,10 @@ def getExpires(url, mac, token, proxy=None):
 CHANNELS_TTL = 24 * 3600
 channelLists = {}
 channelListsLock = threading.Lock()
+# get_all_channels can be tens of MB from a big portal; this caps a stall, not the download.
+CHANNELS_TIMEOUT = 60
+genreLists = {}
+genreListsLock = threading.Lock()
 
 
 def getAllChannels(url, mac, token, proxy=None, refresh=False):
@@ -395,6 +402,7 @@ def fetchAllChannels(url, mac, token, proxy=None):
             cookies=cookies,
             headers=headers,
             proxies=proxies,
+            timeout=CHANNELS_TIMEOUT,
         )
         channels = response.json()["js"]["data"]
         if channels:
@@ -413,6 +421,7 @@ def getGenres(url, mac, token, proxy=None):
             cookies=cookies,
             headers=headers,
             proxies=proxies,
+            timeout=TIMEOUT,
         )
         genreData = response.json()["js"]
         if genreData:
@@ -421,7 +430,28 @@ def getGenres(url, mac, token, proxy=None):
         pass
 
 
-def getGenreNames(url, mac, token, proxy=None):
+def getGenreNames(url, mac, token, proxy=None, refresh=False):
+    """The portal's genres as {id: title}, kept a day like the channel list.
+
+    Genres rarely change, and a lineup without them is shown as a failed portal, so one
+    refused request (a busy portal, a dropped token) mustn't hide its channels: when a
+    fetch fails, the last good copy is used, however old.
+    """
+    with genreListsLock:
+        cached = genreLists.get((url, mac))
+        if cached and not refresh and time.time() - cached["time"] < CHANNELS_TTL:
+            return cached["genres"]
+        genres = fetchGenreNames(url, mac, token, proxy)
+        if genres:
+            genreLists[(url, mac)] = {"genres": genres, "time": time.time()}
+            return genres
+        if cached:
+            logger.warning("Couldn't load the genres from {}, using the last ones".format(urlparse(url).netloc))
+            return cached["genres"]
+        logger.error("Couldn't load the genres from {}".format(urlparse(url).netloc))
+
+
+def fetchGenreNames(url, mac, token, proxy=None):
     try:
         genreData = getGenres(url, mac, token, proxy)
         genres = {}

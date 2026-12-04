@@ -985,7 +985,7 @@ def refreshPortalLogos(portalId):
                 token = stb.getToken(portal["url"], mac, portal["proxy"])
                 stb.getProfile(portal["url"], mac, token, portal["proxy"])
                 allChannels = stb.getAllChannels(portal["url"], mac, token, portal["proxy"], refresh=True)
-                genres = stb.getGenreNames(portal["url"], mac, token, portal["proxy"])
+                genres = stb.getGenreNames(portal["url"], mac, token, portal["proxy"], refresh=True)
                 break
             except Exception:
                 allChannels = None
