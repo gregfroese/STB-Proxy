@@ -3505,11 +3505,14 @@ def playChannel(portalId, channelId):
                 portalId, channelId
             )
         )
-    else:
-        logger.info(
-            "No free MAC for Portal({}):Channel({})".format(portalId, channelId)
-        )
+        # A free MAC that couldn't start the channel (the portal's stream server
+        # answered 404, say) is a broken channel, not a full tuner: 503 would have the
+        # players say "No room for this channel" and offer to wait for one.
+        return make_response("{} couldn't start this channel".format(portalName), 502)
 
+    logger.info(
+        "No free MAC for Portal({}):Channel({})".format(portalId, channelId)
+    )
     return make_response("No streams available", 503)
 
 
