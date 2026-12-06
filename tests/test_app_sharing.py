@@ -92,7 +92,7 @@ class StreamSharingTest(unittest.TestCase):
 
     def test_a_stream_that_never_starts_is_not_left_behind(self):
         with mock.patch.object(self.app.stb, "getLink", return_value=None):
-            self.assertEqual(self.open("2").status_code, 503)
+            self.assertEqual(self.open("2").status_code, 502)
         self.assertEqual(self.app.sharedStreams, {})
         self.assertTrue(self.read(self.open("2")))  # the next try starts afresh
 

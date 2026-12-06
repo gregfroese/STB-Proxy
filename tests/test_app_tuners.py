@@ -62,6 +62,17 @@ class TunerTestCase(unittest.TestCase):
         return next(e for e in self.app.occupied.get(PORTAL, []) if e["channel id"] == channel)
 
 
+class BrokenChannelTest(TunerTestCase):
+    def test_a_channel_that_wont_start_is_not_a_busy_tuner(self):
+        # The portal gave no working link (its stream server answered 404, say) while the
+        # MAC was free: players must not show "No room for this channel".
+        self.app.stb.getLink.return_value = None
+        response = self.play("2")
+        self.assertEqual(response.status_code, 502)
+        self.assertIn(b"couldn't start this channel", response.data)
+        self.assertEqual(self.open(), [])
+
+
 class PreviewTilesTest(TunerTestCase):
     def test_one_browser_can_preview_in_several_tiles(self):
         self.assertEqual(self.play("2", tile="t0").status_code, 200)
@@ -286,7 +297,7 @@ class ReviewFixesTest(TunerTestCase):
         self.assertEqual(self.reason("t2") if self.play("4", tile="t2").status_code == 503 else None, "busy")
         self.app.stopPreview(("browser1", "t1"))
         with mock.patch.object(self.app.stb, "getLink", return_value=None):  # this time the portal fails
-            self.assertEqual(self.play("4", tile="t2").status_code, 503)
+            self.assertEqual(self.play("4", tile="t2").status_code, 502)  # a broken channel, not a busy tuner
         self.assertIsNone(self.reason("t2"))  # not "No free tuner" again: it may be dead
 
     def test_a_tile_can_change_channel_while_its_last_one_is_still_connecting(self):

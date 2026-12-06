@@ -2,6 +2,13 @@
 
 STB-Proxy is a fork of [Chris230291/STB-Proxy](https://github.com/Chris230291/STB-Proxy), which had no version numbers. Version 1.0.0 is everything added since the fork. From here on, every change bumps the version: the minor number for new features, the patch number for fixes.
 
+## [1.39.3] - 2026-12-05
+
+### A broken channel no longer says there's no tuner
+
+- **When a channel won't start although a tuner was free** (the portal's stream server answered "Not Found" or didn't answer), STB-Proxy now says so with HTTP 502, "<portal> couldn't start this channel". The Android app shows "Channel didn't start" and the web viewer "Stream unreachable", in place of "No room for this channel" and an offer to wait for a tuner that couldn't help.
+- A real lack of room (every tuner, or the portal's streams per MAC, in use) still answers 503 as before.
+
 ## [1.39.2] - 2026-12-03
 
 ### A busy portal no longer hides its channels
